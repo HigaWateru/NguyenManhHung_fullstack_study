@@ -1,0 +1,22 @@
+# Personal Knowledge Base (Excluded per project requirement)
+knowledge-base/
+
+# Secrets & Environment files (KHÔNG BAO GIỜ commit lên Git)
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Build & Dependencies
+frontend/node_modules/
+frontend/dist/
+backend/.gradle/
+backend/build/
+backend/**/build/
+backend/**/bin/
+.idea/
+.vscode/
+*.log
+.DS_Store
+Thumbs.db

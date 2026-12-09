@@ -1,0 +1,172 @@
+name: fullstack-study-local
+
+# ==============================================================================
+# HẠ TẦNG LOCAL CHO FULLSTACK STUDY, LAB IDE, JUDGE0 & AI MOCK INTERVIEW
+# ==============================================================================
+# Khởi chạy hạ tầng lõi (PostgreSQL+pgvector, Redis, Judge0 CE):
+#   docker compose up -d
+#
+# Khởi chạy kèm công cụ phụ trợ (pgAdmin GUI + MinIO S3 Video Storage):
+#   docker compose --profile tools --profile storage up -d
+#
+# Lưu ý cổng: Máy bạn đang chạy PostgreSQL 18 native ở cổng 5432, nên container
+# `postgres-pgvector` mặc định map ra cổng 5433 (localhost:5433) để không xung đột.
+# ==============================================================================
+
+services:
+  # ----------------------------------------------------------------------------
+  # 1. PostgreSQL 17 + pgvector (6 Schemas: auth, content, sandbox, progress, media, interview)
+  # ----------------------------------------------------------------------------
+  postgres-pgvector:
+    image: pgvector/pgvector:pg17
+    container_name: fullstack-postgres-pgvector
+    restart: unless-stopped
+    ports:
+      - "${LOCAL_PG_PORT:-5433}:5432"
+    environment:
+      POSTGRES_DB: ${LOCAL_PG_DB:-fullstack_study}
+      POSTGRES_USER: ${LOCAL_PG_USER:-postgres}
+      POSTGRES_PASSWORD: ${LOCAL_PG_PASSWORD:-postgres123}
+    volumes:
+      - pgvector_data:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/01-init-schemas.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${LOCAL_PG_USER:-postgres} -d ${LOCAL_PG_DB:-fullstack_study}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - fullstack-net
+
+  # ----------------------------------------------------------------------------
+  # 2. Redis (Rate Limiting tại API Gateway + Cache OAuth2 Exchange Code)
+  # ----------------------------------------------------------------------------
+  redis:
+    image: redis:7.2-alpine
+    container_name: fullstack-redis
+    restart: unless-stopped
+    ports:
+      - "${LOCAL_REDIS_PORT:-6379}:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - fullstack-net
+
+  # ----------------------------------------------------------------------------
+  # 3. Judge0 CE Compiler Engine (Biên dịch thật Java, TypeScript, JS, SQL)
+  # ----------------------------------------------------------------------------
+  judge0-server:
+    image: judge0/judge0:1.13.1
+    container_name: fullstack-judge0-server
+    restart: unless-stopped
+    privileged: true
+    volumes:
+      - ./docker/judge0/judge0.conf:/judge0.conf:ro
+    ports:
+      - "${JUDGE0_PORT:-2358}:2358"
+    depends_on:
+      judge0-db:
+        condition: service_healthy
+      judge0-redis:
+        condition: service_healthy
+    networks:
+      - fullstack-net
+
+  judge0-workers:
+    image: judge0/judge0:1.13.1
+    container_name: fullstack-judge0-workers
+    restart: unless-stopped
+    privileged: true
+    command: ["./scripts/workers"]
+    volumes:
+      - ./docker/judge0/judge0.conf:/judge0.conf:ro
+    depends_on:
+      judge0-db:
+        condition: service_healthy
+      judge0-redis:
+        condition: service_healthy
+    networks:
+      - fullstack-net
+
+  judge0-db:
+    image: postgres:16.2-alpine
+    container_name: fullstack-judge0-db
+    restart: unless-stopped
+    env_file: ./docker/judge0/judge0.conf
+    volumes:
+      - judge0_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U judge0 -d judge0"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - fullstack-net
+
+  judge0-redis:
+    image: redis:7.2.4-alpine
+    container_name: fullstack-judge0-redis
+    restart: unless-stopped
+    command: ["sh", "-c", "redis-server --appendonly no --requirepass judge0_redis_pass"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "judge0_redis_pass", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - fullstack-net
+
+  # ----------------------------------------------------------------------------
+  # 4. [Tùy chọn --profile storage] MinIO S3 Storage (thay Supabase Storage local)
+  # ----------------------------------------------------------------------------
+  minio:
+    image: minio/minio:latest
+    container_name: fullstack-minio
+    profiles: ["storage"]
+    restart: unless-stopped
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin123}
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+    networks:
+      - fullstack-net
+
+  # ----------------------------------------------------------------------------
+  # 5. [Tùy chọn --profile tools] pgAdmin 4 (Giao diện Web quản lý 6 Schemas)
+  # ----------------------------------------------------------------------------
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: fullstack-pgadmin
+    profiles: ["tools"]
+    restart: unless-stopped
+    ports:
+      - "5050:80"
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@fullstack.local}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-admin123}
+    depends_on:
+      postgres-pgvector:
+        condition: service_healthy
+    networks:
+      - fullstack-net
+
+volumes:
+  pgvector_data:
+  redis_data:
+  judge0_pg_data:
+  minio_data:
+
+networks:
+  fullstack-net:
+    driver: bridge

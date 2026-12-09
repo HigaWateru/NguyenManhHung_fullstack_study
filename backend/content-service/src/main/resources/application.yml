@@ -1,0 +1,61 @@
+server:
+  port: 8081
+  shutdown: graceful
+
+spring:
+  application:
+    name: content-service
+  config:
+    import: "optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888}"
+  datasource:
+    url: ${SUPABASE_DB_URL:jdbc:h2:mem:content_db;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;INIT=CREATE SCHEMA IF NOT EXISTS content}
+    username: ${SUPABASE_DB_USER:sa}
+    password: ${SUPABASE_DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: 6
+      leak-detection-threshold: 15000
+      data-source-properties:
+        prepareThreshold: 0
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        default_schema: content
+        default_batch_fetch_size: 20
+        jdbc:
+          batch_size: 20
+        order_inserts: true
+        order_updates: true
+  flyway:
+    enabled: ${FLYWAY_ENABLED:false}
+    schemas: content
+    default-schema: content
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_SERVER_URL:http://localhost:8761/eureka/}
+    register-with-eureka: true
+    fetch-registry: true
+  instance:
+    prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,refresh,metrics
+
+study:
+  platform:
+    announcement: "Knowledge Base Loaded (7 Chuyên đề Fullstack + Eureka + Config Server)"
+  knowledge-base:
+    github-owner: "HigaWateru"
+    github-repo: "docx-readme-onlyread"
+    github-branch: "main"
+    github-path: "Knowledge Base"
+    local-directory: "../knowledge-base"

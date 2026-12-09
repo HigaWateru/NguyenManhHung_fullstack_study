@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fullstack Study & Lab IDE — Web IDE + Integrated Terminal</title>
+  <link rel="stylesheet" href="./src/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-navbar">
+      <div class="brand-block">
+        <span class="brand-badge">Web IDE + PTY</span>
+        <div>
+          <div class="brand-title">Fullstack Knowledge Base &amp; Lab IDE</div>
+          <div class="brand-subtitle">
+            Eureka (8761) • Config Server (8888) • Gateway (8080) • OpenFeign/Resilience4j • Supabase
+          </div>
+        </div>
+      </div>
+
+      <div class="nav-selectors">
+        <select id="exerciseSelect" class="nav-select" aria-label="Chọn bài tập thực hành">
+          <option value="spring-feign">Bài tập 1: Spring Cloud OpenFeign + Eureka + CircuitBreaker</option>
+          <option value="react-fetch">Bài tập 2: React Fiber useFetch&lt;T&gt; + AbortController Cache</option>
+          <option value="jpa-n1">Bài tập 3: Khắc phục lỗi N+1 Query với JOIN FETCH &amp; @BatchSize</option>
+        </select>
+      </div>
+
+      <div class="nav-actions">
+        <span id="envBadge" class="env-pill">JDK 21 • Gradle 8.14</span>
+        <button id="btnSave" type="button" class="btn-ide">💾 Lưu File</button>
+        <button id="btnRunTest" type="button" class="btn-ide-run">▶ Chạy Test &amp; Chấm Điểm</button>
+      </div>
+    </header>
+
+    <main id="splitContainer" class="split-workspace">
+      <!-- Left Pane -->
+      <section id="leftPane" class="left-pane" style="width: 38%;">
+        <div class="pane-tabs">
+          <button id="tabGuideBtn" type="button" class="pane-tab active">🧪 Đề bài &amp; Checklist</button>
+          <button id="tabGradeBtn" type="button" class="pane-tab">⚡ Kết quả Kiểm thử</button>
+        </div>
+
+        <div class="left-pane-body">
+          <div class="lesson-meta-bar">
+            <span id="cwdLabel" class="module-tag">/workspace/spring-feign</span>
+            <span id="scorePill" class="score-status-pill">Chưa chấm</span>
+          </div>
+
+          <div id="guidePanel" class="lab-container">
+            <h2 id="exerciseTitle">Spring Cloud OpenFeign + Eureka + CircuitBreaker</h2>
+            <p id="exerciseDesc" class="lab-desc"></p>
+            <div class="checklist-section-title">Yêu cầu cần đạt (Auto-Grader Checklist):</div>
+            <ul id="checklistContainer" class="checklist-box"></ul>
+          </div>
+
+          <div id="gradePanel" class="lab-container" style="display: none;">
+            <div id="gradeSummary" class="submission-card passed" style="margin-top: 0;">
+              Nhấn &ldquo;▶ Chạy Test &amp; Chấm Điểm&rdquo; hoặc gõ lệnh test dưới Terminal để chấm bài.
+            </div>
+            <ul id="gradeDetails" class="checklist-box" style="margin-top: 1rem;"></ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- Draggable Column Resizer (Kéo Trái - Phải giữa Đề bài và IDE) -->
+      <div
+        id="colResizer"
+        class="resizer-col"
+        title="Kéo sang trái hoặc phải để thay đổi kích thước khung Đề bài và IDE"
+      ></div>
+
+      <!-- Right Pane: VSCode Web IDE + Terminal -->
+      <section class="right-ide-pane">
+        <div class="ide-toolbar">
+          <div id="editorTabs" class="ide-tabs"></div>
+          <div class="ide-actions">
+            <span id="saveStatus" class="save-indicator">● Synced</span>
+          </div>
+        </div>
+
+        <div class="ide-workbench">
+          <aside class="ide-sidebar">
+            <div class="sidebar-header">
+              <span>EXPLORER</span>
+              <button id="btnNewFile" type="button" class="btn-icon" title="Thêm file mới">+</button>
+            </div>
+            <ul id="fileTree" class="file-tree"></ul>
+          </aside>
+
+          <div class="ide-editor-container">
+            <div id="breadcrumb" class="editor-breadcrumb">workspace &gt; spring-feign</div>
+            <div class="editor-scroll-area">
+              <div id="lineNumbers" class="line-numbers"></div>
+              <div class="code-editor-stage">
+                <pre id="highlightLayer" class="code-highlight-layer" aria-hidden="true"></pre>
+                <textarea id="codeEditor" class="code-textarea" spellcheck="false"></textarea>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Draggable Row Resizer (Kéo Lên - Xuống cho Terminal) -->
+        <div
+          id="rowResizer"
+          class="resizer-row"
+          title="Kéo lên hoặc xuống để thay đổi chiều cao Terminal"
+        ></div>
+
+        <div id="terminalPane" class="ide-terminal" style="height: 220px;">
+          <div class="terminal-header">
+            <div class="terminal-tabs">
+              <button type="button" data-term-tab="pty" class="terminal-tab-btn active">
+                TERMINAL (bash / pty)
+              </button>
+              <button type="button" data-term-tab="ports" class="terminal-tab-btn">
+                PORTS &amp; EUREKA (8080, 8761)
+              </button>
+            </div>
+            <div class="terminal-quick-cmds">
+              <span class="quick-cmd-label">Lệnh nhanh:</span>
+              <button type="button" data-cmd="./gradlew test" class="quick-cmd">./gradlew test</button>
+              <button type="button" data-cmd="npm test" class="quick-cmd">npm test</button>
+              <button type="button" data-cmd="ls -la" class="quick-cmd">ls -la</button>
+              <button type="button" data-cmd="git status" class="quick-cmd">git status</button>
+              <button type="button" data-cmd="curl eureka" class="quick-cmd">curl eureka</button>
+              <button type="button" data-cmd="clear" class="quick-cmd">clear</button>
+            </div>
+          </div>
+
+          <div id="termPtyView" style="display: flex; flex-direction: column; flex: 1; min-height: 0;">
+            <div id="termLogs" class="terminal-output-area"></div>
+            <form id="termForm" class="terminal-input-row">
+              <span id="termPrompt" class="terminal-prompt">learner@sandbox:/workspace/spring-feign $</span>
+              <input
+                id="termInput"
+                type="text"
+                placeholder="Gõ lệnh (help, ls, cat <file>, ./gradlew test, npm test, curl eureka, clear) rồi nhấn Enter..."
+              />
+            </form>
+          </div>
+
+          <div id="termPortsView" class="ports-table-area" style="display: none;">
+            <div class="ports-row header">
+              <span>SERVICE / PORT</span>
+              <span>EUREKA REGISTRY STATUS</span>
+              <span>LOAD BALANCER URI</span>
+            </div>
+            <div class="ports-row">
+              <span>discovery-service : 8761</span>
+              <span class="port-up">● UP (Eureka Server)</span>
+              <span>http://localhost:8761/eureka/</span>
+            </div>
+            <div class="ports-row">
+              <span>config-server : 8888</span>
+              <span class="port-up">● UP (@RefreshScope Ready)</span>
+              <span>http://localhost:8888</span>
+            </div>
+            <div class="ports-row">
+              <span>gateway-service : 8080</span>
+              <span class="port-up">● UP (Netty Reactive)</span>
+              <span>lb://CONTENT-SERVICE | lb://SANDBOX-SERVICE</span>
+            </div>
+            <div class="ports-row">
+              <span>sandbox-service : 8082</span>
+              <span class="port-up">● UP (Docker PTY + OpenFeign)</span>
+              <span>ws://localhost:8080/ws/sandboxes/{id}/terminal</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const TOKEN_REGEX = new RegExp(
+      [
+        '(\\/\\/.*$|\\/\\*[\\s\\S]*?\\*\\/|#.*$)',
+        '("(?:\\\\.|[^"\\\\])*"|\'(?:\\\\.|[^\'\\\\])*\'|`(?:\\\\.|[^`\\\\])*`)',
+        '(@[A-Za-z_][A-Za-z0-9_]*)',
+        '(^[ \\t]*[a-zA-Z0-9_-]+(?=\\s*:))',
+        '\\b(import|from|export|package|return|if|else|for|while|try|catch|finally|throw|async|await|new)\\b',
+        '\\b(public|private|protected|class|interface|record|enum|extends|implements|function|const|let|var|type|static|final|void|boolean|int|long|double|true|false|null|undefined)\\b',
+        '\\b([A-Z][A-Za-z0-9_]*|unknown|string|number)\\b',
+        '\\b(\\d+(?:\\.\\d+)?)\\b'
+      ].join('|'),
+      'gm'
+    );
+
+    function escapeHtml(raw) {
+      return raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function highlightCodeToHtml(code) {
+      if (!code) return '';
+      let result = '';
+      let lastIndex = 0;
+      TOKEN_REGEX.lastIndex = 0;
+      let match;
+
+      while ((match = TOKEN_REGEX.exec(code)) !== null) {
+        if (match.index > lastIndex) {
+          result += escapeHtml(code.slice(lastIndex, match.index));
+        }
+        const escaped = escapeHtml(match[0]);
+        if (match[1] !== undefined) result += `<span class="tok-cmt">${escaped}</span>`;
+        else if (match[2] !== undefined) result += `<span class="tok-str">${escaped}</span>`;
+        else if (match[3] !== undefined) result += `<span class="tok-ann">${escaped}</span>`;
+        else if (match[4] !== undefined) result += `<span class="tok-key">${escaped}</span>`;
+        else if (match[5] !== undefined) result += `<span class="tok-ctrl">${escaped}</span>`;
+        else if (match[6] !== undefined) result += `<span class="tok-kw">${escaped}</span>`;
+        else if (match[7] !== undefined) result += `<span class="tok-type">${escaped}</span>`;
+        else if (match[8] !== undefined) result += `<span class="tok-num">${escaped}</span>`;
+        else result += escaped;
+        lastIndex = TOKEN_REGEX.lastIndex;
+      }
+
+      if (lastIndex < code.length) {
+        result += escapeHtml(code.slice(lastIndex));
+      }
+      if (code.endsWith('\n')) result += ' ';
+      return result;
+    }
+
+    const EXERCISES = {
+      'spring-feign': {
+        title: 'Spring Cloud OpenFeign + Eureka + CircuitBreaker',
+        env: 'JDK 21 • Gradle 8.14',
+        cwd: '/workspace/spring-feign',
+        testCmd: './gradlew test',
+        desc: 'Tích hợp OpenFeign Client gọi sang PROGRESS-SERVICE qua tên đăng ký trên Netflix Eureka kèm FallbackFactory (Resilience4j Circuit Breaker).',
+        checks: [
+          {
+            label: 'Khai báo @FeignClient(name = "PROGRESS-SERVICE", fallbackFactory = ...)',
+            test: (code) => code.includes('@FeignClient') && code.includes('PROGRESS-SERVICE') && code.includes('fallbackFactory')
+          },
+          {
+            label: 'Định nghĩa endpoint @PostMapping lưu tiến độ bài thực hành',
+            test: (code) => code.includes('@PostMapping') && code.includes('recordSubmissionProgress')
+          },
+          {
+            label: 'Cài đặt FallbackFactory<ProgressServiceClient> chống lỗi Cascading Failure',
+            test: (code) => code.includes('FallbackFactory<ProgressServiceClient>')
+          }
+        ],
+        files: {
+          'ProgressServiceClient.java': `package com.study.fullstack.sandbox.client;
+
+import org.springframework.cloud.openfeign.FallbackFactory;
+import org.springframework.cloud.openfeign.FeignClient;
+import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.*;
+import java.util.Map;
+
+// OpenFeign + Eureka LoadBalancer + Resilience4j Circuit Breaker
+@FeignClient(name = "PROGRESS-SERVICE", fallbackFactory = ProgressClientFallbackFactory.class)
+public interface ProgressServiceClient {
+
+    @PostMapping("/api/v1/users/me/progress/lessons/{lessonSlug}/record")
+    Map<String, Object> recordSubmissionProgress(
+            @PathVariable("lessonSlug") String lessonSlug,
+            @RequestBody Map<String, Object> payload
+    );
+}
+
+@Component
+class ProgressClientFallbackFactory implements FallbackFactory<ProgressServiceClient> {
+    @Override
+    public ProgressServiceClient create(Throwable cause) {
+        return (lessonSlug, payload) -> Map.of(
+            "lessonSlug", lessonSlug,
+            "status", "QUEUED_BY_CIRCUIT_BREAKER_FALLBACK"
+        );
+    }
+}`,
+          'application.yml': `# Cấu hình Eureka Client & Resilience4j Circuit Breaker
+spring:
+  application:
+    name: sandbox-service
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+  instance:
+    prefer-ip-address: true
+resilience4j:
+  circuitbreaker:
+    instances:
+      PROGRESS-SERVICE:
+        sliding-window-size: 10
+        failure-rate-threshold: 50`
+        }
+      },
+      'react-fetch': {
+        title: 'React Fiber useFetch<T> + AbortController Cache',
+        env: 'Node 24 • TypeScript 5.6',
+        cwd: '/workspace/react-fiber-hook',
+        testCmd: 'npm test',
+        desc: 'Xây dựng Custom Hook useFetch<T> tích hợp bộ nhớ đệm RAM (apiCache) và tự động hủy HTTP request cũ bằng AbortController trong cleanup của useEffect.',
+        checks: [
+          {
+            label: 'Khai báo hàm Generic useFetch<T>(url: string)',
+            test: (code) => code.includes('useFetch<T>')
+          },
+          {
+            label: 'Kiểm tra bộ nhớ đệm apiCache[url] trước khi gọi fetch',
+            test: (code) => code.includes('apiCache[url]')
+          },
+          {
+            label: 'Khởi tạo AbortController và gọi abortController.abort() khi cleanup',
+            test: (code) => code.includes('new AbortController()') && code.includes('abortController.abort()')
+          }
+        ],
+        files: {
+          'useFetch.ts': `import { useState, useEffect, useRef } from 'react';
+
+// Bộ nhớ đệm RAM lưu kết quả API
+const apiCache: Record<string, unknown> = {};
+
+export function useFetch<T>(url: string, options?: RequestInit) {
+  const [data, setData] = useState<T | null>(null);
+  const optionsRef = useRef(options);
+
+  useEffect(() => {
+    if (apiCache[url]) {
+      setData(apiCache[url] as T);
+      return;
+    }
+    const abortController = new AbortController();
+    fetch(url, { ...optionsRef.current, signal: abortController.signal })
+      .then((res) => res.json())
+      .then((json: T) => {
+        apiCache[url] = json;
+        setData(json);
+      });
+
+    return () => {
+      abortController.abort();
+    };
+  }, [url]);
+
+  return { data };
+}`,
+          'BaseRepository.ts': `export interface BaseEntity {
+  id: string;
+  createdAt: Date;
+}
+export type CreateInput<T extends BaseEntity> = Omit<T, keyof BaseEntity>;`
+        }
+      },
+      'jpa-n1': {
+        title: 'Khắc phục lỗi N+1 Query với JOIN FETCH & @BatchSize',
+        env: 'JDK 21 • Hibernate 6 • Supabase',
+        cwd: '/workspace/jpa-optimization',
+        testCmd: './gradlew test',
+        desc: 'Tối ưu hóa Entity & Repository trong Spring Data JPA để loại bỏ triệt để lỗi N+1 Select Problem trên Supabase PostgreSQL.',
+        checks: [
+          {
+            label: 'Sử dụng @DynamicUpdate và FetchType.LAZY trên quan hệ @OneToMany',
+            test: (code) => code.includes('@DynamicUpdate') && code.includes('FetchType.LAZY')
+          },
+          {
+            label: 'Gắn @BatchSize(size = 20) để gom nhóm câu lệnh SELECT con',
+            test: (code) => code.includes('@BatchSize')
+          },
+          {
+            label: 'Sử dụng LEFT JOIN FETCH trong @Query của Repository',
+            test: (code) => code.includes('JOIN FETCH')
+          }
+        ],
+        files: {
+          'CourseEntity.java': `package com.study.fullstack.content.entity;
+
+import jakarta.persistence.*;
+import org.hibernate.annotations.BatchSize;
+import org.hibernate.annotations.DynamicUpdate;
+import java.util.*;
+
+@Entity
+@Table(name = "courses", schema = "content")
+@DynamicUpdate
+public class CourseEntity {
+    @Id
+    private String id;
+
+    @OneToMany(mappedBy = "course", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @BatchSize(size = 20)
+    private List<LessonEntity> lessons = new ArrayList<>();
+}`,
+          'CourseJpaRepository.java': `package com.study.fullstack.content.repository;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import java.util.List;
+
+public interface CourseJpaRepository extends JpaRepository<CourseEntity, String> {
+    @Query("SELECT DISTINCT c FROM CourseEntity c LEFT JOIN FETCH c.lessons")
+    List<CourseEntity> findAllWithLessons();
+}`
+        }
+      }
+    };
+
+    let currentExKey = 'spring-feign';
+    let workspaceFiles = {};
+    let currentFile = '';
+    let passStates = [];
+
+    const splitContainer = document.getElementById('splitContainer');
+    const leftPane = document.getElementById('leftPane');
+    const colResizer = document.getElementById('colResizer');
+    const rowResizer = document.getElementById('rowResizer');
+    const terminalPane = document.getElementById('terminalPane');
+
+    const exerciseSelect = document.getElementById('exerciseSelect');
+    const envBadge = document.getElementById('envBadge');
+    const exerciseTitle = document.getElementById('exerciseTitle');
+    const exerciseDesc = document.getElementById('exerciseDesc');
+    const cwdLabel = document.getElementById('cwdLabel');
+    const checklistContainer = document.getElementById('checklistContainer');
+    const fileTree = document.getElementById('fileTree');
+    const editorTabs = document.getElementById('editorTabs');
+    const breadcrumb = document.getElementById('breadcrumb');
+    const codeEditor = document.getElementById('codeEditor');
+    const highlightLayer = document.getElementById('highlightLayer');
+    const lineNumbers = document.getElementById('lineNumbers');
+    const saveStatus = document.getElementById('saveStatus');
+    const scorePill = document.getElementById('scorePill');
+    const termLogs = document.getElementById('termLogs');
+    const termPrompt = document.getElementById('termPrompt');
+    const termInput = document.getElementById('termInput');
+    const termForm = document.getElementById('termForm');
+    const guidePanel = document.getElementById('guidePanel');
+    const gradePanel = document.getElementById('gradePanel');
+    const gradeSummary = document.getElementById('gradeSummary');
+    const gradeDetails = document.getElementById('gradeDetails');
+    const tabGuideBtn = document.getElementById('tabGuideBtn');
+    const tabGradeBtn = document.getElementById('tabGradeBtn');
+
+    // Draggable Left-Right & Up-Down Splitters
+    let draggingCol = false;
+    let draggingRow = false;
+
+    colResizer.addEventListener('mousedown', () => {
+      draggingCol = true;
+      colResizer.classList.add('dragging');
+    });
+
+    rowResizer.addEventListener('mousedown', () => {
+      draggingRow = true;
+      rowResizer.classList.add('dragging');
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (draggingCol) {
+        const rect = splitContainer.getBoundingClientRect();
+        const pct = ((e.clientX - rect.left) / rect.width) * 100;
+        leftPane.style.width = `${Math.min(72, Math.max(20, pct))}%`;
+      }
+      if (draggingRow) {
+        const h = window.innerHeight - e.clientY;
+        terminalPane.style.height = `${Math.min(480, Math.max(120, h))}px`;
+      }
+    });
+
+    window.addEventListener('mouseup', () => {
+      draggingCol = false;
+      draggingRow = false;
+      colResizer.classList.remove('dragging');
+      rowResizer.classList.remove('dragging');
+    });
+
+    function loadExercise(key) {
+      currentExKey = key;
+      const ex = EXERCISES[key];
+      workspaceFiles = { ...ex.files };
+      currentFile = Object.keys(workspaceFiles)[0];
+      passStates = ex.checks.map(() => null);
+
+      envBadge.textContent = ex.env;
+      exerciseTitle.textContent = ex.title;
+      exerciseDesc.textContent = ex.desc;
+      cwdLabel.textContent = ex.cwd;
+      termPrompt.textContent = `learner@sandbox:${ex.cwd} $`;
+      scorePill.textContent = 'Chưa chấm';
+      scorePill.className = 'score-status-pill';
+
+      renderChecklist();
+      renderFileTreeAndTabs();
+      loadActiveFileIntoEditor();
+
+      termLogs.innerHTML = '';
+      appendLog(`Connected to Sandbox Container [${key}] (${ex.env}). Gõ 'help' hoặc nhấn '${ex.testCmd}' để kiểm thử.`, 'system');
+    }
+
+    function renderChecklist() {
+      const ex = EXERCISES[currentExKey];
+      checklistContainer.innerHTML = '';
+      ex.checks.forEach((chk, i) => {
+        const li = document.createElement('li');
+        const passed = passStates[i];
+        li.className = passed === true ? 'checklist-item pass' : passed === false ? 'checklist-item fail' : 'checklist-item';
+        const icon = passed === true ? '✔' : passed === false ? '✖' : '▢';
+        li.innerHTML = `<span class="check-bullet">${icon}</span><span>${chk.label}</span>`;
+        checklistContainer.appendChild(li);
+      });
+    }
+
+    function renderFileTreeAndTabs() {
+      fileTree.innerHTML = '';
+      editorTabs.innerHTML = '';
+
+      Object.keys(workspaceFiles).forEach((fname) => {
+        const isSelected = fname === currentFile;
+        const isJava = fname.endsWith('.java');
+        const isTs = fname.endsWith('.ts');
+        const ext = isJava ? 'JV' : isTs ? 'TS' : 'YML';
+        const extCls = isJava ? 'jv' : isTs ? 'ts' : 'yml';
+
+        const li = document.createElement('li');
+        li.className = `file-tree-item ${isSelected ? 'selected' : ''}`;
+        li.innerHTML = `<span class="file-icon ${extCls}">${ext}</span><span class="file-name">${fname}</span>`;
+        li.onclick = () => switchFile(fname);
+        fileTree.appendChild(li);
+
+        const tab = document.createElement('button');
+        tab.type = 'button';
+        tab.className = `ide-file-tab ${isSelected ? 'active' : ''}`;
+        tab.textContent = `📄 ${fname}`;
+        tab.onclick = () => switchFile(fname);
+        editorTabs.appendChild(tab);
+      });
+    }
+
+    function switchFile(fname) {
+      workspaceFiles[currentFile] = codeEditor.value;
+      currentFile = fname;
+      renderFileTreeAndTabs();
+      loadActiveFileIntoEditor();
+    }
+
+    function loadActiveFileIntoEditor() {
+      codeEditor.value = workspaceFiles[currentFile] || '';
+      breadcrumb.innerHTML = `workspace &gt; ${currentExKey} &gt; <strong>${currentFile}</strong>`;
+      syncEditorHighlightAndLines();
+    }
+
+    function syncEditorHighlightAndLines() {
+      const code = codeEditor.value;
+      highlightLayer.innerHTML = highlightCodeToHtml(code);
+      const count = Math.max(1, code.split('\n').length);
+      lineNumbers.innerHTML = Array.from({ length: count }, (_, i) => `<div>${i + 1}</div>`).join('');
+    }
+
+    codeEditor.addEventListener('input', () => {
+      workspaceFiles[currentFile] = codeEditor.value;
+      saveStatus.textContent = '● Modified';
+      syncEditorHighlightAndLines();
+    });
+
+    codeEditor.addEventListener('scroll', () => {
+      highlightLayer.scrollTop = codeEditor.scrollTop;
+      highlightLayer.scrollLeft = codeEditor.scrollLeft;
+      lineNumbers.scrollTop = codeEditor.scrollTop;
+    });
+
+    codeEditor.addEventListener('keydown', (e) => {
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        const start = codeEditor.selectionStart;
+        const end = codeEditor.selectionEnd;
+        codeEditor.value = codeEditor.value.substring(0, start) + '    ' + codeEditor.value.substring(end);
+        codeEditor.selectionStart = codeEditor.selectionEnd = start + 4;
+        workspaceFiles[currentFile] = codeEditor.value;
+        syncEditorHighlightAndLines();
+      }
+    });
+
+    function appendLog(text, type = 'output') {
+      const pre = document.createElement('pre');
+      pre.className = `term-line ${type}`;
+      pre.textContent = text;
+      termLogs.appendChild(pre);
+      termLogs.scrollTop = termLogs.scrollHeight;
+    }
+
+    function runEvaluation() {
+      workspaceFiles[currentFile] = codeEditor.value;
+      const ex = EXERCISES[currentExKey];
+      const allCode = Object.values(workspaceFiles).join('\n');
+
+      passStates = ex.checks.map((c) => c.test(allCode));
+      const passedCount = passStates.filter(Boolean).length;
+      const total = ex.checks.length;
+      const score = Math.round((passedCount * 100) / total);
+      const allPassed = passedCount === total;
+
+      renderChecklist();
+
+      scorePill.textContent = `Điểm: ${score}/100`;
+      scorePill.className = `score-status-pill ${allPassed ? 'perfect' : 'partial'}`;
+
+      gradeSummary.className = `submission-card ${allPassed ? 'passed' : 'failed'}`;
+      gradeSummary.textContent = allPassed
+        ? `🎉 Tuyệt vời! Đạt ${score}/100 điểm (${passedCount}/${total} tiêu chí PASS).`
+        : `⚠️ Đạt ${score}/100 điểm (${passedCount}/${total} tiêu chí). Hãy kiểm tra mục bị đánh dấu ✖.`;
+
+      gradeDetails.innerHTML = '';
+      ex.checks.forEach((chk, idx) => {
+        const ok = passStates[idx];
+        const li = document.createElement('li');
+        li.className = ok ? 'checklist-item pass' : 'checklist-item fail';
+        li.innerHTML = `<span class="check-bullet">${ok ? '✔' : '✖'}</span><span>${chk.label}</span>`;
+        gradeDetails.appendChild(li);
+      });
+
+      appendLog(`${ex.cwd} $ ${ex.testCmd}`, 'prompt');
+      ex.checks.forEach((chk, idx) => {
+        const ok = passStates[idx];
+        appendLog(`  ${ok ? '✔ PASS' : '✖ FAIL'} ${chk.label}`, ok ? 'success' : 'error');
+      });
+      appendLog(
+        `[OpenFeign -> PROGRESS-SERVICE (lb://PROGRESS-SERVICE)]: Score ${score}/100 recorded!`,
+        allPassed ? 'success' : 'system'
+      );
+    }
+
+    function executeCommand(raw) {
+      const cmd = raw.trim();
+      const ex = EXERCISES[currentExKey];
+      if (!cmd) return;
+
+      if (cmd === 'clear') {
+        termLogs.innerHTML = '';
+        return;
+      }
+
+      appendLog(`${ex.cwd} $ ${cmd}`, 'prompt');
+
+      if (cmd === 'help') {
+        appendLog(
+          `Các lệnh hỗ trợ trong Sandbox Terminal:\n  ./gradlew test  - Biên dịch Java 21 & chấm điểm JUnit\n  npm test        - Chạy kiểm thử TypeScript / React Hook\n  ls / ls -la     - Liệt kê các file trong workspace\n  cat <file>      - Xem nội dung file (vd: cat ${currentFile})\n  git status      - Kiểm tra trạng thái chỉnh sửa\n  curl eureka     - Kiểm tra danh bạ dịch vụ trên Eureka (8761)\n  clear           - Xóa màn hình terminal`,
+          'system'
+        );
+      } else if (cmd === 'ls' || cmd === 'ls -la' || cmd === 'dir') {
+        appendLog(Object.keys(workspaceFiles).join('    '));
+      } else if (cmd === 'pwd') {
+        appendLog(ex.cwd);
+      } else if (cmd.startsWith('cat ')) {
+        const target = cmd.slice(4).trim();
+        if (workspaceFiles[target] !== undefined) {
+          appendLog(workspaceFiles[target]);
+        } else {
+          appendLog(`cat: ${target}: No such file in workspace`, 'error');
+        }
+      } else if (cmd === 'git status') {
+        appendLog(
+          `On branch main\nChanges not staged for commit:\n` +
+            Object.keys(workspaceFiles)
+              .map((f) => `  modified:   ${f}`)
+              .join('\n')
+        );
+      } else if (cmd === 'curl eureka') {
+        appendLog(
+          `GET http://localhost:8761/eureka/apps -> 200 OK\n  • CONTENT-SERVICE   [UP] (1 instance)\n  • SANDBOX-SERVICE   [UP] (1 instance)\n  • PROGRESS-SERVICE  [UP] (1 instance)\n  • MEDIA-SERVICE     [UP] (1 instance)`,
+          'success'
+        );
+      } else if (cmd.includes('gradlew') || cmd.includes('npm test') || cmd === 'test') {
+        runEvaluation();
+      } else {
+        appendLog(`[sandbox] Executed '${cmd}' in ${ex.cwd} (exit code 0)`, 'system');
+      }
+    }
+
+    exerciseSelect.addEventListener('change', (e) => loadExercise(e.target.value));
+
+    document.getElementById('btnSave').addEventListener('click', () => {
+      workspaceFiles[currentFile] = codeEditor.value;
+      saveStatus.textContent = '✔ Saved (PUT 200)';
+      appendLog(`[PUT /api/v1/sandboxes/sbx-01/files] Đã lưu file ${currentFile}`, 'system');
+    });
+
+    document.getElementById('btnRunTest').addEventListener('click', () => {
+      runEvaluation();
+    });
+
+    document.getElementById('btnNewFile').addEventListener('click', () => {
+      const idx = Object.keys(workspaceFiles).length + 1;
+      const ext = currentExKey === 'react-fetch' ? '.ts' : '.java';
+      const name = `Helper${idx}${ext}`;
+      workspaceFiles[name] = `// File thực hành bổ sung: ${name}\n`;
+      switchFile(name);
+      appendLog(`[Workspace] Đã tạo file mới: ${name}`, 'system');
+    });
+
+    tabGuideBtn.addEventListener('click', () => {
+      guidePanel.style.display = 'block';
+      gradePanel.style.display = 'none';
+      tabGuideBtn.className = 'pane-tab active';
+      tabGradeBtn.className = 'pane-tab';
+    });
+
+    tabGradeBtn.addEventListener('click', () => {
+      gradePanel.style.display = 'block';
+      guidePanel.style.display = 'none';
+      tabGradeBtn.className = 'pane-tab active';
+      tabGuideBtn.className = 'pane-tab';
+    });
+
+    termForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val = termInput.value;
+      termInput.value = '';
+      executeCommand(val);
+    });
+
+    document.querySelectorAll('.quick-cmd').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        executeCommand(btn.getAttribute('data-cmd'));
+      });
+    });
+
+    document.querySelectorAll('.terminal-tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tab = btn.getAttribute('data-term-tab');
+        const ptyView = document.getElementById('termPtyView');
+        const portsView = document.getElementById('termPortsView');
+        document.querySelectorAll('.terminal-tab-btn').forEach((b) => {
+          b.className = 'terminal-tab-btn';
+        });
+        btn.className = 'terminal-tab-btn active';
+        if (tab === 'ports') {
+          ptyView.style.display = 'none';
+          portsView.style.display = 'flex';
+        } else {
+          portsView.style.display = 'none';
+          ptyView.style.display = 'flex';
+        }
+      });
+    });
+
+    loadExercise('spring-feign');
+  </script>
+</body>
+</html>
