@@ -9,7 +9,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 @RestController
 @RequestMapping("/api/v1/media")
-@CrossOrigin(originPatterns = "*")
+@CrossOrigin(originPatterns = {"http://localhost:*", "http://127.0.0.1:*"}, allowCredentials = "true")
 public class MediaRestController {
 
     private final Map<String, VideoAssetDto> videosByLesson = new ConcurrentHashMap<>();

@@ -1,0 +1,91 @@
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+
+spring:
+  application:
+    name: fullstack-study-backend
+  cloud:
+    config:
+      enabled: ${CONFIG_SERVER_ENABLED:false}
+  datasource:
+    url: ${SUPABASE_DB_URL:jdbc:h2:mem:fullstack_study;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;INIT=CREATE SCHEMA IF NOT EXISTS auth\;CREATE SCHEMA IF NOT EXISTS content\;CREATE SCHEMA IF NOT EXISTS sandbox\;CREATE SCHEMA IF NOT EXISTS progress\;CREATE SCHEMA IF NOT EXISTS media\;CREATE SCHEMA IF NOT EXISTS interview}
+    username: ${SUPABASE_DB_USER:sa}
+    password: ${SUPABASE_DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: 10
+      leak-detection-threshold: 15000
+      data-source-properties:
+        prepareThreshold: 0
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        default_batch_fetch_size: 20
+        jdbc:
+          batch_size: 20
+        order_inserts: true
+        order_updates: true
+  flyway:
+    enabled: ${FLYWAY_ENABLED:false}
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: ${GOOGLE_CLIENT_ID:google-oauth2-placeholder-id}
+            client-secret: ${GOOGLE_CLIENT_SECRET:google-oauth2-placeholder-secret}
+            scope:
+              - openid
+              - profile
+              - email
+            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+          github:
+            client-id: ${GITHUB_CLIENT_ID:github-oauth2-placeholder-id}
+            client-secret: ${GITHUB_CLIENT_SECRET:github-oauth2-placeholder-secret}
+            scope:
+              - read:user
+              - user:email
+            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+
+app:
+  auth:
+    issuer: ${JWT_ISSUER:fullstack-study-auth}
+    access-token-ttl-seconds: ${JWT_ACCESS_TOKEN_EXPIRATION_SECONDS:900}
+    refresh-token-ttl-days: 7
+    remember-me-ttl-days: 30
+    cookie-name: fs_refresh_token
+    cookie-secure: ${AUTH_COOKIE_SECURE:false}
+    frontend-callback-url: ${AUTH_FRONTEND_CALLBACK_URL:http://localhost:5173/auth/oauth2/callback}
+    rsa-private-key-path: ${JWT_RSA_PRIVATE_KEY_PATH:}
+    rsa-public-key-path: ${JWT_RSA_PUBLIC_KEY_PATH:}
+    seed-demo-users: ${AUTH_SEED_DEMO_USERS:true}
+
+study:
+  platform:
+    announcement: "Knowledge Base Loaded (Unified Single-JVM Backend on :8080)"
+  knowledge-base:
+    github-owner: "HigaWateru"
+    github-repo: "docx-readme-onlyread"
+    github-branch: "main"
+    github-path: "Knowledge Base"
+    local-directory: "../knowledge-base"
+
+supabase:
+  storage:
+    bucket: "course-videos"
+    endpoint: ${SUPABASE_STORAGE_ENDPOINT:https://your-project.supabase.co/storage/v1}
+
+eureka:
+  client:
+    enabled: ${EUREKA_CLIENT_ENABLED:false}
+    register-with-eureka: false
+    fetch-registry: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics

@@ -11,9 +11,15 @@ export interface CourseSummaryDto {
   id: string;
   trackSlug: string;
   slug: string;
+  category?: 'ROLE' | 'LANGUAGE' | 'COMPANY' | 'TRACK' | string;
   title: string;
   level: string;
   summary: string;
+  targetRole?: string | null;
+  primaryLanguage?: string | null;
+  targetCompany?: string | null;
+  estimatedHours?: number;
+  linkedQuestionBankId?: string | null;
   tags: string[];
   lessonCount: number;
   orderIndex: number;
@@ -34,9 +40,15 @@ export interface CourseDetailDto {
   id: string;
   trackSlug: string;
   slug: string;
+  category?: 'ROLE' | 'LANGUAGE' | 'COMPANY' | 'TRACK' | string;
   title: string;
   level: string;
   summary: string;
+  targetRole?: string | null;
+  primaryLanguage?: string | null;
+  targetCompany?: string | null;
+  estimatedHours?: number;
+  linkedQuestionBankId?: string | null;
   tags: string[];
   lessons: LessonSummaryDto[];
 }

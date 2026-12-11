@@ -5,6 +5,7 @@ include(
     "config-server",
     "discovery-service",
     "gateway-service",
+    "auth-service",
     "content-service",
     "sandbox-service",
     "progress-service",

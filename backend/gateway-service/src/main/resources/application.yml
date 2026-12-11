@@ -29,6 +29,10 @@ spring:
               - "*"
             allowCredentials: true
       routes:
+        - id: auth-service-route
+          uri: lb://AUTH-SERVICE
+          predicates:
+            - Path=/api/v1/auth/**,/api/v1/users/me/profile,/api/v1/users/me/password,/oauth2/**,/login/oauth2/**,/.well-known/jwks.json
         - id: content-service-route
           uri: lb://CONTENT-SERVICE
           predicates:
@@ -49,6 +53,10 @@ spring:
           uri: lb://MEDIA-SERVICE
           predicates:
             - Path=/api/v1/media/**
+
+app:
+  security:
+    jwks-uri: ${AUTH_JWKS_URI:http://localhost:8086/.well-known/jwks.json}
 
 eureka:
   client:

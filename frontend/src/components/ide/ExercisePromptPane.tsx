@@ -1,0 +1,100 @@
+import type { CourseStepNode } from '../../data/demoData';
+import type { SubmissionResultDto } from '../../types/api';
+
+interface ExercisePromptPaneProps {
+  step: CourseStepNode;
+  activeChecks: string[];
+  passStates: Array<boolean | null>;
+  currentScore: number | null;
+  isCompleted: boolean;
+  submission: SubmissionResultDto | null;
+  onBackToReading: () => void;
+  onRunTestsAndSubmit: () => void;
+  onToggleCompleted: () => void;
+}
+
+export function ExercisePromptPane({
+  step,
+  activeChecks,
+  passStates,
+  currentScore,
+  isCompleted,
+  submission,
+  onBackToReading,
+  onRunTestsAndSubmit,
+  onToggleCompleted,
+}: ExercisePromptPaneProps) {
+  return (
+    <div className="panel-body-scroll">
+      <div className="exercise-pane-header">
+        <div className="exercise-breadcrumb-row">
+          <span>
+            {step.stepNumberLabel} · {step.lessonItem.chapterTitle}
+          </span>
+          <button type="button" className="btn-text-action" onClick={onBackToReading}>
+            ← Quay lại bài đọc
+          </button>
+        </div>
+        <div className="lesson-meta-line">
+          <span>{step.exerciseItem?.languageLabel || step.lessonItem.languageLabel}</span>
+          <span
+            className={`score-text ${
+              currentScore === 100 ? 'perfect' : currentScore !== null ? 'partial' : ''
+            }`}
+          >
+            {currentScore !== null ? `Điểm: ${currentScore}/100` : 'Chưa chấm'}
+          </span>
+        </div>
+      </div>
+
+      <h1 className="panel-heading">{step.title}</h1>
+      <p className="panel-lead">{step.exerciseItem?.summary || step.lessonItem.summary}</p>
+
+      <ul className="checklist-list">
+        {activeChecks.map((item, idx) => {
+          const st = passStates[idx];
+          const mark = st === true ? '✓' : st === false ? '×' : '·';
+          const cls =
+            st === true
+              ? 'checklist-row pass'
+              : st === false
+                ? 'checklist-row fail'
+                : 'checklist-row';
+          return (
+            <li key={idx} className={cls}>
+              <span aria-hidden="true">{mark}</span>
+              <span>{item}</span>
+            </li>
+          );
+        })}
+      </ul>
+
+      <div className="lab-actions-row">
+        <button type="button" className="btn-primary-cobalt" onClick={onRunTestsAndSubmit}>
+          Chạy Judge0 và chấm bài
+        </button>
+        <button type="button" className="btn-secondary-surface" onClick={onToggleCompleted}>
+          {isCompleted ? '✓ Đã hoàn thành bài tập' : 'Đánh dấu hoàn thành'}
+        </button>
+      </div>
+
+      {submission && (
+        <div className={`submission-summary ${submission.allPassed ? 'passed' : 'failed'}`}>
+          <div className="submission-summary-title">
+            Kết quả chấm: {submission.score}/100 điểm
+          </div>
+          <ul className="test-result-list">
+            {submission.testResults.map((tr, i) => (
+              <li key={i}>
+                <span className={tr.passed ? 'tc-pass-mark' : 'tc-fail-mark'}>
+                  {tr.passed ? 'PASS' : 'FAIL'}
+                </span>
+                <span>{tr.name}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}

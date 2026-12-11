@@ -11,8 +11,12 @@ import type {
   TrackDto,
 } from '../types/api';
 import { BaseEntity, BaseRepository } from '../utils/BaseRepository';
+import { authService, getAccessToken } from './authService';
 
-const GATEWAY_BASE = import.meta.env.VITE_GATEWAY_API_URL || 'http://localhost:8080/api/v1';
+const GATEWAY_ORIGIN = (
+  import.meta.env.VITE_API_GATEWAY_URL || 'http://localhost:8080'
+).replace(/\/$/, '');
+const GATEWAY_BASE = import.meta.env.VITE_GATEWAY_API_URL || `${GATEWAY_ORIGIN}/api/v1`;
 const CONTENT_BASE = import.meta.env.VITE_CONTENT_API_URL || 'http://localhost:8081/api/v1';
 const SANDBOX_BASE = import.meta.env.VITE_SANDBOX_API_URL || 'http://localhost:8082/api/v1';
 const PROGRESS_BASE = import.meta.env.VITE_PROGRESS_API_URL || 'http://localhost:8083/api/v1';
@@ -26,20 +30,41 @@ interface LocalNoteEntity extends BaseEntity {
 // Sử dụng Generic BaseRepository<T> từ Knowledge Base/1-Frontend/JavaScript-TypeScript.md
 const localNoteRepo = new BaseRepository<LocalNoteEntity>();
 
+function buildAuthInit(init?: RequestInit, overrideToken?: string | null): RequestInit {
+  const token = overrideToken ?? getAccessToken();
+  const headers = new Headers(init?.headers);
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+  return {
+    ...init,
+    credentials: 'include',
+    headers,
+  };
+}
+
 async function fetchWithGatewayFallback<T>(
   path: string,
   directBaseUrl: string,
   init?: RequestInit
 ): Promise<{ data: T; via: 'GATEWAY_EUREKA' | 'DIRECT_SERVICE' }> {
   try {
-    const gwRes = await fetch(`${GATEWAY_BASE}${path}`, init);
+    let gwRes = await fetch(`${GATEWAY_BASE}${path}`, buildAuthInit(init));
+    if (gwRes.status === 401 && getAccessToken()) {
+      try {
+        const refreshed = await authService.refreshAccessToken();
+        gwRes = await fetch(`${GATEWAY_BASE}${path}`, buildAuthInit(init, refreshed.accessToken));
+      } catch {
+        // Refresh failed; allow fallback or throw below
+      }
+    }
     if (gwRes.ok) {
       return { data: (await gwRes.json()) as T, via: 'GATEWAY_EUREKA' };
     }
   } catch {
     // Gateway chưa bật -> thử gọi trực tiếp microservice
   }
-  const directRes = await fetch(`${directBaseUrl}${path}`, init);
+  const directRes = await fetch(`${directBaseUrl}${path}`, buildAuthInit(init));
   if (!directRes.ok) {
     throw new Error(`HTTP ${directRes.status}`);
   }
@@ -251,6 +276,396 @@ public class CourseEntity {
     starterFiles: {
       'src/main/java/com/study/CourseEntity.java': `package com.study;\n\nimport jakarta.persistence.*;\nimport org.hibernate.annotations.BatchSize;\nimport org.hibernate.annotations.DynamicUpdate;\nimport java.util.*;\n\n@Entity\n@DynamicUpdate\npublic class CourseEntity {\n    @Id\n    private String id;\n\n    @OneToMany(mappedBy = "course", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)\n    @BatchSize(size = 20)\n    private List<String> items = new ArrayList<>();\n}\n`,
     },
+    quizzes: [
+      {
+        id: 'q-jpa-1',
+        question: 'Vì sao không nên kết hợp JOIN FETCH quan hệ @OneToMany với Pageable phân trang?',
+        options: [
+          'Hibernate sẽ tải toàn bộ dữ liệu vào RAM để phân trang (cảnh báo HHH90003004), dễ gây OOM',
+          'JOIN FETCH chỉ hoạt động với Native Query',
+          '@BatchSize sẽ vô hiệu hóa Primary Key',
+        ],
+        correctIndex: 0,
+        explanation: 'Nên phân trang trên thực thể cha trước hoặc kết hợp FetchType.LAZY + @BatchSize(size = 20).',
+      },
+    ],
+  },
+  'javascript-typescript': {
+    id: 'les-js-ts',
+    courseSlug: '1-frontend',
+    moduleTitle: 'Chuyên đề: 1-Frontend',
+    slug: 'javascript-typescript',
+    title: 'JavaScript ES6+ Event Loop & TypeScript Generics Deep Dive',
+    durationMinutes: 35,
+    videoStatus: 'COMING_SOON',
+    videoUrl: null,
+    sourcePath: 'Knowledge Base/1-Frontend/JavaScript-TypeScript.md',
+    readingMarkdown: `# JavaScript ES6+ Event Loop & TypeScript Generics Deep Dive
+
+## Beginner
+JavaScript chạy đơn luồng với Garbage Collection tự động; TypeScript bổ sung kiểm tra kiểu tĩnh ở thời điểm biên dịch.
+
+## Intermediate
+Event Loop xử lý hết Call Stack rồi ưu tiên toàn bộ **Microtask Queue** (Promise callbacks, queueMicrotask) trước khi lấy 1 tác vụ từ **Macrotask Queue** (setTimeout, setInterval, I/O).
+
+## Advanced
+Sử dụng Generics kết hợp Utility Types (\`Partial<T>\`, \`Omit<T, K>\`, \`Pick<T, K>\`, \`Record<K, T>\`) và Conditional Types để thiết kế lớp truy xuất dữ liệu type-safe.
+
+## Expert
+Template Literal Types, Covariance/Contravariance trong hàm kế thừa và Custom Type Guards (\`pet is Dog\`).
+
+\`\`\`typescript
+export class BaseRepository<T extends { id: string }> {
+  private items = new Map<string, T>();
+  save(entity: T): T {
+    this.items.set(entity.id, entity);
+    return entity;
+  }
+}
+\`\`\``,
+    labEnvironment: 'node-ts',
+    labChecklist: [
+      'Khai báo Generic class BaseRepository<T extends BaseEntity>',
+      'Cài đặt hàm save(entity: T) và findById(id: string)',
+      'Đảm bảo zero any trong kiểu trả về',
+    ],
+    starterFiles: {
+      'src/BaseRepository.ts': `export interface BaseEntity {\n  id: string;\n  updatedAt: string;\n}\n\nexport class BaseRepository<T extends BaseEntity> {\n  private items = new Map<string, T>();\n\n  save(entity: T): T {\n    this.items.set(entity.id, entity);\n    return entity;\n  }\n\n  findById(id: string): T | undefined {\n    return this.items.get(id);\n  }\n}\n`,
+    },
+    quizzes: [
+      {
+        id: 'q-js-1',
+        question: 'Giữa Promise.resolve().then(...) và setTimeout(..., 0), callback nào chạy trước?',
+        options: [
+          'Promise.then chạy trước vì nằm trong Microtask Queue được ưu tiên xả hết sau mỗi tick Call Stack',
+          'setTimeout chạy trước vì đặt timeout bằng 0ms',
+        ],
+        correctIndex: 0,
+        explanation: 'Theo JavaScript-TypeScript.md: Event Loop luôn ưu tiên Microtask Queue trước Macrotask Queue.',
+      },
+    ],
+  },
+  'java-core-deep-dive': {
+    id: 'les-java-core',
+    courseSlug: '2-backend',
+    moduleTitle: 'Chuyên đề: 2-Backend',
+    slug: 'java-core-deep-dive',
+    title: 'Java Core & JVM Deep Dive (Concurrency, Memory & GC)',
+    durationMinutes: 40,
+    videoStatus: 'COMING_SOON',
+    videoUrl: null,
+    sourcePath: 'Knowledge Base/2-Backend/Java-Core-Deep-Dive.md',
+    readingMarkdown: `# Java Core & JVM Deep Dive
+
+## Beginner
+Mã Java được biên dịch sang Bytecode (.class) chạy trên JVM với Garbage Collector tự động thu hồi vùng nhớ Heap.
+
+## Intermediate
+JVM chia bộ nhớ thành **Heap** (Young Gen Eden/S0/S1 và Old Gen), **Stack** riêng cho từng Thread và **Metaspace** lưu class metadata.
+
+## Advanced
+Java Memory Model giải quyết Visibility, Ordering và Atomicity qua \`volatile\`, \`ReentrantReadWriteLock\` và Thread Pool \`ExecutorService\`.
+
+## Expert
+ZGC giảm thời gian dừng Stop-The-World xuống dưới 1ms; Java 21 **Virtual Threads** (Project Loom) cho phép mở hàng triệu tác vụ I/O đồng thời.
+
+\`\`\`java
+ReentrantReadWriteLock rwLock = new ReentrantReadWriteLock(true);
+rwLock.readLock().lock();
+\`\`\``,
+    labEnvironment: 'java-gradle',
+    labChecklist: [
+      'Sử dụng ConcurrentHashMap hoặc ReentrantReadWriteLock đảm bảo thread-safety',
+      'Xử lý an toàn idempotency key không ghi đè dữ liệu đồng thời',
+    ],
+    starterFiles: {
+      'src/main/java/com/study/EnterpriseCache.java': `package com.study;\n\nimport java.util.*;\nimport java.util.concurrent.locks.*;\n\npublic class EnterpriseCache<K, V> {\n    private final Map<K, V> store = new HashMap<>();\n    private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock(true);\n\n    public void put(K key, V val) {\n        lock.writeLock().lock();\n        try { store.put(key, val); } finally { lock.writeLock().unlock(); }\n    }\n}\n`,
+    },
+    quizzes: [
+      {
+        id: 'q-jvm-1',
+        question: 'Điểm khác biệt chính của Virtual Threads (Java 21) so với Platform Threads truyền thống là gì?',
+        options: [
+          'Ánh xạ M-N nhẹ nhàng trên JVM thay vì giữ 1 OS Thread đắt đỏ cho mỗi tác vụ blocking I/O',
+          'Loại bỏ hoàn toàn Garbage Collector',
+        ],
+        correctIndex: 0,
+        explanation: 'Virtual Thread được JVM tự unmounted khi gặp I/O blocking, giải phóng carrier OS thread.',
+      },
+    ],
+  },
+  'transactions-isolation-locking': {
+    id: 'les-db-lock',
+    courseSlug: '3-database',
+    moduleTitle: 'Chuyên đề: 3-Database',
+    slug: 'transactions-isolation-locking',
+    title: 'Transactions, Isolation Levels, MVCC & Locking Strategies',
+    durationMinutes: 40,
+    videoStatus: 'COMING_SOON',
+    videoUrl: null,
+    sourcePath: 'Knowledge Base/3-Database/Transactions-Isolation-Locking.md',
+    readingMarkdown: `# Transactions, Isolation Levels & Locking Strategies
+
+## Beginner
+Transaction bảo đảm 4 tính chất **ACID**: Atomicity, Consistency, Isolation và Durability.
+
+## Intermediate
+Chuẩn SQL-92 gồm Read Uncommitted (dính Dirty Read), Read Committed, Repeatable Read và Serializable.
+
+## Advanced
+**Optimistic Locking** dùng cột \`@Version\` phù hợp đọc nhiều ít tranh chấp; **Pessimistic Locking** dùng \`SELECT ... FOR UPDATE\` khóa bản ghi khi tranh chấp ghi cao.
+
+## Expert
+**MVCC** tạo bản ghi phiên bản kết hợp Read View giúp đọc không chặn ghi và ghi không chặn đọc; xử lý Deadlock Detection bằng lock ordering nhất quán.`,
+    labEnvironment: 'java-gradle',
+    labChecklist: [
+      'Mở giao dịch BEGIN ... COMMIT với SELECT ... FOR UPDATE trên bản ghi ví',
+      'Kiểm tra kế hoạch thực thi bằng EXPLAIN ANALYZE',
+    ],
+    starterFiles: {
+      'queries/locking_demo.sql': `BEGIN;\nSELECT id, balance FROM wallet.accounts WHERE id = 101 FOR UPDATE;\nUPDATE wallet.accounts SET balance = balance - 50000 WHERE id = 101;\nCOMMIT;\n`,
+    },
+    quizzes: [
+      {
+        id: 'q-db-1',
+        question: 'Khi hai người cùng đặt vé cuối cùng (available_seats = 1) đồng thời, giải pháp ngăn Overbooking là gì?',
+        options: [
+          'Dùng Pessimistic Lock (SELECT ... FOR UPDATE) hoặc Optimistic Lock @Version với ràng buộc >= 0',
+          'Đặt Isolation Level là Read Uncommitted',
+        ],
+        correctIndex: 0,
+        explanation: 'Khóa dòng FOR UPDATE hoặc kiểm tra @Version ngăn Lost Update giữa 2 transaction đồng thời.',
+      },
+    ],
+  },
+  'index-query-optimization': {
+    id: 'les-db-idx',
+    courseSlug: '3-database',
+    moduleTitle: 'Chuyên đề: 3-Database',
+    slug: 'index-query-optimization',
+    title: 'B-Tree Indexing & SQL Query Optimization (EXPLAIN ANALYZE)',
+    durationMinutes: 35,
+    videoStatus: 'COMING_SOON',
+    videoUrl: null,
+    sourcePath: 'Knowledge Base/3-Database/Index-Query-Optimization.md',
+    readingMarkdown: `# Database Indexing & Query Optimization
+
+## Beginner
+Index giúp chuyển truy vấn từ **Seq Scan** (quét toàn bảng) sang **Index Scan** hoặc **Index-Only Scan**.
+
+## Intermediate
+**Leftmost Prefix Rule**: Composite Index \`(user_id, started_at)\` chỉ phát huy tối đa khi điều kiện WHERE đi từ cột bên trái.
+
+## Advanced
+Tránh bọc hàm quanh cột được đánh index (VD: tránh \`WHERE YEAR(created_at) = 2026\`, hãy viết dạng khoảng \`>=\` và \`<\`).
+
+## Expert
+Đọc kết quả \`EXPLAIN ANALYZE\` kiểm tra chênh lệch \`actual rows\` vs \`estimated rows\` và \`shared hit/read buffers\`.`,
+    labEnvironment: 'java-gradle',
+    labChecklist: [
+      'Định nghĩa Composite Index (user_id, started_at DESC)',
+      'Đọc EXPLAIN ANALYZE xác nhận sử dụng Index Scan',
+    ],
+    starterFiles: {
+      'queries/optimize_index.sql': `CREATE INDEX IF NOT EXISTS idx_interview_user_started\n  ON interview.interview_sessions (user_id, started_at DESC);\n\nEXPLAIN ANALYZE\nSELECT id, mode, started_at FROM interview.interview_sessions ORDER BY started_at DESC LIMIT 10;\n`,
+    },
+    quizzes: [
+      {
+        id: 'q-idx-1',
+        question: 'Câu lệnh WHERE LOWER(email) = ... khiến Index B-Tree thường trên cột email bị bỏ qua vì sao?',
+        options: [
+          'Hàm LOWER(email) làm biến đổi giá trị gốc, cần Expression Index trên LOWER(email) hoặc chuẩn hóa lowercase trước khi lưu',
+          'B-Tree không hỗ trợ kiểu VARCHAR',
+        ],
+        correctIndex: 0,
+        explanation: 'Không bọc hàm quanh cột được đánh Index hoặc phải tạo Functional/Expression Index tương ứng.',
+      },
+    ],
+  },
+  'microservices-master-guide': {
+    id: 'les-sd-master',
+    courseSlug: '4-system-design',
+    moduleTitle: 'Chuyên đề: 4-System-Design',
+    slug: 'microservices-master-guide',
+    title: 'Microservices Master Guide: Saga, Transactional Outbox & CQRS',
+    durationMinutes: 45,
+    videoStatus: 'COMING_SOON',
+    videoUrl: null,
+    sourcePath: 'Knowledge Base/4-System-Design/Microservices-Master-Guide.md',
+    readingMarkdown: `# Microservices Master Guide
+
+## Beginner
+Hệ phân tán chọn **Eventual Consistency** thay cho Distributed Transaction 2PC chậm và dễ kẹt khóa.
+
+## Intermediate
+**Saga Pattern** chia giao dịch dài thành các local transaction kèm **Compensating Transaction** để hoàn tác khi lỗi giữa chừng.
+
+## Advanced
+**Transactional Outbox**: lưu bản ghi sự kiện vào bảng outbox trong cùng local transaction với nghiệp vụ chính để loại bỏ lỗi Dual-Write.
+
+## Expert
+Kết hợp **Idempotency Key** ở Consumer/API và **CQRS** tách mô hình đọc/ghi khi tải đọc cao gấp nhiều lần tải ghi.`,
+    labEnvironment: 'java-gradle',
+    labChecklist: [
+      'Áp dụng Idempotency Key chống xử lý lặp khi retry',
+      'Giữ cấu trúc ConcurrentHashMap / Outbox an toàn đồng thời',
+    ],
+    starterFiles: {
+      'src/main/java/com/study/IdempotentLedgerService.java': `package com.study;\n\nimport java.util.Map;\nimport java.util.concurrent.ConcurrentHashMap;\n\npublic class IdempotentLedgerService {\n    private final Map<String, String> processedKeys = new ConcurrentHashMap<>();\n\n    public String executeTransfer(String idempotencyKey, long amount) {\n        return processedKeys.computeIfAbsent(idempotencyKey, k -> "TX_SUCCESS_" + amount);\n    }\n}\n`,
+    },
+    quizzes: [
+      {
+        id: 'q-sd-1',
+        question: 'Transactional Outbox giải quyết triệt để rủi ro gì khi kết hợp Database và Message Broker?',
+        options: [
+          'Lỗi Dual-Write (commit DB thành công nhưng gửi event sang Kafka/RabbitMQ bị mất hoặc ngược lại)',
+          'Giảm dung lượng RAM của JVM Heap',
+        ],
+        correctIndex: 0,
+        explanation: 'Ghi outbox event cùng transaction DB và có relay/CDC đẩy sang broker đảm bảo at-least-once.',
+      },
+    ],
+  },
+  'agile-scrum-framework': {
+    id: 'les-agile',
+    courseSlug: '5-agile-scrum',
+    moduleTitle: 'Chuyên đề: 5-Agile-Scrum',
+    slug: 'agile-scrum-framework',
+    title: 'Agile & Scrum Framework in Action (Sprint, DoR, DoD & Behavioral)',
+    durationMinutes: 30,
+    videoStatus: 'COMING_SOON',
+    videoUrl: null,
+    sourcePath: 'Knowledge Base/5-Agile-Scrum/Agile-Scrum-Framework.md',
+    readingMarkdown: `# Agile & Scrum Framework in Action
+
+## Beginner
+Scrum gồm 3 vai trò (Product Owner, Scrum Master, Developers), 5 sự kiện (Sprint, Planning, Daily, Review, Retrospective) và 3 tạo tác.
+
+## Intermediate
+Viết User Story theo tiêu chí **INVEST** kèm Acceptance Criteria định dạng Gherkin (\`Given - When - Then\`).
+
+## Advanced
+Phân biệt **Definition of Ready (DoR)** trước khi đưa vào Sprint với **Definition of Done (DoD)** khi hoàn tất bàn giao.
+
+## Expert
+Ứng dụng **STAR (Situation - Task - Action - Result)** xử lý tình huống phỏng vấn về Scope Creep và mâu thuẫn kỹ thuật trong nhóm.`,
+    labEnvironment: 'node-ts',
+    labChecklist: [
+      'Đủ 3 phần Given, When, Then cho tiêu chí nghiệm thu',
+    ],
+    starterFiles: {
+      'docs/sprint-story.md': `# User Story: Onboarding lần đầu đăng nhập\n\n- Given người dùng đăng nhập lần đầu với onboardingCompleted = false\n- When người dùng chọn Vị trí và Ngôn ngữ ưu tiên\n- Then danh mục Khóa ôn tự động lọc tab Đề xuất cho bạn.\n`,
+    },
+    quizzes: [],
+  },
+  'docker-containerization': {
+    id: 'les-devops-docker',
+    courseSlug: '6-devops',
+    moduleTitle: 'Chuyên đề: 6-DevOps',
+    slug: 'docker-containerization',
+    title: 'Docker Multi-stage Builds, Non-root Security & Compose',
+    durationMinutes: 40,
+    videoStatus: 'COMING_SOON',
+    videoUrl: null,
+    sourcePath: 'Knowledge Base/6-DevOps/Docker-Containerization.md',
+    readingMarkdown: `# Docker Containerization & Image Optimization
+
+## Beginner
+Container dùng chung nhân OS Kernel với máy chủ nhưng cô lập tiến trình, mạng và hệ thống tệp qua **Namespaces** và **cgroups**.
+
+## Intermediate
+Đặt \`COPY build.gradle.kts\` trước \`COPY src\` giúp tận dụng Docker Layer Cache, rút ngắn thời gian build khi chỉ sửa mã nguồn.
+
+## Advanced
+**Multi-stage Build** tách giai đoạn compile JDK khỏi giai đoạn chạy JRE Alpine (giảm từ 750MB xuống ~180MB) và chuyển sang \`USER\` non-root.
+
+## Expert
+Kiểm tra cấu hình giới hạn CPU/Memory và chạy **hadolint** trong môi trường DevOps Interactive Terminal.`,
+    labEnvironment: 'node-ts',
+    labChecklist: [
+      'Có tối thiểu 2 stage FROM builder và runtime nhẹ',
+      'Thiết lập USER không phải root trước ENTRYPOINT',
+    ],
+    starterFiles: {
+      Dockerfile: `FROM eclipse-temurin:21-jdk-alpine AS builder\nWORKDIR /workspace\nCOPY build.gradle.kts settings.gradle.kts gradlew ./\nCOPY src ./src\nRUN ./gradlew bootJar --no-daemon\n\nFROM eclipse-temurin:21-jre-alpine\nRUN adduser -D appuser\nUSER appuser\nCOPY --from=builder /workspace/build/libs/*.jar app.jar\nENTRYPOINT ["java", "-jar", "app.jar"]\n`,
+    },
+    quizzes: [
+      {
+        id: 'q-dk-1',
+        question: 'Vì sao không nên chạy Java container bằng user mặc định root?',
+        options: [
+          'Giảm thiểu rủi ro leo thang đặc quyền trên host nếu lỗ hổng ứng dụng bị khai thác',
+          'User non-root tự động tăng kích thước Heap gấp đôi',
+        ],
+        correctIndex: 0,
+        explanation: 'Theo Docker-Containerization.md: luôn tạo user thường (non-root) trong runtime stage.',
+      },
+    ],
+  },
+  'ci-cd-aws-deployment': {
+    id: 'les-devops-cicd',
+    courseSlug: '6-devops',
+    moduleTitle: 'Chuyên đề: 6-DevOps',
+    slug: 'ci-cd-aws-deployment',
+    title: 'GitHub Actions CI/CD Pipelines & AWS Cloud Deployment',
+    durationMinutes: 40,
+    videoStatus: 'COMING_SOON',
+    videoUrl: null,
+    sourcePath: 'Knowledge Base/6-DevOps/CI-CD-AWS-Deployment.md',
+    readingMarkdown: `# GitHub Actions CI/CD & AWS Deployment
+
+## Beginner
+CI tự động hóa Build, Lint và Unit Test mỗi khi có commit/PR; CD đóng gói Docker Image gắn tag \`github.sha\` và deploy an toàn.
+
+## Intermediate
+Sử dụng cache dependencies (Gradle/npm) và **OIDC** cấp token tạm thời thay vì lưu AWS Static Secret Key dài hạn trong GitHub Secrets.
+
+## Advanced
+Tách job \`build-and-test\` và \`deploy-prod\` bằng \`needs\`, chỉ deploy nhánh \`main\` khi mọi kiểm thử đều pass.
+
+## Expert
+Kiểm tra cục bộ workflow bằng **actionlint** và **nektos/act** trước khi đẩy lên GitHub.`,
+    labEnvironment: 'node-ts',
+    labChecklist: [
+      'Thiết lập trigger push/pull_request vào nhánh main',
+      'Chạy step test trước khi đóng gói Docker image',
+    ],
+    starterFiles: {
+      '.github/workflows/ci.yml': `name: CI Pipeline\non:\n  push:\n    branches: [ main ]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: ./backend/gradlew -p ./backend test\n`,
+    },
+    quizzes: [],
+  },
+  'ai-integration-foundation': {
+    id: 'les-ai',
+    courseSlug: '7-ai-integration',
+    moduleTitle: 'Chuyên đề: 7-AI-Integration',
+    slug: 'ai-integration-foundation',
+    title: 'AI Integration Engineering (RAG pgvector, Tool Calling & MCP)',
+    durationMinutes: 45,
+    videoStatus: 'COMING_SOON',
+    videoUrl: null,
+    sourcePath: 'Knowledge Base/7-AI-Integration/AI-Integration-Foundation.md',
+    readingMarkdown: `# AI Integration Engineering Foundation
+
+## Beginner
+**Structured Output** ép mô hình ngôn ngữ trả về JSON khớp chặt chẽ với Schema của Java \`record\` / TypeScript interface.
+
+## Intermediate
+Pipeline **RAG**: chia nhỏ Markdown theo tiêu đề H2/H3, sinh Embeddings, lưu \`pgvector\` kèm chỉ mục HNSW và trích dẫn nguồn (**Citation**).
+
+## Advanced
+**Tool Calling** (\`@Tool\`) cho phép AI đọc workspace người dùng và gọi Judge0 sandbox kiểm thử thật với \`maxToolSteps <= 5\`.
+
+## Expert
+Phòng thủ Prompt Injection bằng thẻ cách ly \`<candidate_code>\`, theo dõi chi phí token qua Langfuse và đóng gói kết nối chuẩn **MCP**.`,
+    labEnvironment: 'java-gradle',
+    labChecklist: [
+      'Kiểm tra quyền sở hữu session/userId trong @Tool trước khi thực thi',
+      'Phân tách dữ liệu ứng viên bằng thẻ bảo vệ chống Prompt Injection',
+    ],
+    starterFiles: {
+      'src/main/java/com/study/InterviewAiTools.java': `package com.study;\n\npublic class InterviewAiTools {\n    public String wrapUntrustedAnswer(String raw) {\n        return "<candidate_answer>" + raw + "</candidate_answer>";\n    }\n}\n`,
+    },
     quizzes: [],
   },
 };
@@ -265,11 +680,26 @@ export const apiClient = {
     }
   },
 
-  async fetchCourses(trackSlug?: string): Promise<CourseSummaryDto[]> {
+  async fetchCourses(
+    trackSlug?: string,
+    filters?: {
+      category?: string;
+      role?: string;
+      language?: string;
+      company?: string;
+      q?: string;
+    }
+  ): Promise<CourseSummaryDto[]> {
+    const params = new URLSearchParams();
+    if (trackSlug) params.set('trackSlug', trackSlug);
+    if (filters?.category) params.set('category', filters.category);
+    if (filters?.role) params.set('role', filters.role);
+    if (filters?.language) params.set('language', filters.language);
+    if (filters?.company) params.set('company', filters.company);
+    if (filters?.q) params.set('q', filters.q);
+    const queryString = params.toString();
     try {
-      const path = trackSlug
-        ? `/courses?trackSlug=${encodeURIComponent(trackSlug)}`
-        : '/courses';
+      const path = queryString ? `/courses?${queryString}` : '/courses';
       const res = await fetchWithGatewayFallback<CourseSummaryDto[]>(path, CONTENT_BASE);
       return res.data;
     } catch {
@@ -639,6 +1069,51 @@ export const apiClient = {
           frontQuestion: 'React Fiber giải quyết vấn đề gì của Stack Reconciler cũ?',
           backAnswer:
             'Chuyển từ đệ quy đồng bộ sang cấu trúc Linked List hai chiều, cho phép chia nhỏ việc render để tạm dừng (pause), hủy bỏ hoặc gán độ ưu tiên.',
+          nextReviewDate: new Date().toISOString().slice(0, 10),
+          intervalDays: 1,
+        },
+        {
+          id: 'fc-4',
+          lessonSlug: 'transactions-isolation-locking',
+          frontQuestion: 'Khi nào ưu tiên Pessimistic Lock (SELECT FOR UPDATE) thay vì Optimistic Lock (@Version)?',
+          backAnswer:
+            'Khi tỷ lệ xung đột ghi trên cùng bản ghi rất cao (trừ số dư ví, đặt vé cuối cùng) để tránh chi phí retry hàng loạt của Optimistic Locking.',
+          nextReviewDate: new Date().toISOString().slice(0, 10),
+          intervalDays: 2,
+        },
+        {
+          id: 'fc-5',
+          lessonSlug: 'index-query-optimization',
+          frontQuestion: 'Leftmost Prefix Rule trên Composite Index (user_id, started_at) nghĩa là gì?',
+          backAnswer:
+            'Index hoạt động cho điều kiện lọc user_id hoặc (user_id, started_at), nhưng sẽ không tối ưu nếu truy vấn bỏ qua cột đầu tiên user_id.',
+          nextReviewDate: new Date().toISOString().slice(0, 10),
+          intervalDays: 1,
+        },
+        {
+          id: 'fc-6',
+          lessonSlug: 'microservices-master-guide',
+          frontQuestion: 'Transactional Outbox Pattern ngăn lỗi Dual-Write như thế nào?',
+          backAnswer:
+            'Ghi sự kiện vào bảng outbox trong cùng local transaction với dữ liệu chính, sau đó relay worker hoặc CDC (Debezium) mới đẩy sự kiện ra Kafka/RabbitMQ.',
+          nextReviewDate: new Date().toISOString().slice(0, 10),
+          intervalDays: 3,
+        },
+        {
+          id: 'fc-7',
+          lessonSlug: 'docker-containerization',
+          frontQuestion: 'Vì sao đặt COPY build.gradle.kts / pom.xml trước COPY src trong Dockerfile?',
+          backAnswer:
+            'Để tận dụng Docker Layer Cache tải sẵn dependencies ở tầng dưới, tránh tải lại thư viện mỗi khi chỉ thay đổi mã nguồn.',
+          nextReviewDate: new Date().toISOString().slice(0, 10),
+          intervalDays: 2,
+        },
+        {
+          id: 'fc-8',
+          lessonSlug: 'ai-integration-foundation',
+          frontQuestion: '3 guardrails bắt buộc khi cho AI Interviewer gọi @Tool chạy Judge0?',
+          backAnswer:
+            '1) Kiểm tra quyền sở hữu session/userId; 2) Giới hạn CPU/RAM + tắt mạng Judge0; 3) Tách mã ứng viên bằng thẻ <candidate_code> + giới hạn maxToolSteps.',
           nextReviewDate: new Date().toISOString().slice(0, 10),
           intervalDays: 1,
         },

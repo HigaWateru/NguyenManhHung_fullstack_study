@@ -10,7 +10,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/sandboxes")
-@CrossOrigin(originPatterns = "*")
+@CrossOrigin(originPatterns = {"http://localhost:*", "http://127.0.0.1:*"}, allowCredentials = "true")
 public class SandboxRestController {
 
     private final SandboxWorkspaceService sandboxService;

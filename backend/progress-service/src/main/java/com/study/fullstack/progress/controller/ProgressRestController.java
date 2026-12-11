@@ -13,7 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
 @RestController
 @RequestMapping("/api/v1/users/me")
 @RefreshScope
-@CrossOrigin(originPatterns = "*")
+@CrossOrigin(originPatterns = {"http://localhost:*", "http://127.0.0.1:*"}, allowCredentials = "true")
 public class ProgressRestController {
 
     private final Map<String, LessonProgressDto> progressMap = new ConcurrentHashMap<>();

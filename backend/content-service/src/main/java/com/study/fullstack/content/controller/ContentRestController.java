@@ -18,7 +18,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1")
 @RefreshScope
-@CrossOrigin(originPatterns = "*")
+@CrossOrigin(originPatterns = {"http://localhost:*", "http://127.0.0.1:*"}, allowCredentials = "true")
 public class ContentRestController {
 
     private final ContentCatalogService catalogService;
@@ -46,9 +46,14 @@ public class ContentRestController {
 
     @GetMapping("/courses")
     public ResponseEntity<List<CourseSummaryDto>> getCourses(
-            @RequestParam(required = false) String trackSlug
+            @RequestParam(required = false) String trackSlug,
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) String role,
+            @RequestParam(required = false) String language,
+            @RequestParam(required = false) String company,
+            @RequestParam(required = false) String q
     ) {
-        return ResponseEntity.ok(catalogService.getCourses(trackSlug));
+        return ResponseEntity.ok(catalogService.getCourses(trackSlug, category, role, language, company, q));
     }
 
     @GetMapping("/courses/{courseSlug}")

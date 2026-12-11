@@ -1,0 +1,504 @@
+package com.study.fullstack.auth.service;
+
+import com.study.fullstack.auth.config.AuthProperties;
+import com.study.fullstack.auth.entity.OAuth2AccountEntity;
+import com.study.fullstack.auth.entity.OAuth2ExchangeCodeEntity;
+import com.study.fullstack.auth.entity.RefreshTokenEntity;
+import com.study.fullstack.auth.entity.UserEntity;
+import com.study.fullstack.auth.exception.AuthProblemException;
+import com.study.fullstack.auth.model.AuthDtos.*;
+import com.study.fullstack.auth.repository.OAuth2AccountJpaRepository;
+import com.study.fullstack.auth.repository.OAuth2ExchangeCodeJpaRepository;
+import com.study.fullstack.auth.repository.RefreshTokenJpaRepository;
+import com.study.fullstack.auth.repository.UserJpaRepository;
+import com.study.fullstack.common.exception.ResourceNotFoundException;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+@Service
+public class AuthApplicationService {
+
+    private static final int MAX_FAILED_ATTEMPTS = 5;
+    private static final long LOCK_DURATION_MINUTES = 15;
+    private static final long OAUTH_EXCHANGE_TTL_SECONDS = 60;
+    private static final int MAX_AVATAR_URL_LENGTH = 2_000_000;
+
+    private final UserJpaRepository userRepository;
+    private final OAuth2AccountJpaRepository oauth2AccountRepository;
+    private final RefreshTokenJpaRepository refreshTokenRepository;
+    private final OAuth2ExchangeCodeJpaRepository exchangeCodeRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtTokenService jwtTokenService;
+    private final AuthProperties properties;
+
+    public AuthApplicationService(
+            UserJpaRepository userRepository,
+            OAuth2AccountJpaRepository oauth2AccountRepository,
+            RefreshTokenJpaRepository refreshTokenRepository,
+            OAuth2ExchangeCodeJpaRepository exchangeCodeRepository,
+            PasswordEncoder passwordEncoder,
+            JwtTokenService jwtTokenService,
+            AuthProperties properties
+    ) {
+        this.userRepository = userRepository;
+        this.oauth2AccountRepository = oauth2AccountRepository;
+        this.refreshTokenRepository = refreshTokenRepository;
+        this.exchangeCodeRepository = exchangeCodeRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtTokenService = jwtTokenService;
+        this.properties = properties;
+    }
+
+    @Transactional
+    public IssuedSession register(RegisterRequest request, String userAgent) {
+        String normalizedEmail = request.email().trim().toLowerCase();
+        if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
+            throw new AuthProblemException(
+                    HttpStatus.CONFLICT,
+                    "email-already-exists",
+                    "Email đã được đăng ký",
+                    "Email này đã được đăng ký trước đó. Hãy đăng nhập hoặc sử dụng OAuth2."
+            );
+        }
+
+        validatePasswordStrength(request.password());
+
+        String normalizedRole = "ROLE_RECRUITER".equalsIgnoreCase(request.role())
+                ? "ROLE_RECRUITER"
+                : "ROLE_LEARNER";
+
+        String companyName = null;
+        if ("ROLE_RECRUITER".equals(normalizedRole)) {
+            if (request.companyName() == null || request.companyName().trim().length() < 2) {
+                throw new AuthProblemException(
+                        HttpStatus.BAD_REQUEST,
+                        "company-name-required",
+                        "Thiếu tên doanh nghiệp",
+                        "Tài khoản Nhà tuyển dụng cần tên doanh nghiệp hợp lệ (tối thiểu 2 ký tự)."
+                );
+            }
+            companyName = request.companyName().trim();
+        }
+
+        UserEntity user = new UserEntity();
+        user.setEmail(normalizedEmail);
+        user.setPasswordHash(passwordEncoder.encode(request.password()));
+        user.setFullName(request.fullName().trim());
+        user.setRole(normalizedRole);
+        user.setCompanyName(companyName);
+        user.setEmailVerified(false);
+        user = userRepository.save(user);
+
+        return createSession(user, UUID.randomUUID(), false, userAgent);
+    }
+
+    @Transactional(noRollbackFor = AuthProblemException.class)
+    public IssuedSession login(LoginRequest request, String userAgent) {
+        String normalizedEmail = request.email().trim().toLowerCase();
+        UserEntity user = userRepository.findByEmailIgnoreCase(normalizedEmail)
+                .orElseThrow(() -> new AuthProblemException(
+                        HttpStatus.UNAUTHORIZED,
+                        "invalid-credentials",
+                        "Thông tin đăng nhập không hợp lệ",
+                        "Email hoặc mật khẩu không chính xác."
+                ));
+
+        Instant now = Instant.now();
+        if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(now)) {
+            throw new AuthProblemException(
+                    HttpStatus.LOCKED,
+                    "account-locked",
+                    "Tài khoản tạm khóa",
+                    "Tài khoản tạm khóa 15 phút do nhập sai mật khẩu quá 5 lần liên tiếp."
+            );
+        }
+
+        if (user.getPasswordHash() == null || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+            int nextAttempts = user.getFailedLoginAttempts() + 1;
+            user.setFailedLoginAttempts(nextAttempts);
+            if (nextAttempts >= MAX_FAILED_ATTEMPTS) {
+                user.setLockedUntil(now.plus(LOCK_DURATION_MINUTES, ChronoUnit.MINUTES));
+                userRepository.save(user);
+                throw new AuthProblemException(
+                        HttpStatus.LOCKED,
+                        "account-locked",
+                        "Tài khoản tạm khóa",
+                        "Tài khoản tạm khóa 15 phút do nhập sai mật khẩu quá 5 lần liên tiếp."
+                );
+            }
+            userRepository.save(user);
+            throw new AuthProblemException(
+                    HttpStatus.UNAUTHORIZED,
+                    "invalid-credentials",
+                    "Thông tin đăng nhập không hợp lệ",
+                    "Email hoặc mật khẩu không chính xác."
+            );
+        }
+
+        user.setFailedLoginAttempts(0);
+        user.setLockedUntil(null);
+        userRepository.save(user);
+
+        return createSession(user, UUID.randomUUID(), request.rememberMe(), userAgent);
+    }
+
+    @Transactional(noRollbackFor = AuthProblemException.class)
+    public IssuedSession refresh(String rawRefreshToken, String userAgent) {
+        if (rawRefreshToken == null || rawRefreshToken.isBlank()) {
+            throw new AuthProblemException(
+                    HttpStatus.UNAUTHORIZED,
+                    "refresh-token-missing",
+                    "Thiếu Refresh Token",
+                    "Không tìm thấy cookie phiên đăng nhập. Vui lòng đăng nhập lại."
+            );
+        }
+
+        String hash = jwtTokenService.sha256Hex(rawRefreshToken);
+        RefreshTokenEntity existing = refreshTokenRepository.findByTokenHash(hash)
+                .orElseThrow(() -> new AuthProblemException(
+                        HttpStatus.UNAUTHORIZED,
+                        "refresh-token-invalid",
+                        "Refresh Token không hợp lệ",
+                        "Phiên đăng nhập không tồn tại hoặc đã bị thu hồi."
+                ));
+
+        if (existing.isRevoked()) {
+            // Reuse Detection: thu hồi toàn bộ chuỗi phiên để bảo vệ tài khoản
+            refreshTokenRepository.revokeFamily(existing.getTokenFamilyId());
+            throw new AuthProblemException(
+                    HttpStatus.UNAUTHORIZED,
+                    "refresh-token-reuse-detected",
+                    "Phát hiện sử dụng lại Refresh Token",
+                    "Refresh Token đã sử dụng trước đó. Toàn bộ chuỗi phiên đã bị thu hồi để bảo mật."
+            );
+        }
+
+        if (existing.getExpiresAt().isBefore(Instant.now())) {
+            existing.setRevoked(true);
+            refreshTokenRepository.save(existing);
+            throw new AuthProblemException(
+                    HttpStatus.UNAUTHORIZED,
+                    "refresh-token-expired",
+                    "Refresh Token đã hết hạn",
+                    "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
+            );
+        }
+
+        existing.setRevoked(true);
+        refreshTokenRepository.save(existing);
+
+        UserEntity user = existing.getUser();
+        return createSession(user, existing.getTokenFamilyId(), existing.isRememberMe(), userAgent);
+    }
+
+    @Transactional
+    public void logout(String rawRefreshToken) {
+        if (rawRefreshToken == null || rawRefreshToken.isBlank()) {
+            return;
+        }
+        String hash = jwtTokenService.sha256Hex(rawRefreshToken);
+        refreshTokenRepository.findByTokenHash(hash).ifPresent(token -> {
+            token.setRevoked(true);
+            refreshTokenRepository.save(token);
+        });
+    }
+
+    @Transactional
+    public void logoutAll(UUID userId) {
+        refreshTokenRepository.revokeAllForUser(userId);
+    }
+
+    @Transactional
+    public OAuth2CallbackSession handleOAuth2Callback(
+            String provider,
+            String providerUserId,
+            String email,
+            boolean emailVerified,
+            String fullName,
+            String avatarUrl,
+            String userAgent
+    ) {
+        String normalizedProvider = provider.trim().toUpperCase();
+        Optional<OAuth2AccountEntity> linkedAccount =
+                oauth2AccountRepository.findByProviderAndProviderUserId(normalizedProvider, providerUserId);
+
+        UserEntity user;
+        if (linkedAccount.isPresent()) {
+            user = linkedAccount.get().getUser();
+        } else {
+            String effectiveEmail = (email != null && !email.isBlank())
+                    ? email.trim().toLowerCase()
+                    : normalizedProvider.toLowerCase() + "_" + providerUserId + "@oauth.fullstack.local";
+
+            Optional<UserEntity> existingByEmail = emailVerified
+                    ? userRepository.findByEmailIgnoreCase(effectiveEmail)
+                    : Optional.empty();
+
+            if (existingByEmail.isPresent()) {
+                user = existingByEmail.get();
+            } else {
+                user = new UserEntity();
+                user.setEmail(effectiveEmail);
+                user.setFullName((fullName != null && !fullName.isBlank()) ? fullName.trim() : "Developer");
+                user.setAvatarUrl(avatarUrl);
+                user.setRole("ROLE_LEARNER");
+                user.setEmailVerified(emailVerified);
+                user = userRepository.save(user);
+            }
+
+            OAuth2AccountEntity account = new OAuth2AccountEntity();
+            account.setUser(user);
+            account.setProvider(normalizedProvider);
+            account.setProviderUserId(providerUserId);
+            account.setProviderEmail(effectiveEmail);
+            oauth2AccountRepository.save(account);
+        }
+
+        IssuedSession issued = createSession(user, UUID.randomUUID(), true, userAgent);
+
+        String rawExchangeCode = jwtTokenService.generateOpaqueToken();
+        OAuth2ExchangeCodeEntity codeEntity = new OAuth2ExchangeCodeEntity();
+        codeEntity.setCodeHash(jwtTokenService.sha256Hex(rawExchangeCode));
+        codeEntity.setUser(user);
+        codeEntity.setUsed(false);
+        codeEntity.setExpiresAt(Instant.now().plusSeconds(OAUTH_EXCHANGE_TTL_SECONDS));
+        exchangeCodeRepository.save(codeEntity);
+
+        return new OAuth2CallbackSession(
+                rawExchangeCode,
+                issued.rawRefreshToken(),
+                issued.refreshMaxAgeSeconds()
+        );
+    }
+
+    @Transactional(noRollbackFor = AuthProblemException.class)
+    public AuthTokenResponse exchangeOAuth2Code(String rawCode) {
+        String codeHash = jwtTokenService.sha256Hex(rawCode);
+        OAuth2ExchangeCodeEntity codeEntity = exchangeCodeRepository.findByCodeHash(codeHash)
+                .orElseThrow(() -> new AuthProblemException(
+                        HttpStatus.UNAUTHORIZED,
+                        "oauth2-code-invalid",
+                        "Mã OAuth2 không hợp lệ",
+                        "Mã đổi phiên OAuth2 không tồn tại."
+                ));
+
+        if (codeEntity.isUsed() || codeEntity.getExpiresAt().isBefore(Instant.now())) {
+            throw new AuthProblemException(
+                    HttpStatus.UNAUTHORIZED,
+                    "oauth2-code-expired",
+                    "Mã OAuth2 đã hết hạn",
+                    "Mã đổi phiên OAuth2 đã được sử dụng hoặc quá 60 giây. Vui lòng đăng nhập lại."
+            );
+        }
+
+        codeEntity.setUsed(true);
+        exchangeCodeRepository.save(codeEntity);
+
+        UserEntity user = codeEntity.getUser();
+        String accessToken = jwtTokenService.issueAccessToken(user);
+        return new AuthTokenResponse(
+                accessToken,
+                "Bearer",
+                properties.getAccessTokenTtlSeconds(),
+                toUserDto(user)
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public AuthUserDto getProfile(UUID userId) {
+        UserEntity user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", userId.toString()));
+        return toUserDto(user);
+    }
+
+    @Transactional
+    public void setPassword(UUID userId, SetPasswordRequest request) {
+        validatePasswordStrength(request.newPassword());
+        UserEntity user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", userId.toString()));
+        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        userRepository.save(user);
+    }
+
+    @Transactional
+    public AuthUserDto updateProfile(UUID userId, UpdateProfileRequest request) {
+        UserEntity user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", userId.toString()));
+
+        String trimmedFullName = request.fullName().trim();
+        if (trimmedFullName.length() < 2) {
+            throw new AuthProblemException(
+                    HttpStatus.BAD_REQUEST,
+                    "invalid-full-name",
+                    "Họ và tên không hợp lệ",
+                    "Họ và tên phải có ít nhất 2 ký tự."
+            );
+        }
+        user.setFullName(trimmedFullName);
+
+        if (request.avatarUrl() != null) {
+            user.setAvatarUrl(normalizeAvatarUrl(request.avatarUrl()));
+        }
+        user.setHeadline(trimToNull(request.headline()));
+        user.setBio(trimToNull(request.bio()));
+        user.setCompanyName(trimToNull(request.companyName()));
+        user.setGithubUrl(normalizeHttpUrl(request.githubUrl(), "GitHub"));
+        user.setLinkedinUrl(normalizeHttpUrl(request.linkedinUrl(), "LinkedIn"));
+
+        user = userRepository.save(user);
+        return toUserDto(user);
+    }
+
+    @Transactional(noRollbackFor = AuthProblemException.class)
+    public void changePassword(UUID userId, ChangePasswordRequest request) {
+        UserEntity user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", userId.toString()));
+
+        if (user.getPasswordHash() == null
+                || !passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+            throw new AuthProblemException(
+                    HttpStatus.UNAUTHORIZED,
+                    "invalid-current-password",
+                    "Mật khẩu hiện tại không đúng",
+                    "Mật khẩu hiện tại bạn nhập chưa khớp với tài khoản."
+            );
+        }
+
+        validatePasswordStrength(request.newPassword());
+        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        userRepository.save(user);
+    }
+
+    private IssuedSession createSession(UserEntity user, UUID familyId, boolean rememberMe, String userAgent) {
+        String accessToken = jwtTokenService.issueAccessToken(user);
+        String rawRefreshToken = jwtTokenService.generateOpaqueToken();
+
+        long ttlDays = rememberMe ? properties.getRememberMeTtlDays() : properties.getRefreshTokenTtlDays();
+        long maxAgeSeconds = ttlDays * 24L * 3600L;
+
+        RefreshTokenEntity rt = new RefreshTokenEntity();
+        rt.setUser(user);
+        rt.setTokenFamilyId(familyId);
+        rt.setTokenHash(jwtTokenService.sha256Hex(rawRefreshToken));
+        rt.setRevoked(false);
+        rt.setRememberMe(rememberMe);
+        rt.setUserAgent(userAgent != null && userAgent.length() > 280 ? userAgent.substring(0, 280) : userAgent);
+        rt.setExpiresAt(Instant.now().plus(ttlDays, ChronoUnit.DAYS));
+        refreshTokenRepository.save(rt);
+
+        AuthTokenResponse response = new AuthTokenResponse(
+                accessToken,
+                "Bearer",
+                properties.getAccessTokenTtlSeconds(),
+                toUserDto(user)
+        );
+        return new IssuedSession(response, rawRefreshToken, maxAgeSeconds);
+    }
+
+    private AuthUserDto toUserDto(UserEntity user) {
+        List<String> providers = new ArrayList<>();
+        if (user.getPasswordHash() != null) {
+            providers.add("LOCAL");
+        }
+        for (OAuth2AccountEntity linked : oauth2AccountRepository.findByUser_Id(user.getId())) {
+            if (!providers.contains(linked.getProvider())) {
+                providers.add(linked.getProvider());
+            }
+        }
+        return new AuthUserDto(
+                user.getId().toString(),
+                user.getEmail(),
+                user.getFullName(),
+                user.getAvatarUrl(),
+                user.getHeadline(),
+                user.getBio(),
+                user.getGithubUrl(),
+                user.getLinkedinUrl(),
+                List.of(user.getRole()),
+                providers,
+                user.getCompanyName()
+        );
+    }
+
+    private String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private String normalizeHttpUrl(String rawUrl, String fieldLabel) {
+        String normalized = trimToNull(rawUrl);
+        if (normalized == null) {
+            return null;
+        }
+        String lower = normalized.toLowerCase();
+        if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
+            throw new AuthProblemException(
+                    HttpStatus.BAD_REQUEST,
+                    "invalid-profile-url",
+                    "Liên kết chưa đúng định dạng",
+                    "Liên kết " + fieldLabel + " phải bắt đầu bằng http:// hoặc https://."
+            );
+        }
+        return normalized;
+    }
+
+    private String normalizeAvatarUrl(String rawAvatarUrl) {
+        String normalized = trimToNull(rawAvatarUrl);
+        if (normalized == null) {
+            return null;
+        }
+        if (normalized.length() > MAX_AVATAR_URL_LENGTH) {
+            throw new AuthProblemException(
+                    HttpStatus.BAD_REQUEST,
+                    "avatar-too-large",
+                    "Ảnh đại diện vượt giới hạn",
+                    "Dữ liệu ảnh đại diện vượt quá giới hạn cho phép."
+            );
+        }
+        String lower = normalized.toLowerCase();
+        boolean validHttp = lower.startsWith("http://") || lower.startsWith("https://");
+        boolean validDataUri = lower.startsWith("data:image/");
+        if (!validHttp && !validDataUri) {
+            throw new AuthProblemException(
+                    HttpStatus.BAD_REQUEST,
+                    "invalid-avatar-url",
+                    "Ảnh đại diện không hợp lệ",
+                    "Ảnh đại diện phải là liên kết http/https hoặc ảnh tải lên hợp lệ."
+            );
+        }
+        return normalized;
+    }
+
+    private void validatePasswordStrength(String password) {
+        boolean hasUpper = password.chars().anyMatch(Character::isUpperCase);
+        boolean hasLower = password.chars().anyMatch(Character::isLowerCase);
+        boolean hasDigit = password.chars().anyMatch(Character::isDigit);
+        if (password.length() < 8 || !hasUpper || !hasLower || !hasDigit) {
+            throw new AuthProblemException(
+                    HttpStatus.BAD_REQUEST,
+                    "weak-password",
+                    "Mật khẩu chưa đủ mạnh",
+                    "Mật khẩu cần tối thiểu 8 ký tự, bao gồm chữ hoa, chữ thường và chữ số."
+            );
+        }
+    }
+
+    public record OAuth2CallbackSession(
+            String oneTimeExchangeCode,
+            String rawRefreshToken,
+            long refreshMaxAgeSeconds
+    ) {
+    }
+}

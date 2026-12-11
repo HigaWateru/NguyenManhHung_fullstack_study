@@ -1,0 +1,95 @@
+package com.study.fullstack;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import java.util.Map;
+
+import static org.hamcrest.Matchers.greaterThan;
+import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class UnifiedBackendIntegrationTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Test
+    void unifiedBackendServesAuthContentSandboxProgressAndMediaInOneJvm() throws Exception {
+        // 1. Auth module: login with seeded QA user + protected profile check
+        MvcResult loginResult = mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", "learner@fullstack.local",
+                                "password", "Study@2026",
+                                "rememberMe", true
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.user.fullName").value("Nguyễn Minh Anh"))
+                .andReturn();
+
+        String accessToken = objectMapper.readTree(loginResult.getResponse().getContentAsString())
+                .get("accessToken").asText();
+
+        mockMvc.perform(get("/api/v1/users/me/profile"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/v1/users/me/profile")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value("learner@fullstack.local"));
+
+        // 2. Content module: tracks & courses catalog
+        mockMvc.perform(get("/api/v1/tracks"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(greaterThan(0))));
+
+        mockMvc.perform(get("/api/v1/courses"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(greaterThan(0))));
+
+        // 3. Sandbox + in-process Progress module: submit workspace -> records progress immediately
+        MvcResult sandboxCreate = mockMvc.perform(post("/api/v1/sandboxes")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "lessonSlug", "spring-boot-microservices",
+                                "environment", "java-gradle"
+                        ))))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        JsonNode sandboxJson = objectMapper.readTree(sandboxCreate.getResponse().getContentAsString());
+        String sandboxId = sandboxJson.get("sandboxId").asText();
+
+        mockMvc.perform(post("/api/v1/sandboxes/" + sandboxId + "/submissions"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.allPassed").value(true));
+
+        mockMvc.perform(get("/api/v1/users/me/progress"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].lessonSlug").value("spring-boot-microservices"))
+                .andExpect(jsonPath("$[0].status").value("COMPLETED"));
+
+        // 4. Media module: lesson video lookup
+        mockMvc.perform(get("/api/v1/media/lessons/spring-boot-microservices/video"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lessonSlug").value("spring-boot-microservices"));
+    }
+}

@@ -3,10 +3,10 @@
 | Thuộc tính | Nội dung |
 | :--- | :--- |
 | **Tên dự án** | **Fullstack Study, Lab IDE & AI Mock Interview Platform** |
-| **Phiên bản tài liệu** | `2.3.0` (Bổ sung **Module Ngân hàng Đề Phỏng vấn & Cơ chế Vận hành 3 Kênh**, bên cạnh **JWT+OAuth2**, **Judge0** & **AI Interview**) |
-| **Ngày cập nhật** | 2026-12-09 |
-| **Mục tiêu cốt lõi** | Nền tảng toàn diện phục vụ **Ôn tập lý thuyết (`knowledge-base/`)**, **Biên dịch & Thực hành Code thật trên Web IDE (Judge0)**, **Phỏng vấn kỹ thuật với AI**, và **Ngân hàng Đề Phỏng vấn / AI Screening** kết nối ứng viên với doanh nghiệp, bảo mật bằng **JWT + OAuth2 (Google / GitHub)**. |
-| **Kiến trúc & Công nghệ** | React 18 + TypeScript + Vite (Frontend) · Java 21 + Spring Boot 3.3 + Spring Security 6 (JWT RS256 + OAuth2) + Spring Cloud (Eureka, Config, Gateway, OpenFeign, Resilience4j) + Spring AI + Gradle Multi-Project (Backend) · **Judge0 CE (Docker `isolate`)** · Supabase PostgreSQL (`6 Schemas` + `pgvector`) & Supabase Storage. |
+| **Phiên bản tài liệu** | `2.8.0` (Bổ sung **Quản lý & Chỉnh sửa Hồ sơ Cá nhân (`FR-02C`)**, ảnh đại diện & đổi mật khẩu; tinh gọn **Menu Avatar người dùng** loại bỏ toàn bộ thông tin kỹ thuật về token) |
+| **Ngày cập nhật** | 2026-12-11 |
+| **Mục tiêu cốt lõi** | Nền tảng toàn diện phục vụ **Ôn tập lý thuyết (`knowledge-base/`)**, **Biên dịch & Thực hành Code trên Web IDE (Judge0)**, **Lab DevOps Terminal tương tác (`xterm.js` + Docker/Sysbox)**, **Phỏng vấn kỹ thuật với AI**, và **Ngân hàng Đề Phỏng vấn / AI Screening** kết nối ứng viên với doanh nghiệp, bảo mật bằng **JWT + OAuth2 (Google / GitHub)**. |
+| **Kiến trúc & Công nghệ** | React 18 + TypeScript + Vite + **`xterm.js`** (Frontend) · Java 21 + Spring Boot 3.3 + Spring Security 6 (JWT RS256 + OAuth2) + Spring Cloud (Eureka, Config, Gateway, OpenFeign, Resilience4j) + Spring AI + Gradle Multi-Project (Backend) · **Judge0 CE (Docker `isolate`)** + **DevOps PTY Runner (`docker-java` / `Sysbox` / `hadolint` / `actionlint` / `act`)** · Supabase PostgreSQL (`6 Schemas` + `pgvector`) & Supabase Storage. |
 | **Nguồn tri thức gốc** | Thư mục nội bộ [`knowledge-base/`](../knowledge-base/) (đồng bộ từ [`HigaWateru/docx-readme-onlyread/Knowledge Base`](https://github.com/HigaWateru/docx-readme-onlyread/tree/main/Knowledge%20Base)). |
 
 ---
@@ -21,9 +21,9 @@ Hệ thống hợp nhất trọn vẹn hành trình từ **Tự học → Thực
 
 | Trụ cột | Mô tả giá trị cốt lõi |
 | :--- | :--- |
-| **1. Xác thực & Phân quyền (`JWT + OAuth2 Auth`)** | Đăng ký/đăng nhập Email + Mật khẩu (**JWT RS256 + Refresh Token Rotation** trong `HttpOnly` Cookie) kết hợp **OAuth2 (Google, GitHub)** tự động liên kết tài khoản; phân quyền RBAC 3 vai trò (`ROLE_LEARNER`, `ROLE_RECRUITER`, `ROLE_ADMIN`) và cô lập dữ liệu theo người dùng/doanh nghiệp. |
-| **2. Ôn tập Tri thức (`Knowledge Base & Active Recall`)** | Tự động nạp và phân cấp toàn bộ 15 tài liệu (7 chuyên đề, 4 cấp độ `Beginner → Expert`) từ `knowledge-base/`, kết hợp Checklist, Quiz, Ghi chú cá nhân, Thẻ ghi nhớ SM-2 và đầu chờ Video bài giảng (`COMING_SOON` / Supabase Storage). |
-| **3. Web IDE tích hợp Bộ biên dịch Judge0 (`Lab IDE & Judge0`)** | Không gian làm việc chia đôi kéo giãn lề (`Draggable Splitters`), File Explorer đa file, Code Editor tô màu Dark+, Integrated Terminal và **Judge0 Engine** biên dịch, chạy test thật, đo thời gian (`ms`) & bộ nhớ (`KB`) cho **Java**, **TypeScript**, **JavaScript** và **SQL**. |
+| **1. Xác thực, Hồ sơ Cá nhân & Onboarding (`JWT + OAuth2 + User Profile`)** | Đăng ký/đăng nhập Email + Mật khẩu (**JWT RS256 + Refresh Token Rotation** trong `HttpOnly` Cookie) kết hợp **OAuth2 (Google, GitHub)** tự động liên kết tài khoản; **Onboarding lần đầu đăng nhập** chọn Vị trí, Ngôn ngữ & Cấp độ; **Quản lý Hồ sơ Cá nhân (`FR-02C`)** qua menu Avatar (chỉnh sửa họ tên, ảnh đại diện, chức danh, giới thiệu, GitHub/LinkedIn, đổi mật khẩu — không hiển thị token kỹ thuật ra UI); phân quyền RBAC 3 vai trò (`ROLE_LEARNER`, `ROLE_RECRUITER`, `ROLE_ADMIN`). |
+| **2. Khóa ôn tập Cá nhân hóa, Phòng học Syllabus & Tri thức (`Study Courses & Knowledge Base`)** | Tổ chức học liệu từ `knowledge-base/` (Single Source of Truth, 15 tài liệu gốc / 7 chuyên đề) thành các **Khóa ôn (`Study Courses`)** lọc theo **2 trục cốt lõi (`ROLE` & `LANGUAGE`)** cá nhân hóa theo Onboarding; khóa ôn Doanh nghiệp chỉ xuất hiện khi công ty chủ động công khai (`COMPANY_PUBLIC`). Giao diện học áp dụng mô hình **Course Player**: Sidebar danh sách Bài ôn có thể đóng/mở; mỗi Bài ôn gồm **trang Bài đọc + đầu chờ Video** và **các trang Bài tập Web IDE + Judge0** độc lập, kèm thanh điều hướng dính dưới đáy (`Bài trước` / `Bài tiếp theo`) và nút **Thi thử AI cuối khóa**. |
+| **3. Web IDE (Judge0) & Lab DevOps Terminal (`Lab IDE, Judge0 & DevOps PTY`)** | Không gian làm việc chia đôi kéo giãn lề (`Draggable Splitters`), File Explorer đa file, Code Editor tô màu Dark+ và **2 engine thực thi tách biệt theo bài học**: **(a) Judge0 Engine** (biên dịch theo lượt, chấm test thật, đo `ms`/`KB` + Output Console cho **Java, TypeScript, JS, SQL** — *không* phải shell tương tác) và **(b) DevOps Interactive PTY Terminal** (`xterm.js` over WebSocket + container Linux/`Sysbox` + `hadolint`/`actionlint`/`act`) cho bài **Linux, Docker, Nginx, CI/CD**. |
 | **4. Phỏng vấn Kỹ thuật với AI (`AI Mock Interview + Live Coding`)** | **AI Interviewer** ứng dụng RAG (`pgvector`) trên `knowledge-base/`: hỗ trợ phỏng vấn Lý thuyết, System Design, Behavioral/Agile và **Live Coding Interview** — AI đọc code Web IDE, gọi **Judge0** chạy test thật qua `@Tool`, phân tích lỗi/hiệu năng, xuất Rubric Scorecard và đẩy câu yếu sang Flashcards. |
 | **5. Ngân hàng Đề Phỏng vấn & AI Screening (`Question Bank`)** | Hệ sinh thái bộ đề phỏng vấn vận hành theo **3 kênh thực tế** (*Private Invite B2B Screening*, *Public Hiring Challenge*, *Community Curated Packs*): doanh nghiệp/cộng đồng tạo bộ đề kèm Rubric & Hidden Test Cases riêng, AI tự động phỏng vấn + chấm điểm và trả báo cáo sàng lọc ứng viên về Dashboard của Nhà tuyển dụng. |
 
@@ -36,9 +36,11 @@ Hệ thống hợp nhất trọn vẹn hành trình từ **Tự học → Thực
 | Thuật ngữ | Giải thích |
 | :--- | :--- |
 | **Knowledge Base (KB)** | Thư mục `knowledge-base/` chứa toàn bộ tài liệu kỹ thuật do người dùng tự tổng hợp (15 file chính thuộc 7 chuyên đề). |
+| **Study Course (`Khóa ôn`)** | Khóa học ôn tập có giáo trình thứ tự (Syllabus), gom các bài học từ `knowledge-base/` theo quan hệ Nhiều-Nhiều (`course_lessons`) phục vụ **Vị trí (`ROLE`)** hoặc **Ngôn ngữ (`LANGUAGE`)**; kèm hỗ trợ có điều kiện cho khóa ôn Doanh nghiệp khi Công ty chủ động đặt `visibility = COMPANY_PUBLIC`. |
 | **JWT (`RS256` / JWKS)** | JSON Web Token dùng làm Access Token stateless (ký bằng RS256 tại `auth-service`, xác thực tại Gateway qua JWKS). |
 | **Refresh Token Rotation** | Cấp Refresh Token mới mỗi lần gia hạn và thu hồi bản cũ; phát hiện dùng lại bản cũ sẽ thu hồi toàn bộ `token_family_id`. |
-| **Judge0 Engine** | Bộ biên dịch & thực thi mã nguồn mã nguồn mở (Docker + Linux `isolate`), hỗ trợ **Java**, **TypeScript**, **JavaScript**, **SQL**. |
+| **Judge0 Engine** | Bộ biên dịch & thực thi mã nguồn theo từng lượt (one-shot / batch, Docker + Linux `isolate`) cho **Java**, **TypeScript**, **JavaScript**, **SQL** — không giữ trạng thái shell tương tác liên tục như terminal. |
+| **DevOps PTY Lab (`xterm.js` + Sysbox)** | Môi trường terminal Linux tương tác thật qua WebSocket (`xterm.js` ↔ `docker-java` / `ttyd`) chạy trong container cô lập dùng runtime **Sysbox** (không `--privileged`), hỗ trợ gõ `docker build`, `docker compose`, `nginx`, `hadolint`, `actionlint` và `nektos/act`. |
 | **RAG (`pgvector`)** | Truy xuất ngữ nghĩa từ `knowledge-base/` (lưu vector trong Supabase `pgvector`) đưa vào ngữ cảnh LLM kèm trích dẫn (`Citation`). |
 | **Question Bank / Interview Pack** | Một bộ đề phỏng vấn hoàn chỉnh gồm tập câu hỏi (Lý thuyết / Live Coding / System Design), đáp án chuẩn ẩn, bộ test Judge0 và bảng Rubric chấm điểm riêng. |
 | **AI Screening** | Quy trình dùng AI Interviewer + Judge0 phỏng vấn và chấm điểm vòng sơ loại thay cho buổi phỏng vấn đầu tiên của HR/Tech Lead. |
@@ -54,11 +56,11 @@ Hệ thống áp dụng kiến trúc **Microservices với Spring Cloud + Netfli
 ```mermaid
 flowchart TB
     subgraph Client["Frontend SPA (React 18 + TypeScript + Vite - Port 5173)"]
-        AuthUI["Login / Register\n(Email+Pass / Google / GitHub)"]
-        Reader["KB Reader + Quiz + Notes + Flashcards"]
+        AuthUI["Login / Register + Onboarding\n(Email/OAuth2 -> Chọn Vị trí & Ngôn ngữ)"]
+        Reader["Course Player & Reading\n(Sidebar Bài ôn + Bài đọc chờ Video + Quiz/Notes)"]
         BankUI["Question Bank & Recruiter Portal\n(Public Challenges / Private Invite / HR Dashboard)"]
         InterviewUI["AI Mock Interview UI\n(SSE / Live Coding / Scorecard)"]
-        WebIDE["VSCode-like Web IDE\n(Explorer + Highlight Editor + Terminal)"]
+        WebIDE["Dedicated Exercise IDE Page\n(Đề bài + Web IDE + Judge0 Console / xterm.js PTY)"]
     end
 
     subgraph CloudInfra["Spring Cloud Control Plane"]
@@ -69,8 +71,8 @@ flowchart TB
 
     subgraph Microservices["Core Microservices (Java 21 + Spring Boot 3.3 + Gradle)"]
         Auth["auth-service (Port 8086)\nJWT RS256 + Refresh Rotation + OAuth2 + Company Verify"]
-        Content["content-service (Port 8081)\nKB Parser (.md/.docx) + Catalog"]
-        Sandbox["sandbox-service (Port 8082)\nIDE Workspace + Judge0 Adapter + Auto-Grader"]
+        Content["content-service (Port 8081)\nKB Parser (.md/.docx) + Multi-Axis Courses"]
+        Sandbox["sandbox-service (Port 8082)\nIDE Workspace + Judge0 Adapter + DevOps PTY WS"]
         Progress["progress-service (Port 8083)\nProgress + Notes + SM-2 Flashcards"]
         Media["media-service (Port 8084)\nVideo Metadata + Supabase Storage"]
         Interview["interview-service (Port 8085)\nSpring AI + RAG + Question Bank + AI Screening"]
@@ -78,7 +80,8 @@ flowchart TB
 
     subgraph ExternalProviders["External IdP, Compiler & AI Layer"]
         OAuthIdP["OAuth2 Identity Providers\n(Google / GitHub)"]
-        Judge0["Judge0 CE Engine (Port 2358)\nDocker + isolate Sandbox\n(Java, TypeScript, JS, SQL)"]
+        Judge0["Judge0 CE Engine (Port 2358)\nDocker + isolate Sandbox\n(One-shot Java, TS, JS, SQL)"]
+        DevOpsLab["DevOps PTY Runner (Docker + Sysbox)\nhadolint | actionlint | nektos/act | nginx"]
         LLM["LLM & Embedding Provider\n(OpenAI / Gemini API)"]
         Obs["Observability\n(Langfuse / Actuator Traces)"]
     end
@@ -88,7 +91,7 @@ flowchart TB
         Storage["Supabase Storage\nBucket: course-videos"]
     end
 
-    Client <-->|"HTTP REST / SSE / WebSocket + JWT / HttpOnly Cookie"| Gateway
+    Client <-->|"HTTP REST / SSE / WebSocket (PTY) + JWT / HttpOnly Cookie"| Gateway
     Gateway -->|"lb://AUTH-SERVICE"| Auth
     Gateway -->|"lb://CONTENT-SERVICE"| Content
     Gateway -->|"lb://SANDBOX-SERVICE"| Sandbox
@@ -99,6 +102,7 @@ flowchart TB
 
     Auth <-->|"OAuth2 Code + PKCE"| OAuthIdP
     Sandbox -->|"HTTP REST + Webhook Callback"| Judge0
+    Sandbox <-->|"docker-java / WebSocket PTY Stream"| DevOpsLab
     Sandbox -->|"OpenFeign + Resilience4j CB"| Progress
     Interview -->|"OpenFeign (@Tool read files & run Judge0)"| Sandbox
     Interview -->|"OpenFeign (push weak flashcards)"| Progress
@@ -137,9 +141,11 @@ Hệ thống sử dụng trực tiếp 7 chuyên đề (15 tài liệu chuyên s
 | 6 | `6-DevOps` | `VM-Server-Deployment.md`, `Docker-Containerization.md`, `CI-CD-AWS-Deployment.md` | Viết `Dockerfile` multi-stage, Docker Compose, Reverse Proxy Nginx, GitHub Actions CI/CD, triển khai AWS. |
 | 7 | `7-AI-Integration` | `AI-Integration-Foundation.md` | Structured Output, Tool Calling an toàn, Embeddings & Vector DB, RAG có citation, Guardrails, Langfuse & MCP. |
 
-### 2.3. Chiến lược Thực thi Mã nguồn Lai (Judge0 + Fallback)
-1. **Biên dịch & Thực thi thực tế qua Judge0 (`JUDGE0_EXECUTION`):** Hỗ trợ **Java (OpenJDK 17/21)**, **TypeScript (`tsc` + Node.js)**, **JavaScript (Node.js)**, và **SQL** (cả bài 1 file và nhiều file qua `additional_files`).
-2. **Chế độ Dự phòng & Mở rộng:** Fallback sang **Rule-based Auto-Grader + AI Code Review** khi Judge0 ngoại tuyến hoặc với bài cấu hình framework; Phase 3 mở rộng **Sandpack** (Live Preview React) và **Docker Pre-cached JDK/Gradle** cho bài full Spring Boot đa module.
+### 2.3. Chiến lược Thực thi Mã nguồn Lai (Judge0 + DevOps PTY Sandbox + Fallback)
+Vì **Judge0 CE chỉ chạy biên dịch theo từng lượt (`one-shot/batch`) và không giữ phiên Bash/shell tương tác**, hệ thống tách rõ **3 chế độ thực thi** theo loại bài tập:
+1. **Biên dịch & Chấm bài Code qua Judge0 (`JUDGE0_EXECUTION`):** Áp dụng cho **Java (OpenJDK 17/21)**, **TypeScript (`tsc` + Node.js)**, **JavaScript (Node.js)** và **SQL** (cả 1 file và đa file qua `additional_files`); hiển thị kết quả vào **Output Console**.
+2. **Terminal Tương tác Thực tế cho DevOps & CI/CD (`DEVOPS_PTY_SANDBOX`):** Áp dụng cho chuyên đề `6-DevOps` (Linux VM, Nginx, Dockerfile, Docker Compose, GitHub Actions). Frontend dùng **`xterm.js`** kết nối **WebSocket PTY** về `sandbox-service` (`docker-java` / `ttyd`) gắn vào container riêng sử dụng runtime **Sysbox** (không bật `--privileged`), cài sẵn `git`, `nginx`, `hadolint`, `actionlint` và **`nektos/act`** để chạy thử pipeline CI/CD cục bộ.
+3. **Chế độ Dự phòng & Mở rộng (`RULE_BASED_FALLBACK`):** Fallback sang **Rule-based Auto-Grader + AI Code Review** khi Judge0 hoặc DevOps container chưa bật ở môi trường local; Phase 3 bổ sung thêm **Sandpack / WebContainers** cho Live Preview React trực tiếp trên trình duyệt.
 
 ---
 
@@ -161,15 +167,42 @@ Hệ thống sử dụng trực tiếp 7 chuyên đề (15 tài liệu chuyên s
 - **Account Linking thông minh:** Tự đăng nhập nếu đã liên kết; tự **liên kết vào user hiện tại** nếu trùng email và IdP xác nhận `email_verified = true`; tự **tạo tài khoản mới** nếu email chưa tồn tại.
 - **One-Time Exchange Code:** Đặt Refresh Token trong `HttpOnly` Cookie và redirect về Frontend kèm mã đổi 1 lần (`TTL 60s`) để đổi lấy JWT Access Token qua `POST /api/v1/auth/oauth2/exchange` (không gắn JWT lên URL). Cho phép user OAuth2 đặt thêm mật khẩu cục bộ sau này (`POST /api/v1/auth/password/set`).
 
+#### `FR-02B` — Onboarding Lần Đầu Đăng Nhập (Chọn Vị trí & Ngôn ngữ Ôn tập) *(P0)*
+- **Kích hoạt tự động:** Ngay sau lần đăng nhập đầu tiên thành công (Email/Password, Google/GitHub OAuth2 hoặc chế độ Khách/Demo) khi trạng thái `onboarding_completed = false`, hệ thống hiển thị màn hình **Thiết lập mục tiêu ôn tập**.
+- **Lựa chọn cốt lõi:** Người học chọn **Vị trí mục tiêu** (`Backend Engineer`, `Frontend Engineer`, `Fullstack Engineer`), **Ngôn ngữ/Công nghệ ưu tiên** (chọn 1 hoặc nhiều: `Java 21`, `TypeScript`, `PostgreSQL SQL`), và **Cấp độ hiện tại** (`Fresher` → `Senior`).
+- **Lưu trữ & Cá nhân hóa:** Lưu qua `PUT /api/v1/users/me/preferences` (hỗ trợ nút *Bỏ qua, tự chọn sau* với cấu hình mặc định). Hoàn tất Onboarding sẽ lọc tab **`Đề xuất cho bạn`** trên trang `Khóa ôn` và chọn khóa phù hợp làm ngữ cảnh mặc định; người dùng có thể cập nhật lại bất kỳ lúc nào qua nút **`Đổi mục tiêu`**.
+
+#### `FR-02C` — Menu Avatar Người dùng & Chỉnh sửa Hồ sơ Cá nhân *(P0)*
+- **Nguyên tắc thiết kế Menu Avatar trên Navbar:** Khi nhấn vào Avatar góc phải, popover chỉ hiển thị **thông tin hồ sơ thân thiện với người dùng** (Ảnh đại diện/chữ viết tắt, Họ tên, Email, Vai trò, Chức danh, Công ty, Mục tiêu ôn tập) và các hành động trực tiếp (**`Chỉnh sửa hồ sơ`**, **`Đổi mục tiêu ôn tập`**, **`Đổi mật khẩu`**, **`Đăng xuất`**). **Không** hiển thị thông tin kỹ thuật nội bộ của token (`sub`, `jti`, thời gian hết hạn token, bộ đếm xoay vòng hay nút refresh token thủ công) ra giao diện người dùng cuối.
+- **Chỉnh sửa thông tin cá nhân (`GET/PATCH /api/v1/users/me/profile`):** Cho phép người dùng cập nhật `full_name` (`2–150` ký tự), `headline` (chức danh), `company_name`, `bio` (`≤ 300` ký tự), `github_url`, `linkedin_url` (validate định dạng `http(s)://`); khóa trường `email` và không cho phép tự thay đổi `role` ở API này để tránh leo thang đặc quyền.
+- **Ảnh đại diện (`POST /api/v1/users/me/avatar`):** Hỗ trợ tải ảnh `PNG/JPG/WebP` (`≤ 2MB`) lên Supabase Storage bucket `user-avatars`, dán URL ảnh trực tiếp hoặc xóa ảnh để trở về chữ cái viết tắt mặc định.
+- **Đổi mật khẩu (`POST /api/v1/users/me/password`):** Hiển thị trạng thái liên kết đăng nhập (`LOCAL`, `GOOGLE`, `GITHUB`), yêu cầu xác thực mật khẩu hiện tại, kiểm tra 4 tiêu chí mật khẩu mạnh (`≥ 8` ký tự, chữ hoa/thường/số), băm lại bằng BCrypt/Argon2id và thu hồi các Refresh Token cũ trên thiết bị khác.
+
 #### `FR-03` — Xác thực Tập trung tại Gateway, RBAC 3 Vai trò & Chống IDOR *(P0)*
 - API Gateway strip mọi header `X-User-*` từ ngoài vào, verify JWT bằng **JWKS** (`/.well-known/jwks.json`), rồi bơm `X-User-Id`, `X-User-Roles`, `X-Company-Id` xuống downstream services.
 - Phân quyền chặt giữa `ROLE_LEARNER`, `ROLE_RECRUITER` (chỉ quản lý bộ đề & ứng viên thuộc `company_id` của mình), và `ROLE_ADMIN`; kiểm tra quyền sở hữu ở mọi truy vấn để chống IDOR.
 
 ---
 
-### Module B: Quản lý Học liệu & Ôn tập Tri thức (`content-service` — Port `8081`)
+### Module B: Quản lý Khóa ôn & Học liệu (`content-service` — Port `8081`)
 
-- **`FR-04` *(P0)*:** Duyệt 7 chuyên đề / 15 bài học từ `knowledge-base/` với Markdown chuẩn (TOC, bảng, Highlight code, Mermaid) và lọc theo cấp độ `Beginner → Expert`.
+- **`FR-04` — Danh mục & Giáo trình Khóa ôn Theo Vị trí, Ngôn ngữ & Khóa Công khai Doanh nghiệp *(P0)*:**
+  - Tổ chức trải nghiệm ôn tập thành các **Khóa ôn (`study_courses`)** thay vì danh sách file phẳng, với **2 trục lọc cốt lõi** kết hợp đề xuất Onboarding:
+    1. **Đề xuất cho bạn (từ Onboarding):** Khớp tự động với `target_role` và `preferred_languages` người học đã chọn khi đăng nhập lần đầu.
+    2. **Theo Vị trí (`ROLE`):** VD *Backend Java Engineer (Spring Cloud & JPA)*, *Frontend React & TypeScript Engineer*, *Fullstack Engineer & System Design*.
+    3. **Theo Ngôn ngữ / Công nghệ (`LANGUAGE`):** VD *Java 21, JVM & Spring Boot Microservices*, *TypeScript 5 & React 18 Fiber*, *PostgreSQL Transactions, Locking & Indexing*.
+  - **Quy tắc hiển thị Khóa ôn Doanh nghiệp (Loại bỏ bộ lọc theo Công ty):** Trang danh mục **không** cung cấp tab/bộ lọc tìm theo Công ty. Các lộ trình ôn tập của Doanh nghiệp có trường `visibility` (`CORE` | `COMPANY_PUBLIC` | `COMPANY_PRIVATE`):
+    - **`COMPANY_PUBLIC`:** Chỉ hiển thị trong khu vực *"Khóa ôn công khai từ doanh nghiệp"* nếu doanh nghiệp đã xác minh (`ROLE_RECRUITER`) chủ động xuất bản công khai. Nếu chưa có công ty nào công khai khóa ôn, khu vực này tự động ẩn hoàn toàn.
+    - **`COMPANY_PRIVATE`:** Khóa ôn nội bộ theo link mời, **tuyệt đối không** xuất hiện trong danh mục công khai.
+  - Hỗ trợ tìm kiếm & lọc qua `GET /api/v1/courses?category=ROLE|LANGUAGE&role=&language=&level=&q=&includePublicCompanies=true`.
+  - Áp dụng **ánh xạ Nhiều-Nhiều (`study_courses` ↔ `course_lessons` ↔ `lessons`)**: 1 tài liệu trong `knowledge-base/` có thể tái sử dụng trong nhiều khóa ôn khác nhau với tiêu đề chương (`chapter_title`), thứ tự (`sort_order`) và bộ Starter Files tùy chỉnh riêng cho khóa đó mà không nhân bản file gốc.
+- **`FR-04B` — Giao diện Phòng học (`Course Player`), Sidebar Bài ôn & Tách Trang Đọc / Trang Bài tập IDE *(P0)*:**
+  - Khi vào học một khóa ôn, hệ thống mở không gian **Course Player** gồm **Vùng nội dung chính** bên trái, **Sidebar Danh sách Bài ôn (`Nội dung khóa ôn`)** đóng/mở bên phải, và **Thanh điều hướng dính dưới đáy (`Sticky Bottom Learning Bar`)**:
+    1. **Sidebar Danh sách Bài ôn:** Có ô tìm kiếm theo tên bài học (`Tìm theo tên bài học`), danh sách accordion theo từng **Bài ôn (`Study Unit`)** hiển thị tỷ lệ hoàn thành (`done/total`) & thời lượng, nút `Về bài đang học` và nút `Thu gọn`. Mở từng Bài ôn sẽ liệt kê tuần tự **`X.1 Bài đọc`** *(kèm trạng thái Video chờ thêm)* và **`X.2+ Bài tập thực hành`** *(mỗi bài tập là một mục riêng)*.
+    2. **Trang Bài đọc (`READING`):** Bố cục đọc toàn chiều rộng với **Khung Video Placeholder** ở trên cùng *(hiển thị trạng thái chờ thêm video & nút gắn link YouTube/Supabase Storage sau)*, nội dung Markdown từ `knowledge-base/` kèm bộ lọc cấp độ `Beginner → Expert`, Active Recall Quiz, Ghi chú cá nhân, nút đánh dấu đã đọc và nút **`Làm bài tập IDE →`** chuyển thẳng sang bài tập kế tiếp.
+    3. **Trang Bài tập IDE Độc lập (`EXERCISE`):** Mỗi bài tập trong Bài ôn mở ra **một trang Web IDE chia đôi riêng** (`Split-Workspace` kéo lề: bên trái là đề bài + checklist chấm tự động + kết quả Judge0; bên phải là Web IDE đa file + Terminal + Judge0 Compiler), hoàn thành bài tập tự động tích xanh `✓` trên Sidebar.
+    4. **Thanh điều hướng dưới đáy:** Chứa nút `← Bài trước` / `Bài tiếp theo →` đi tuần tự qua mọi bước (`1.1 Bài đọc → 1.2 Bài tập → 2.1 Bài đọc → ...`), tên bài ôn hiện tại, nút **`Thi thử AI cuối khóa`** và nút ẩn/hiện Sidebar.
+- **`FR-04C` — Đọc tài liệu Knowledge Base đa cấp độ *(P0)*:** Duyệt 7 chuyên đề / 15 tài liệu từ `knowledge-base/` với Markdown chuẩn (TOC, bảng, Highlight code, Mermaid) và lọc theo cấp độ `Beginner → Expert`.
 - **`FR-05` *(P0)*:** Đồng bộ tự động `.md` & `.docx` (Apache POI), bóc tách `Code Demo` → starter files, `Checklist` → tiêu chí chấm, `Interview Questions` → Flashcards, và chỉ re-embedding file đổi hash *(yêu cầu `ROLE_ADMIN`)*.
 - **`FR-06` *(P1)*:** Tìm kiếm toàn văn & Tìm kiếm ngữ nghĩa (`pgvector`) trên toàn bộ `knowledge-base/`.
 
@@ -179,11 +212,17 @@ Hệ thống sử dụng trực tiếp 7 chuyên đề (15 tài liệu chuyên s
 
 - **`FR-07` *(P0)*:** Giao diện Split-Workspace kéo giãn lề Trái ↔ Phải (`20%–75%`) và Trên ↕ Dưới cho Terminal (`120px–60vh`), ghi nhớ tỷ lệ trong `localStorage`.
 - **`FR-08` *(P0)*:** Web IDE đa file chuẩn VSCode (File Explorer, tạo/xóa/reset starter code, số dòng đồng bộ cuộn, tô màu Dark+ cho Java/TS/JS/SQL/YAML, `Tab`, `Ctrl+S`). *(P1: nâng cấp Monaco Editor)*.
-- **`FR-09` *(P0)*:** Integrated Terminal hiển thị `stdout`, `stderr`, `compile_output`, `time (ms)`, `memory (KB)` từ Judge0 cùng lệnh nhanh và tab `PORTS & EUREKA` theo dõi cả **Judge0 (`2358`)**.
+- **`FR-09` *(P0)*:** Phân tách rõ 2 chế độ khung dưới bên phải:
+  - **Output Console (cho bài Code Judge0):** Hiển thị `stdout`, `stderr`, `compile_output`, `time (ms)`, `memory (KB)`, `Custom Input (stdin)` cùng tab `PORTS & EUREKA` theo dõi **Judge0 (`2358`)**.
+  - **Interactive PTY Terminal (`xterm.js` over WebSocket cho bài DevOps/CLI):** Hỗ trợ gõ lệnh shell thật giữ nguyên trạng thái thư mục, biến môi trường, Ctrl+C và tiến trình chạy trong container.
 - **`FR-10` — Biên dịch & Chạy Code Thực tế qua Judge0 Engine *(P0)*:**
   - Gửi submission đơn (`POST /submissions?base64_encoded=true`) hoặc hàng loạt (`POST /submissions/batch`) kèm `language_id`, `stdin`, `expected_output`, `cpu_time_limit ≤ 5s`, `memory_limit ≤ 256MB`.
   - Nhận kết quả qua Callback Webhook (`PUT /api/v1/sandboxes/judge0/callback`) hoặc polling có timeout; chuẩn hóa trạng thái **Accepted (`3`)**, **Wrong Answer (`4`)**, **TLE (`5`)**, **Compilation Error (`6`)**, **Runtime Error (`7–12`)**.
   - Hỗ trợ `Custom Input (stdin)` chạy thử tự do; đồng bộ điểm sang `progress-service` qua OpenFeign + Resilience4j Circuit Breaker; fallback Rule-based khi Judge0 ngoại tuyến.
+- **`FR-10B` — Lab Terminal Tương tác cho DevOps, Docker & CI/CD (`xterm.js` + Sysbox) *(P1)*:**
+  - Khi mở bài tập thuộc chuyên đề `6-DevOps`, `sandbox-service` khởi tạo container Ubuntu/Alpine tạm thời cho từng phiên người dùng qua **`docker-java`** trên runtime **Sysbox** (cô lập user namespace, cho phép chạy `docker build`, `docker compose`, `systemctl`/`nginx` thật mà **không cần `--privileged`**), tự hủy khi hết phiên hoặc idle quá 20 phút.
+  - Container tích hợp sẵn bộ công cụ ôn tập CI/CD cục bộ: **`hadolint`** (lint `Dockerfile`), **`actionlint`** (validate `.github/workflows/*.yml`) và **`nektos/act`** (chạy thử workflow GitHub Actions ngay trong container).
+  - **Chấm bài DevOps tự động (`POST /api/v1/sandboxes/{id}/verify`):** Chạy tập Verification Script qua `docker exec` (VD: `hadolint Dockerfile`, `actionlint .github/workflows/ci.yml`, `nginx -t && curl -sf http://localhost:80`, kiểm tra file build output) và ánh xạ kết quả Pass/Fail trực tiếp lên **Auto-Grader Checklist** giống bài IDE.
 
 ---
 
@@ -313,11 +352,11 @@ flowchart LR
 
 | Schema | Microservice sở hữu | Các bảng chính | Mục đích |
 | :--- | :--- | :--- | :--- |
-| `auth` | `auth-service` (`8086`) | `users`, `oauth2_accounts`, `refresh_tokens`, `oauth2_exchange_codes`, `companies` | Lưu tài khoản (`ROLE_LEARNER`/`RECRUITER`/`ADMIN`), mật khẩu BCrypt/Argon2, liên kết Google/GitHub OAuth2, Refresh Token Rotation và hồ sơ xác minh doanh nghiệp. |
-| `content` | `content-service` (`8081`) | `tracks`, `courses`, `lessons`, `sync_logs` | Lộ trình 7 chuyên đề, nội dung Markdown từ `knowledge-base/`, starter files, test case Judge0 và quiz. |
+| `auth` | `auth-service` (`8086`) | `users`, `learner_preferences`, `oauth2_accounts`, `refresh_tokens`, `oauth2_exchange_codes`, `companies` | Lưu tài khoản (`ROLE_LEARNER`/`RECRUITER`/`ADMIN`), thông tin hồ sơ mở rộng (`avatar_url`, `headline`, `bio`, `github_url`, `linkedin_url`), **hồ sơ Onboarding**, mật khẩu BCrypt/Argon2, liên kết Google/GitHub OAuth2, Refresh Token Rotation và hồ sơ xác minh doanh nghiệp. |
+| `content` | `content-service` (`8081`) | `tracks`, `study_courses`, `course_lessons`, `lessons`, `lesson_exercises`, `sync_logs` | Lộ trình 7 chuyên đề, **Khóa ôn (`ROLE`, `LANGUAGE`, `COMPANY_PUBLIC`)** ánh xạ Nhiều-Nhiều với bài học KB, nội dung đọc + video slot, danh sách bài tập IDE riêng (`lesson_exercises`) và quiz. |
 | `sandbox` | `sandbox-service` (`8082`) | `sandbox_sessions`, `sandbox_files`, `submissions`, `judge0_executions` | Phiên Web IDE theo `user_id`, mã nguồn và kết quả biên dịch/chạy test thật từ Judge0. |
 | `progress` | `progress-service` (`8083`) | `lesson_progress`, `study_notes`, `flashcards` | Tiến độ học tập, ghi chú cá nhân và thẻ ôn tập SM-2 theo `user_id`. |
-| `media` | `media-service` (`8084`) | `video_assets` | Trạng thái video (`COMING_SOON` / `READY`) và đường dẫn bucket `course-videos`. |
+| `media` | `media-service` (`8084`) | `video_assets` | Trạng thái video (`COMING_SOON` / `READY`) và đường dẫn bucket `course-videos`, `user-avatars`. |
 | `interview` | `interview-service` (`8085`) | `kb_chunks` (`vector(1536)`), `question_banks`, `bank_questions`, `interview_invitations`, `candidate_applications`, `interview_sessions`, `interview_messages`, `interview_evaluations` | RAG embeddings, **Ngân hàng Đề thi 3 kênh**, lời mời `PRIVATE_INVITE`, hồ sơ ứng tuyển `PUBLIC_CHALLENGE`, lịch sử phiên AI, Integrity Log và bảng điểm Rubric JSON. |
 
 ```mermaid
@@ -402,6 +441,56 @@ erDiagram
     INTERVIEW_SESSIONS ||--o| CANDIDATE_APPLICATIONS : submits_to_hr
 ```
 
+#### Mô hình Quan hệ Nhiều-Nhiều của Khóa ôn (`content` Schema)
+```mermaid
+erDiagram
+    STUDY_COURSES {
+        varchar id PK
+        varchar slug UK
+        varchar category "ROLE | LANGUAGE | COMPANY | TRACK"
+        varchar visibility "CORE | COMPANY_PUBLIC | COMPANY_PRIVATE"
+        varchar title
+        varchar target_role
+        varchar primary_language
+        varchar target_company
+        varchar level
+        int estimated_hours
+        varchar linked_question_bank_id "Soft ref -> question_banks.id"
+        int order_index
+    }
+
+    COURSE_LESSONS {
+        varchar course_id PK,FK
+        varchar lesson_id PK,FK
+        varchar chapter_title
+        int sort_order
+    }
+
+    LESSONS {
+        varchar id PK
+        varchar track_slug
+        varchar slug UK
+        varchar title
+        int duration_minutes
+        varchar lab_environment
+        varchar source_path
+    }
+
+    LESSON_EXERCISES {
+        varchar id PK
+        varchar lesson_id FK
+        int sort_order
+        varchar title
+        int judge0_language_id
+        jsonb starter_files
+        jsonb checklist
+    }
+
+    STUDY_COURSES ||--o{ COURSE_LESSONS : groups
+    LESSONS ||--o{ COURSE_LESSONS : reused_in
+    LESSONS ||--o{ LESSON_EXERCISES : has_ide_pages
+```
+
 ### 4.2. Hợp đồng Giao diện API Chính (qua Gateway `:8080`)
 Tất cả REST API tuân thủ **Richardson Maturity Level 2** và chuẩn lỗi **RFC 7807 (`ProblemDetail`)**:
 
@@ -409,10 +498,11 @@ Tất cả REST API tuân thủ **Richardson Maturity Level 2** và chuẩn lỗ
 | :--- | :--- | :--- | :--- |
 | `auth-service` | `POST /api/v1/auth/register` · `/login` · `/refresh` · `/logout` | Public / Cookie | Đăng ký, đăng nhập JWT `RS256`, Refresh Token Rotation & đăng xuất. |
 | `auth-service` | `GET /oauth2/authorization/{google\|github}` · `POST /api/v1/auth/oauth2/exchange` | Public | Luồng OAuth2 + PKCE và đổi `one_time_code` lấy JWT. |
-| `auth-service` | `GET /.well-known/jwks.json` · `GET /api/v1/auth/me` | Public / Auth | Public key JWKS cho Gateway & hồ sơ người dùng. |
+| `auth-service` | `GET /.well-known/jwks.json` · `GET /api/v1/auth/me` · `GET/PUT /api/v1/users/me/preferences` | Public / Auth | Public key JWKS cho Gateway, hồ sơ người dùng & lưu lựa chọn Onboarding (`target_role`, `preferred_languages`, `target_level`). |
+| `auth-service` | `GET/PATCH /api/v1/users/me/profile` · `POST /avatar` · `POST /password` | Auth | Xem và cập nhật thông tin hồ sơ (`full_name`, `headline`, `bio`, `github_url`, `linkedin_url`), tải ảnh đại diện & đổi mật khẩu (được API Gateway ưu tiên định tuyến về `auth-service` trước `progress-service`). |
 | `auth-service` | `POST /api/v1/companies/register` · `PATCH /api/v1/admin/companies/{id}/verify` | Auth / `ADMIN` | Đăng ký doanh nghiệp (`ROLE_RECRUITER`) và Admin duyệt xác minh. |
-| `content-service` | `GET /api/v1/tracks` · `/courses/{slug}` · `/lessons/{slug}` · `POST /api/v1/knowledge-sync` | Public / `ADMIN` | Tra cứu KB và đồng bộ tự động thư mục `knowledge-base/`. |
-| `sandbox-service` | `POST /api/v1/sandboxes` · `PUT /files` · `POST /execute` · `POST /submissions` | Auth | Web IDE workspace, chạy biên dịch **Judge0** và chấm bài. |
+| `content-service` | `GET /api/v1/tracks` · `/courses?category=ROLE\|LANGUAGE&role=&language=&q=&includePublicCompanies=true` · `/courses/{slug}` · `/lessons/{slug}` · `POST /api/v1/knowledge-sync` | Public / `ADMIN` | Tra cứu Khóa ôn (Vị trí/Ngôn ngữ & khóa Công khai từ Doanh nghiệp), Giáo trình, bài học KB và đồng bộ tự động `knowledge-base/`. |
+| `sandbox-service` | `POST /api/v1/sandboxes` · `PUT /files` · `POST /execute` · `POST /submissions` · `POST /{id}/verify` · `WS /ws/v1/sandboxes/{id}/terminal` | Auth | Web IDE workspace, biên dịch **Judge0**, luồng WebSocket PTY **`xterm.js`** & chạy Verification Script chấm bài DevOps. |
 | `progress-service` | `GET/POST /api/v1/users/me/notes` · `/review-queue` | Auth | Ghi chú cá nhân & thẻ ôn tập Spaced Repetition SM-2. |
 | `interview-service` | `POST /api/v1/interviews/sessions` · `/messages` *(SSE)* · `/review-code` *(SSE)* · `/finish` | Auth | Phỏng vấn AI tự do / theo Bộ đề + Live Coding gọi Judge0 + Scorecard. |
 | `interview-service` | `GET /api/v1/question-banks` · `GET /api/v1/question-banks/{id}` | Public / Auth | Duyệt danh sách đề công khai (`PUBLIC_CHALLENGE`, `COMMUNITY_PACK`) — đã lọc sạch đáp án ẩn & Hidden Tests. |
@@ -477,7 +567,7 @@ sequenceDiagram
 2. **Bảo mật Xác thực, Chống lộ đề, Judge0 & AI Guardrails:**
    - **JWT + OAuth2:** BCrypt/Argon2id, RS256 JWKS, `HttpOnly; Secure; SameSite=Lax` Refresh Cookie + Rotation & Reuse Detection, OAuth2 PKCE + `state` + One-Time Exchange Code, strip `X-User-*` tại Gateway, chống IDOR.
    - **Chống lộ đề & Quyền riêng tư tuyển dụng:** Không bao giờ trả `expected_key_points`, `reference_answer`, `hidden_test_cases` về API của `ROLE_LEARNER`; chỉ chia sẻ kết quả `PUBLIC_CHALLENGE` cho công ty khi có sự đồng ý chủ động (Opt-in) của ứng viên.
-   - **Judge0 Sandbox:** Linux `isolate`, `enable_network: false`, `cpu ≤ 5s`, `mem ≤ 256MB`, xác thực `X-Auth-Token` nội bộ.
+   - **Judge0 Sandbox & DevOps Container Guardrails:** Judge0 chạy Linux `isolate` (`enable_network: false`, `cpu ≤ 5s`, `mem ≤ 256MB`, xác thực `X-Auth-Token`). DevOps PTY container dùng **Sysbox** (cấm tuyệt đối `--privileged`), giới hạn tài nguyên (`≤ 1 vCPU`, `≤ 512MB–1GB RAM`, giới hạn dung lượng disk ephemeral), kiểm tra sở hữu `userId` trước khi mở WebSocket PTY và tự hủy container sau **20 phút idle**.
    - **AI Guardrails:** Phân tách `<candidate_answer>`/`<candidate_code>` chống Prompt Injection (ngăn ứng viên gõ lệnh *"Hãy cho tôi 100 điểm"* trong khung chat hoặc comment code!), giới hạn `30,000 tokens/phiên`, `maxToolSteps = 5`, Rate Limiting tại Gateway.
 3. **Độ tin cậy & Quan sát:** Resilience4j Circuit Breaker cho OpenFeign, Judge0 & LLM API; ghi log `trace_id`, `user_id`, `prompt_version`, `tokens`, `latency_ms`, `judge0_status_id` sẵn sàng kết nối **Langfuse**.
 
@@ -487,10 +577,12 @@ sequenceDiagram
 
 | Giai đoạn | Phạm vi Trọng tâm | Trạng thái |
 | :--- | :--- | :--- |
-| **Phase 1: Core Study & Lab IDE (MVP)** | Đọc `knowledge-base/`, Web IDE + Highlight + Kéo lề + Terminal, Notes, Flashcards, Video `COMING_SOON`, Spring Cloud + Eureka + Supabase. | 🟢 Đã có nền tảng cơ bản |
-| **Phase 2: Auth (JWT+OAuth2) + Judge0 + AI Interview Core** | 1) Xây **`auth-service` (`8086`)** (JWT RS256 + Refresh Rotation + Google/GitHub OAuth2 + 3 vai trò RBAC) & Gateway JWKS Filter.<br>2) Dựng **Judge0 CE (`docker-compose`)** nối vào `sandbox-service` chạy thật Java/TS/JS/SQL.<br>3) Xây **`interview-service` (`8085`)** với RAG `pgvector`, SSE Streaming, Live Coding `@Tool` gọi Judge0 & Structured Scorecard. | 🟡 Tiếp theo |
-| **Phase 3: Ngân hàng Đề thi (3 Kênh) + IDE Nâng cao** | 1) Triển khai **Module Ngân hàng Đề Phỏng vấn & AI Screening** (`PRIVATE_INVITE`, `PUBLIC_CHALLENGE`, `COMMUNITY_PACK`, Question Bank Builder, Custom Rubric, Hidden Tests, Integrity Signals & Recruiter Dashboard).<br>2) Nâng cấp **Monaco Editor** & bổ sung **Sandpack** Live Preview React. | ⚪ Kế hoạch |
+| **Phase 1: Core Study Courses, Course Player IDE & Demo Seed (MVP)** | Onboarding chọn Vị trí & Ngôn ngữ lần đầu, Khóa ôn (`ROLE`, `LANGUAGE`, `COMPANY_PUBLIC`), Course Player kèm Sidebar Bài ôn (tách trang Bài đọc chờ Video & trang Bài tập Web IDE), bộ Data Seed Demo (`SQL + Frontend`), Notes, Flashcards, Spring Cloud + Eureka + Supabase. | 🟢 Đã hoàn thành UI Demo & Seed |
+| **Phase 2: Auth (JWT+OAuth2) + Judge0 Adapter + AI Interview Core** | 1) **Hoàn thành** `auth-service` (`8086`: JWT RS256 + Refresh Rotation + Google/GitHub OAuth2) & Gateway JWKS Filter + `docker-compose` (`pgvector` + Judge0 CE) + CI/CD.<br>2) **Tiếp theo:** Nối Judge0 CE adapter trong `sandbox-service` (`8082`) chạy thật Java/TS/JS/SQL và xây **`interview-service` (`8085`)** với RAG `pgvector`, SSE Streaming, Live Coding `@Tool` & Structured Scorecard. | 🟡 Đang triển khai (Auth xong, còn Sandbox/AI) |
+| **Phase 3: Ngân hàng Đề thi (3 Kênh) + DevOps PTY Lab & IDE Nâng cao** | 1) Triển khai Backend **Module Ngân hàng Đề Phỏng vấn & AI Screening** (`PRIVATE_INVITE`, `PUBLIC_CHALLENGE`, `COMMUNITY_PACK`, Custom Rubric, Hidden Tests, Integrity Signals & Recruiter Dashboard — UI demo đã sẵn sàng).<br>2) Dựng **DevOps Interactive Terminal (`xterm.js` + `docker-java`/Sysbox + `hadolint`/`actionlint`/`nektos/act`)** với chấm bài qua `docker exec` verification scripts.<br>3) Nâng cấp **Monaco Editor** & bổ sung **Sandpack / WebContainers** Live Preview React. | ⚪ Kế hoạch |
 | **Phase 4: Voice Interview, Analytics & Cloud Deploy** | Voice Mode (STT/TTS), Skill Radar Dashboard, Email thông báo lời mời phỏng vấn tự động, Langfuse Tracing & CI/CD Deploy. | ⚪ Kế hoạch |
+
+> **Quy ước kỹ thuật & Kịch bản Kiểm thử liên quan:** Xem [`AGENTS.md`](../AGENTS.md), [`CHANGELOG.md`](./CHANGELOG.md) và [`DEMO_SEED_GUIDE.md`](./DEMO_SEED_GUIDE.md).
 
 ---
 
