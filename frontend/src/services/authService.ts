@@ -1,3 +1,4 @@
+import type { LearnerPreferences } from '../data/demoData';
 import type {
   AuthProviderKind,
   AuthRole,
@@ -604,6 +605,73 @@ export const authService = {
     return (await res.json()) as AuthUser;
   },
 
+  async uploadAvatar(currentUser: AuthUser, file: File): Promise<AuthUser> {
+    if (!USE_BACKEND_AUTH) {
+      const previewUrl = URL.createObjectURL(file);
+      const updatedUser: AuthUser = {
+        ...currentUser,
+        avatarUrl: previewUrl,
+      };
+      const existing = demoAccounts.get(currentUser.email.toLowerCase());
+      if (existing) {
+        existing.user = updatedUser;
+      }
+      demoSessionUser = updatedUser;
+      return updatedUser;
+    }
+
+    const token = getAccessToken();
+    const formData = new FormData();
+    formData.append('file', file);
+
+    let res = await fetchApiEndpoint('/api/v1/users/me/avatar', {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      body: formData,
+    });
+    if (res.status === 401 && token) {
+      try {
+        const refreshed = await this.refreshAccessToken();
+        res = await fetchApiEndpoint('/api/v1/users/me/avatar', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${refreshed.accessToken}` },
+          body: formData,
+        });
+      } catch {
+        // Ignore refresh error and fall through to parseProblemDetail
+      }
+    }
+    if (!res.ok) {
+      throw await parseProblemDetail(res);
+    }
+    return (await res.json()) as AuthUser;
+  },
+
+  async deleteAvatar(currentUser: AuthUser): Promise<AuthUser> {
+    if (!USE_BACKEND_AUTH) {
+      const updatedUser: AuthUser = {
+        ...currentUser,
+        avatarUrl: null,
+      };
+      const existing = demoAccounts.get(currentUser.email.toLowerCase());
+      if (existing) {
+        existing.user = updatedUser;
+      }
+      demoSessionUser = updatedUser;
+      return updatedUser;
+    }
+
+    const token = getAccessToken();
+    const res = await fetchApiEndpoint('/api/v1/users/me/avatar', {
+      method: 'DELETE',
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    });
+    if (!res.ok) {
+      throw await parseProblemDetail(res);
+    }
+    return (await res.json()) as AuthUser;
+  },
+
   async changePassword(currentUser: AuthUser, req: ChangePasswordRequest): Promise<void> {
     if (req.newPassword.length < 8) {
       throw new AuthApiError({
@@ -639,6 +707,48 @@ export const authService = {
     });
     if (!res.ok) {
       throw await parseProblemDetail(res);
+    }
+  },
+
+  async getPreferences(): Promise<LearnerPreferences | null> {
+    if (!USE_BACKEND_AUTH || !getAccessToken()) {
+      return null;
+    }
+    try {
+      const token = getAccessToken();
+      const res = await fetchApiEndpoint('/api/v1/users/me/preferences', {
+        method: 'GET',
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      });
+      if (!res.ok) {
+        return null;
+      }
+      return (await res.json()) as LearnerPreferences;
+    } catch {
+      return null;
+    }
+  },
+
+  async savePreferences(prefs: LearnerPreferences): Promise<LearnerPreferences> {
+    if (!USE_BACKEND_AUTH || !getAccessToken()) {
+      return prefs;
+    }
+    try {
+      const token = getAccessToken();
+      const res = await fetchApiEndpoint('/api/v1/users/me/preferences', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(prefs),
+      });
+      if (!res.ok) {
+        return prefs;
+      }
+      return (await res.json()) as LearnerPreferences;
+    } catch {
+      return prefs;
     }
   },
 };

@@ -9,6 +9,8 @@ interface ProfileSettingsViewProps {
   preferences: LearnerPreferences | null;
   initialSection?: ProfileSectionTab;
   onUpdateProfile: (req: UpdateProfileRequest) => Promise<AuthUser>;
+  onUploadAvatar: (file: File) => Promise<AuthUser>;
+  onDeleteAvatar: () => Promise<AuthUser>;
   onChangePassword: (req: ChangePasswordRequest) => Promise<void>;
   onEditLearningGoals: () => void;
   onBack: () => void;
@@ -30,6 +32,8 @@ export function ProfileSettingsView({
   preferences,
   initialSection = 'info',
   onUpdateProfile,
+  onUploadAvatar,
+  onDeleteAvatar,
   onChangePassword,
   onEditLearningGoals,
   onBack,
@@ -45,6 +49,7 @@ export function ProfileSettingsView({
   const [githubUrl, setGithubUrl] = useState<string>(user.githubUrl || '');
   const [linkedinUrl, setLinkedinUrl] = useState<string>(user.linkedinUrl || '');
   const [profileSaving, setProfileSaving] = useState<boolean>(false);
+  const [avatarUploading, setAvatarUploading] = useState<boolean>(false);
   const [profileFeedback, setProfileFeedback] = useState<{
     type: 'success' | 'error';
     message: string;
@@ -87,8 +92,9 @@ export function ProfileSettingsView({
   const allPasswordRulesMet = passwordRules.every((rule) => rule.met);
   const userInitial = (fullName || user.email || 'U').trim().charAt(0).toUpperCase();
 
-  function handleAvatarFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handleAvatarFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     setProfileFeedback(null);
 
@@ -99,21 +105,54 @@ export function ProfileSettingsView({
       });
       return;
     }
-    if (file.size > 1024 * 1024) {
+    if (file.size > 2 * 1024 * 1024) {
       setProfileFeedback({
         type: 'error',
-        message: 'Kích thước ảnh tối đa cho bản demo là 1MB.',
+        message: 'Kích thước ảnh tải lên Cloudinary tối đa là 2MB.',
       });
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setAvatarUrl(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
+    setAvatarUploading(true);
+    try {
+      const updated = await onUploadAvatar(file);
+      setAvatarUrl(updated.avatarUrl || '');
+      setProfileFeedback({
+        type: 'success',
+        message: 'Đã tải ảnh đại diện lên Cloudinary và lưu vào hồ sơ.',
+      });
+    } catch (err) {
+      setProfileFeedback({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Không thể tải ảnh lên Cloudinary.',
+      });
+    } finally {
+      setAvatarUploading(false);
+    }
+  }
+
+  async function handleRemoveAvatar() {
+    setProfileFeedback(null);
+    if (!user.avatarUrl) {
+      setAvatarUrl('');
+      return;
+    }
+    setAvatarUploading(true);
+    try {
+      await onDeleteAvatar();
+      setAvatarUrl('');
+      setProfileFeedback({
+        type: 'success',
+        message: 'Đã xóa ảnh đại diện khỏi hồ sơ và Cloudinary.',
+      });
+    } catch (err) {
+      setProfileFeedback({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Không thể xóa ảnh đại diện.',
+      });
+    } finally {
+      setAvatarUploading(false);
+    }
   }
 
   async function handleSaveProfile(e: React.FormEvent) {
@@ -283,25 +322,27 @@ export function ProfileSettingsView({
             )}
 
             <div className="profile-avatar-controls">
-              <div className="profile-avatar-title">Ảnh đại diện</div>
+              <div className="profile-avatar-title">Ảnh đại diện (Cloudinary CDN)</div>
               <p className="profile-helper-text">
-                Chấp nhận ảnh PNG, JPG hoặc WebP (tối đa 1MB) hoặc dán đường dẫn ảnh trực tiếp.
+                Tải ảnh PNG, JPG hoặc WebP (tối đa 2MB) lên Cloudinary CDN, hoặc dán trực tiếp URL ảnh HTTPS.
               </p>
               <div className="profile-avatar-btns">
                 <label className="btn-secondary-surface profile-upload-label">
-                  Tải ảnh từ máy
+                  {avatarUploading ? 'Đang tải lên Cloudinary...' : 'Tải ảnh lên Cloudinary'}
                   <input
                     type="file"
                     accept="image/png,image/jpeg,image/webp"
                     className="visually-hidden"
-                    onChange={handleAvatarFileChange}
+                    disabled={avatarUploading}
+                    onChange={(e) => void handleAvatarFileChange(e)}
                   />
                 </label>
                 {avatarUrl && (
                   <button
                     type="button"
                     className="btn-text-action"
-                    onClick={() => setAvatarUrl('')}
+                    disabled={avatarUploading}
+                    onClick={() => void handleRemoveAvatar()}
                   >
                     Xóa ảnh
                   </button>
@@ -377,9 +418,9 @@ export function ProfileSettingsView({
               id="profile-avatar-url"
               type="text"
               className="studio-input"
-              value={avatarUrl.startsWith('data:') ? '' : avatarUrl}
+              value={avatarUrl}
               onChange={(e) => setAvatarUrl(e.target.value)}
-              placeholder="https://avatars.githubusercontent.com/u/..."
+              placeholder="https://res.cloudinary.com/<cloud-name>/image/upload/..."
             />
           </div>
 

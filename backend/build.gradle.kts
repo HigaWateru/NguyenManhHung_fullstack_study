@@ -66,6 +66,49 @@ tasks.named<org.springframework.boot.gradle.tasks.run.BootRun>("bootRun") {
     workingDir = projectDir
 }
 
+val runtimeEnvKeys = setOf(
+    "GOOGLE_CLIENT_ID",
+    "GOOGLE_CLIENT_SECRET",
+    "GITHUB_CLIENT_ID",
+    "GITHUB_CLIENT_SECRET",
+    "AUTH_COOKIE_SECURE",
+    "AUTH_FRONTEND_CALLBACK_URL",
+    "JWT_ISSUER",
+    "CLOUDINARY_CLOUD_NAME",
+    "CLOUDINARY_API_KEY",
+    "CLOUDINARY_API_SECRET",
+    "CLOUDINARY_UPLOAD_PRESET",
+    "CLOUDINARY_AVATAR_FOLDER",
+    "JUDGE0_BASE_URL",
+    "JUDGE0_AUTH_TOKEN"
+)
+
+allprojects {
+    tasks.withType<org.springframework.boot.gradle.tasks.run.BootRun>().configureEach {
+        val envFile = rootProject.file("../.env")
+        if (envFile.exists()) {
+            envFile.readLines(Charsets.UTF_8).forEach { rawLine ->
+                val line = rawLine.trim()
+                if (line.isEmpty() || line.startsWith("#") || !line.contains("=")) {
+                    return@forEach
+                }
+                val parts = line.split("=", limit = 2)
+                val key = parts[0].trim()
+                var value = parts[1].trim()
+                if ((value.startsWith("\"") && value.endsWith("\"")) || (value.startsWith("'") && value.endsWith("'"))) {
+                    if (value.length >= 2) {
+                        value = value.substring(1, value.length - 1).trim()
+                    }
+                }
+                val isPlaceholder = value.startsWith("your-") || value.startsWith("placeholder") || value.startsWith("replace-with")
+                if (runtimeEnvKeys.contains(key) && value.isNotEmpty() && !isPlaceholder && !environment.containsKey(key) && System.getenv(key).isNullOrBlank()) {
+                    environment(key, value)
+                }
+            }
+        }
+    }
+}
+
 val aggregatedServiceNames = setOf(
     "auth-service",
     "content-service",

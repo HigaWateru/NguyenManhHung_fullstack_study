@@ -16,6 +16,7 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
@@ -25,6 +26,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import java.net.URI;
 import java.time.Instant;
@@ -89,7 +91,8 @@ public class SecurityConfig {
             HttpSecurity http,
             OAuth2SuccessHandler oauth2SuccessHandler,
             AuthenticationEntryPoint problemDetailEntryPoint,
-            JwtAuthenticationConverter jwtAuthenticationConverter
+            JwtAuthenticationConverter jwtAuthenticationConverter,
+            AuthProperties properties
     ) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
@@ -132,7 +135,24 @@ public class SecurityConfig {
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter))
                 )
-                .oauth2Login(oauth2 -> oauth2.successHandler(oauth2SuccessHandler));
+                .oauth2Login(oauth2 -> oauth2
+                        .successHandler(oauth2SuccessHandler)
+                        .failureHandler((request, response, exception) -> {
+                            String reason = exception instanceof OAuth2AuthenticationException oauthEx
+                                    ? oauthEx.getError().getErrorCode()
+                                      + (oauthEx.getError().getDescription() != null
+                                         ? ": " + oauthEx.getError().getDescription()
+                                         : "")
+                                    : exception.getMessage();
+                            String redirectUrl = UriComponentsBuilder
+                                    .fromUriString(properties.getFrontendCallbackUrl())
+                                    .queryParam("error", reason != null ? reason : "oauth2_failed")
+                                    .build()
+                                    .encode()
+                                    .toUriString();
+                            response.sendRedirect(redirectUrl);
+                        })
+                );
 
         return http.build();
     }

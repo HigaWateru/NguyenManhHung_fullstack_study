@@ -7,6 +7,8 @@ interface ProfilePageProps {
   preferences: LearnerPreferences | null;
   initialSection: ProfileSectionTab;
   onUpdateProfile: (req: UpdateProfileRequest) => Promise<AuthUser>;
+  onUploadAvatar: (file: File) => Promise<AuthUser>;
+  onDeleteAvatar: () => Promise<AuthUser>;
   onChangePassword: (req: ChangePasswordRequest) => Promise<void>;
   onEditLearningGoals: () => void;
   onBack: () => void;

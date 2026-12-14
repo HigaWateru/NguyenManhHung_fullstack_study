@@ -16,10 +16,14 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Map;
 
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.startsWith;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest(properties = {
@@ -205,6 +209,22 @@ class AuthFlowIntegrationTest {
                 .andExpect(jsonPath("$.fullName").value("Nguyễn Minh Anh Updated"))
                 .andExpect(jsonPath("$.avatarUrl").value("https://example.com/avatar.png"));
 
+        // 2B. Rejects Base64 avatar URLs (migrated to Cloudinary CDN) and supports DELETE /avatar
+        mockMvc.perform(patch("/api/v1/users/me/profile")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "fullName", "Nguyễn Minh Anh Updated",
+                                "avatarUrl", "data:image/png;base64,iVBORw0KGgo="
+                        ))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("base64-avatar-not-allowed"));
+
+        mockMvc.perform(delete("/api/v1/users/me/avatar")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.avatarUrl").doesNotExist());
+
         // 3. POST /api/v1/users/me/password rejects wrong current password, accepts valid change
         mockMvc.perform(post("/api/v1/users/me/password")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
@@ -243,6 +263,40 @@ class AuthFlowIntegrationTest {
                                 "rememberMe", false
                         ))))
                 .andExpect(status().isOk());
+
+        // 4. GET & PUT /api/v1/users/me/preferences persists targetLevel, targetRole & preferredLanguages
+        mockMvc.perform(get("/api/v1/users/me/preferences")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.onboardingCompleted").value(true))
+                .andExpect(jsonPath("$.targetLevel").value("Middle"));
+
+        mockMvc.perform(put("/api/v1/users/me/preferences")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "targetRole", "Backend Engineer",
+                                "preferredLanguages", java.util.List.of("Java 21", "PostgreSQL SQL"),
+                                "targetLevel", "Senior",
+                                "onboardingCompleted", true
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.targetLevel").value("Senior"))
+                .andExpect(jsonPath("$.targetRole").value("Backend Engineer"))
+                .andExpect(jsonPath("$.preferredLanguages[1]").value("PostgreSQL SQL"));
+    }
+
+    @Test
+    void oauth2AuthorizationEndpointsRedirectToGoogleAndGithub() throws Exception {
+        mockMvc.perform(get("/oauth2/authorization/google"))
+                .andExpect(status().isFound())
+                .andExpect(header().string(HttpHeaders.LOCATION, startsWith("https://accounts.google.com/o/oauth2/v2/auth")))
+                .andExpect(header().string(HttpHeaders.LOCATION, containsString("redirect_uri=")));
+
+        mockMvc.perform(get("/oauth2/authorization/github"))
+                .andExpect(status().isFound())
+                .andExpect(header().string(HttpHeaders.LOCATION, startsWith("https://github.com/login/oauth/authorize")))
+                .andExpect(header().string(HttpHeaders.LOCATION, containsString("redirect_uri=")));
     }
 
     private String extractJti(String jwt) throws Exception {

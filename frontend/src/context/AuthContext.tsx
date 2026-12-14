@@ -28,6 +28,8 @@ interface AuthContextValue {
   startOAuth2: (provider: 'google' | 'github') => Promise<void>;
   refreshSession: () => Promise<void>;
   updateProfile: (req: UpdateProfileRequest) => Promise<AuthUser>;
+  uploadAvatar: (file: File) => Promise<AuthUser>;
+  deleteAvatar: () => Promise<AuthUser>;
   changePassword: (req: ChangePasswordRequest) => Promise<void>;
   logout: () => Promise<void>;
   continueAsGuest: () => void;
@@ -76,7 +78,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         if (oauthError) {
           if (!cancelled) {
-            setAuthError('Xác thực OAuth2 không hoàn tất hoặc đã bị hủy.');
+            const cleaned = decodeURIComponent(oauthError);
+            setAuthError(`Xác thực OAuth2 không hoàn tất (${cleaned}).`);
             setIsInitializing(false);
           }
           return;
@@ -204,6 +207,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [user]
   );
 
+  const uploadAvatar = useCallback(
+    async (file: File): Promise<AuthUser> => {
+      if (!user) {
+        throw new Error('Bạn cần đăng nhập để tải ảnh đại diện.');
+      }
+      const updated = await authService.uploadAvatar(user, file);
+      setUser(updated);
+      return updated;
+    },
+    [user]
+  );
+
+  const deleteAvatar = useCallback(async (): Promise<AuthUser> => {
+    if (!user) {
+      throw new Error('Bạn cần đăng nhập để xóa ảnh đại diện.');
+    }
+    const updated = await authService.deleteAvatar(user);
+    setUser(updated);
+    return updated;
+  }, [user]);
+
   const changePassword = useCallback(
     async (req: ChangePasswordRequest): Promise<void> => {
       if (!user) {
@@ -255,6 +279,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       startOAuth2,
       refreshSession,
       updateProfile,
+      uploadAvatar,
+      deleteAvatar,
       changePassword,
       logout,
       continueAsGuest,
@@ -274,6 +300,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       startOAuth2,
       refreshSession,
       updateProfile,
+      uploadAvatar,
+      deleteAvatar,
       changePassword,
       logout,
       continueAsGuest,

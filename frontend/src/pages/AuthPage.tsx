@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
+import { ThemeToggleButton } from '../components/layout/ThemeToggleButton';
 import { useAuth } from '../context/AuthContext';
+import type { ThemeMode } from '../hooks/useTheme';
 import '../components/auth.css';
 
 type AuthTabMode = 'login' | 'register';
@@ -7,7 +9,12 @@ type RegisterRoleChoice = 'ROLE_LEARNER' | 'ROLE_RECRUITER';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export function AuthPage() {
+interface AuthPageProps {
+  theme: ThemeMode;
+  onToggleTheme: () => void;
+}
+
+export function AuthPage({ theme, onToggleTheme }: AuthPageProps) {
   const { login, register, startOAuth2, continueAsGuest, authError, clearError } = useAuth();
 
   const [tabMode, setTabMode] = useState<AuthTabMode>('login');
@@ -112,9 +119,12 @@ export function AuthPage() {
     <div className="auth-page">
       <header className="auth-topbar">
         <div className="auth-wordmark">Fullstack Studio</div>
-        <button type="button" className="auth-guest-link" onClick={continueAsGuest}>
-          Vào bản demo ngay
-        </button>
+        <div className="auth-topbar-actions">
+          <ThemeToggleButton theme={theme} onToggle={onToggleTheme} />
+          <button type="button" className="auth-guest-link" onClick={continueAsGuest}>
+            Vào bản demo ngay
+          </button>
+        </div>
       </header>
 
       <main className="auth-stage">

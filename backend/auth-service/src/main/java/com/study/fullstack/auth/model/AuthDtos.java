@@ -2,6 +2,7 @@ package com.study.fullstack.auth.model;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Size;
 
 import java.util.List;
@@ -85,6 +86,30 @@ public final class AuthDtos {
             @NotBlank(message = "Mật khẩu mới không được để trống.")
             @Size(min = 8, max = 128, message = "Mật khẩu mới cần tối thiểu 8 ký tự.")
             String newPassword
+    ) {
+    }
+
+    public record LearnerPreferencesDto(
+            String targetRole,
+            List<String> preferredLanguages,
+            String targetLevel,
+            boolean onboardingCompleted
+    ) {
+    }
+
+    public record UpdatePreferencesRequest(
+            @NotBlank(message = "Vui lòng chọn vị trí mục tiêu.")
+            @Size(max = 80, message = "Tên vị trí không được vượt quá 80 ký tự.")
+            String targetRole,
+
+            @NotEmpty(message = "Vui lòng chọn ít nhất 1 ngôn ngữ hoặc công nghệ ưu tiên.")
+            List<String> preferredLanguages,
+
+            @NotBlank(message = "Vui lòng chọn cấp độ mục tiêu.")
+            @Size(max = 40, message = "Cấp độ không được vượt quá 40 ký tự.")
+            String targetLevel,
+
+            Boolean onboardingCompleted
     ) {
     }
 

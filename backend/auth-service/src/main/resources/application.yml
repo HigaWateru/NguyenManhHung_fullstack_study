@@ -22,6 +22,10 @@ spring:
     properties:
       hibernate:
         default_schema: auth
+  servlet:
+    multipart:
+      max-file-size: 2MB
+      max-request-size: 3MB
   security:
     oauth2:
       client:
@@ -54,6 +58,12 @@ app:
     rsa-private-key-path: ${JWT_RSA_PRIVATE_KEY_PATH:}
     rsa-public-key-path: ${JWT_RSA_PUBLIC_KEY_PATH:}
     seed-demo-users: ${AUTH_SEED_DEMO_USERS:true}
+  cloudinary:
+    cloud-name: ${CLOUDINARY_CLOUD_NAME:}
+    api-key: ${CLOUDINARY_API_KEY:}
+    api-secret: ${CLOUDINARY_API_SECRET:}
+    upload-preset: ${CLOUDINARY_UPLOAD_PRESET:}
+    avatar-folder: ${CLOUDINARY_AVATAR_FOLDER:fullstack-study/avatars}
 
 eureka:
   client:

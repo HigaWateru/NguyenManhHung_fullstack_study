@@ -1,12 +1,14 @@
 package com.study.fullstack.auth.service;
 
 import com.study.fullstack.auth.config.AuthProperties;
+import com.study.fullstack.auth.entity.LearnerPreferenceEntity;
 import com.study.fullstack.auth.entity.OAuth2AccountEntity;
 import com.study.fullstack.auth.entity.OAuth2ExchangeCodeEntity;
 import com.study.fullstack.auth.entity.RefreshTokenEntity;
 import com.study.fullstack.auth.entity.UserEntity;
 import com.study.fullstack.auth.exception.AuthProblemException;
 import com.study.fullstack.auth.model.AuthDtos.*;
+import com.study.fullstack.auth.repository.LearnerPreferenceJpaRepository;
 import com.study.fullstack.auth.repository.OAuth2AccountJpaRepository;
 import com.study.fullstack.auth.repository.OAuth2ExchangeCodeJpaRepository;
 import com.study.fullstack.auth.repository.RefreshTokenJpaRepository;
@@ -16,6 +18,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -30,32 +33,39 @@ public class AuthApplicationService {
     private static final int MAX_FAILED_ATTEMPTS = 5;
     private static final long LOCK_DURATION_MINUTES = 15;
     private static final long OAUTH_EXCHANGE_TTL_SECONDS = 60;
-    private static final int MAX_AVATAR_URL_LENGTH = 2_000_000;
+    private static final int MAX_AVATAR_URL_LENGTH = 500;
+    private static final List<String> ALLOWED_LEVELS = List.of("Fresher", "Junior", "Middle", "Senior");
 
     private final UserJpaRepository userRepository;
+    private final LearnerPreferenceJpaRepository preferenceRepository;
     private final OAuth2AccountJpaRepository oauth2AccountRepository;
     private final RefreshTokenJpaRepository refreshTokenRepository;
     private final OAuth2ExchangeCodeJpaRepository exchangeCodeRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenService jwtTokenService;
     private final AuthProperties properties;
+    private final CloudinaryAvatarService cloudinaryAvatarService;
 
     public AuthApplicationService(
             UserJpaRepository userRepository,
+            LearnerPreferenceJpaRepository preferenceRepository,
             OAuth2AccountJpaRepository oauth2AccountRepository,
             RefreshTokenJpaRepository refreshTokenRepository,
             OAuth2ExchangeCodeJpaRepository exchangeCodeRepository,
             PasswordEncoder passwordEncoder,
             JwtTokenService jwtTokenService,
-            AuthProperties properties
+            AuthProperties properties,
+            CloudinaryAvatarService cloudinaryAvatarService
     ) {
         this.userRepository = userRepository;
+        this.preferenceRepository = preferenceRepository;
         this.oauth2AccountRepository = oauth2AccountRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.exchangeCodeRepository = exchangeCodeRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtTokenService = jwtTokenService;
         this.properties = properties;
+        this.cloudinaryAvatarService = cloudinaryAvatarService;
     }
 
     @Transactional
@@ -346,7 +356,12 @@ public class AuthApplicationService {
         user.setFullName(trimmedFullName);
 
         if (request.avatarUrl() != null) {
-            user.setAvatarUrl(normalizeAvatarUrl(request.avatarUrl()));
+            String nextAvatarUrl = normalizeAvatarUrl(request.avatarUrl());
+            if (!java.util.Objects.equals(nextAvatarUrl, user.getAvatarUrl()) && user.getAvatarPublicId() != null) {
+                cloudinaryAvatarService.deleteAsset(user.getAvatarPublicId());
+                user.setAvatarPublicId(null);
+            }
+            user.setAvatarUrl(nextAvatarUrl);
         }
         user.setHeadline(trimToNull(request.headline()));
         user.setBio(trimToNull(request.bio()));
@@ -354,6 +369,37 @@ public class AuthApplicationService {
         user.setGithubUrl(normalizeHttpUrl(request.githubUrl(), "GitHub"));
         user.setLinkedinUrl(normalizeHttpUrl(request.linkedinUrl(), "LinkedIn"));
 
+        user = userRepository.save(user);
+        return toUserDto(user);
+    }
+
+    @Transactional
+    public AuthUserDto uploadAvatar(UUID userId, MultipartFile file) {
+        UserEntity user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", userId.toString()));
+
+        CloudinaryAvatarService.CloudinaryUploadResult uploaded = cloudinaryAvatarService.uploadAvatar(userId, file);
+        String oldPublicId = user.getAvatarPublicId();
+        if (oldPublicId != null && !oldPublicId.equals(uploaded.publicId())) {
+            cloudinaryAvatarService.deleteAsset(oldPublicId);
+        }
+
+        user.setAvatarUrl(uploaded.secureUrl());
+        user.setAvatarPublicId(uploaded.publicId());
+        user = userRepository.save(user);
+        return toUserDto(user);
+    }
+
+    @Transactional
+    public AuthUserDto deleteAvatar(UUID userId) {
+        UserEntity user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", userId.toString()));
+
+        if (user.getAvatarPublicId() != null) {
+            cloudinaryAvatarService.deleteAsset(user.getAvatarPublicId());
+        }
+        user.setAvatarUrl(null);
+        user.setAvatarPublicId(null);
         user = userRepository.save(user);
         return toUserDto(user);
     }
@@ -376,6 +422,73 @@ public class AuthApplicationService {
         validatePasswordStrength(request.newPassword());
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         userRepository.save(user);
+    }
+
+    @Transactional(readOnly = true)
+    public LearnerPreferencesDto getPreferences(UUID userId) {
+        return preferenceRepository.findById(userId)
+                .map(pref -> new LearnerPreferencesDto(
+                        pref.getTargetRole(),
+                        pref.getPreferredLanguages(),
+                        pref.getTargetLevel(),
+                        pref.isOnboardingCompleted()
+                ))
+                .orElseGet(() -> new LearnerPreferencesDto(
+                        "Fullstack Engineer",
+                        List.of("Java 21", "TypeScript"),
+                        "Middle",
+                        false
+                ));
+    }
+
+    @Transactional
+    public LearnerPreferencesDto savePreferences(UUID userId, UpdatePreferencesRequest request) {
+        if (!userRepository.existsById(userId)) {
+            throw new ResourceNotFoundException("User", userId.toString());
+        }
+
+        String normalizedLevel = ALLOWED_LEVELS.stream()
+                .filter(lvl -> lvl.equalsIgnoreCase(request.targetLevel().trim()))
+                .findFirst()
+                .orElseThrow(() -> new AuthProblemException(
+                        HttpStatus.BAD_REQUEST,
+                        "invalid-target-level",
+                        "Cấp độ chưa hợp lệ",
+                        "Cấp độ phải thuộc một trong các giá trị: Fresher, Junior, Middle, Senior."
+                ));
+
+        List<String> normalizedLanguages = request.preferredLanguages().stream()
+                .filter(lang -> lang != null && !lang.isBlank())
+                .map(String::trim)
+                .distinct()
+                .toList();
+        if (normalizedLanguages.isEmpty()) {
+            throw new AuthProblemException(
+                    HttpStatus.BAD_REQUEST,
+                    "preferred-languages-empty",
+                    "Thiếu ngôn ngữ ưu tiên",
+                    "Vui lòng chọn ít nhất 1 ngôn ngữ hoặc công nghệ ưu tiên."
+            );
+        }
+
+        LearnerPreferenceEntity pref = preferenceRepository.findById(userId)
+                .orElseGet(() -> {
+                    LearnerPreferenceEntity created = new LearnerPreferenceEntity();
+                    created.setUserId(userId);
+                    return created;
+                });
+        pref.setTargetRole(request.targetRole().trim());
+        pref.setPreferredLanguages(normalizedLanguages);
+        pref.setTargetLevel(normalizedLevel);
+        pref.setOnboardingCompleted(request.onboardingCompleted() != null ? request.onboardingCompleted() : true);
+        pref = preferenceRepository.save(pref);
+
+        return new LearnerPreferencesDto(
+                pref.getTargetRole(),
+                pref.getPreferredLanguages(),
+                pref.getTargetLevel(),
+                pref.isOnboardingCompleted()
+        );
     }
 
     private IssuedSession createSession(UserEntity user, UUID familyId, boolean rememberMe, String userAgent) {
@@ -459,23 +572,29 @@ public class AuthApplicationService {
         if (normalized == null) {
             return null;
         }
+        String lower = normalized.toLowerCase();
+        if (lower.startsWith("data:image/")) {
+            throw new AuthProblemException(
+                    HttpStatus.BAD_REQUEST,
+                    "base64-avatar-not-allowed",
+                    "Không lưu ảnh Base64 vào cơ sở dữ liệu",
+                    "Hệ thống đã chuyển sang Cloudinary CDN. Vui lòng tải tệp ảnh qua POST /api/v1/users/me/avatar hoặc dán liên kết HTTPS."
+            );
+        }
         if (normalized.length() > MAX_AVATAR_URL_LENGTH) {
             throw new AuthProblemException(
                     HttpStatus.BAD_REQUEST,
                     "avatar-too-large",
-                    "Ảnh đại diện vượt giới hạn",
-                    "Dữ liệu ảnh đại diện vượt quá giới hạn cho phép."
+                    "Đường dẫn ảnh vượt giới hạn",
+                    "Đường dẫn ảnh đại diện không được vượt quá 500 ký tự."
             );
         }
-        String lower = normalized.toLowerCase();
-        boolean validHttp = lower.startsWith("http://") || lower.startsWith("https://");
-        boolean validDataUri = lower.startsWith("data:image/");
-        if (!validHttp && !validDataUri) {
+        if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
             throw new AuthProblemException(
                     HttpStatus.BAD_REQUEST,
                     "invalid-avatar-url",
                     "Ảnh đại diện không hợp lệ",
-                    "Ảnh đại diện phải là liên kết http/https hoặc ảnh tải lên hợp lệ."
+                    "Ảnh đại diện phải là liên kết http:// hoặc https:// (ví dụ Cloudinary CDN)."
             );
         }
         return normalized;

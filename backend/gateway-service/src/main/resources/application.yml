@@ -32,7 +32,7 @@ spring:
         - id: auth-service-route
           uri: lb://AUTH-SERVICE
           predicates:
-            - Path=/api/v1/auth/**,/api/v1/users/me/profile,/api/v1/users/me/password,/oauth2/**,/login/oauth2/**,/.well-known/jwks.json
+            - Path=/api/v1/auth/**,/api/v1/users/me/profile,/api/v1/users/me/avatar,/api/v1/users/me/password,/api/v1/users/me/preferences,/oauth2/**,/login/oauth2/**,/.well-known/jwks.json
         - id: content-service-route
           uri: lb://CONTENT-SERVICE
           predicates:
