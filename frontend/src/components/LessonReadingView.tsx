@@ -1,9 +1,15 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { CourseStepNode, StudyCourse } from '../data/demoData';
 import type { LessonDetailDto, StudyNoteDto } from '../types/api';
-import { highlightCodeToHtml } from '../utils/syntaxHighlighter';
+import {
+  filterMarkdownByLevel,
+  parseMarkdownBlocks,
+  type MarkdownBlock,
+  type ReadingDifficultyFilter,
+} from '../utils/markdownParser';
+import { MarkdownRenderer } from './reading/MarkdownRenderer';
 
-export type ReadingLevelFilter = 'Tất cả' | 'Beginner' | 'Intermediate' | 'Advanced' | 'Expert';
+export type ReadingLevelFilter = ReadingDifficultyFilter;
 
 interface LessonReadingViewProps {
   course: StudyCourse;
@@ -57,17 +63,65 @@ export function LessonReadingView({
   onSyncKnowledgeBase,
 }: LessonReadingViewProps) {
   const [showVideoForm, setShowVideoForm] = useState<boolean>(false);
+  const [tocExpanded, setTocExpanded] = useState<boolean>(true);
+  const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null);
 
-  const markdownBlocks = useMemo(() => {
-    const blocks = lesson.readingMarkdown.split('\n\n');
-    if (levelFilter === 'Tất cả') return blocks;
-    const needle = levelFilter.toLowerCase();
-    const matchedSectionStart = blocks.findIndex(
-      (b) => b.startsWith('#') && b.toLowerCase().includes(needle)
-    );
-    if (matchedSectionStart === -1) return blocks;
-    return [blocks[0], ...blocks.slice(matchedSectionStart)];
-  }, [lesson.readingMarkdown, levelFilter]);
+  useEffect(() => {
+    setActiveHeadingId(null);
+  }, [lesson.slug]);
+
+  const parsedBlocks = useMemo(
+    () => parseMarkdownBlocks(lesson.readingMarkdown),
+    [lesson.readingMarkdown]
+  );
+
+  const filteredBlocks = useMemo(
+    () => filterMarkdownByLevel(parsedBlocks, levelFilter),
+    [parsedBlocks, levelFilter]
+  );
+
+  const tocSections = useMemo(
+    () =>
+      filteredBlocks.filter(
+        (b): b is Extract<MarkdownBlock, { type: 'heading' }> =>
+          b.type === 'heading' && (b.level === 2 || b.level === 3)
+      ),
+    [filteredBlocks]
+  );
+
+  const tocGroups = useMemo(() => {
+    const groups: Array<{
+      heading: Extract<MarkdownBlock, { type: 'heading' }>;
+      children: Array<Extract<MarkdownBlock, { type: 'heading' }>>;
+    }> = [];
+
+    for (const sec of tocSections) {
+      if (sec.level === 2 || groups.length === 0) {
+        groups.push({ heading: sec, children: [] });
+      } else {
+        groups[groups.length - 1].children.push(sec);
+      }
+    }
+    return groups;
+  }, [tocSections]);
+
+  const codeDemoCount = useMemo(
+    () => filteredBlocks.filter((b) => b.type === 'code' && !b.isDiagram).length,
+    [filteredBlocks]
+  );
+
+  const diagramCount = useMemo(
+    () => filteredBlocks.filter((b) => b.type === 'code' && b.isDiagram).length,
+    [filteredBlocks]
+  );
+
+  function scrollToHeading(id: string) {
+    setActiveHeadingId(id);
+    const el = document.getElementById(id);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
 
   return (
     <div className="reading-page-scroll">
@@ -142,6 +196,17 @@ export function LessonReadingView({
               <span>Tài liệu nguồn:</span>
               <code>{lesson.sourcePath}</code>
             </div>
+            <div className="reading-meta-strip">
+              <span>{step.durationMinutes} phút đọc</span>
+              <span>·</span>
+              <span>{codeDemoCount} ví dụ code demo</span>
+              {diagramCount > 0 && (
+                <>
+                  <span>·</span>
+                  <span>{diagramCount} sơ đồ kiến trúc</span>
+                </>
+              )}
+            </div>
           </div>
 
           <div className="reading-header-actions">
@@ -185,30 +250,64 @@ export function LessonReadingView({
           </div>
         </div>
 
+        {tocSections.length >= 2 && (
+          <nav className="reading-toc" aria-label="Mục lục bài đọc">
+            <div className={`reading-toc-header ${tocExpanded ? 'is-open' : ''}`}>
+              <div className="reading-toc-title-wrap">
+                <span className="reading-toc-title">Mục lục bài học</span>
+                <span className="reading-toc-meta">{tocSections.length} mục</span>
+              </div>
+              <button
+                type="button"
+                className="btn-text-action"
+                aria-expanded={tocExpanded}
+                onClick={() => setTocExpanded((prev) => !prev)}
+              >
+                {tocExpanded ? 'Thu gọn' : 'Mở rộng'}
+              </button>
+            </div>
+            {tocExpanded && (
+              <ol className="reading-toc-tree">
+                {tocGroups.map((group, idx) => (
+                  <li key={group.heading.id} className="reading-toc-group">
+                    <button
+                      type="button"
+                      className={`reading-toc-link ${
+                        group.heading.level === 3 ? 'is-sub' : ''
+                      } ${activeHeadingId === group.heading.id ? 'is-active' : ''}`}
+                      onClick={() => scrollToHeading(group.heading.id)}
+                    >
+                      <span className="reading-toc-index">
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
+                      <span>{group.heading.text}</span>
+                    </button>
+                    {group.children.length > 0 && (
+                      <ul className="reading-toc-sublist">
+                        {group.children.map((sub) => (
+                          <li key={sub.id}>
+                            <button
+                              type="button"
+                              className={`reading-toc-link is-sub ${
+                                activeHeadingId === sub.id ? 'is-active' : ''
+                              }`}
+                              onClick={() => scrollToHeading(sub.id)}
+                            >
+                              {sub.text}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </nav>
+        )}
+
         <article className="markdown-view">
-          {markdownBlocks.map((block, i) => {
-            if (block.startsWith('# ')) {
-              return <h1 key={i}>{block.slice(2)}</h1>;
-            }
-            if (block.startsWith('## ')) {
-              return <h2 key={i}>{block.slice(3)}</h2>;
-            }
-            if (block.startsWith('### ')) {
-              return <h3 key={i}>{block.slice(4)}</h3>;
-            }
-            if (block.startsWith('```')) {
-              const lines = block.split('\n');
-              const code = lines.slice(1, -1).join('\n');
-              return (
-                <pre
-                  key={i}
-                  className="md-code-block"
-                  dangerouslySetInnerHTML={{ __html: highlightCodeToHtml(code) }}
-                />
-              );
-            }
-            return <p key={i}>{block}</p>;
-          })}
+          <MarkdownRenderer blocks={filteredBlocks} />
         </article>
 
         {lesson.quizzes.length > 0 && (

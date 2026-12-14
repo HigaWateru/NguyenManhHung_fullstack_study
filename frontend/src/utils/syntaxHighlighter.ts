@@ -1,15 +1,15 @@
 const TOKEN_REGEX = new RegExp(
   [
-    // 1. Comments (//... or /*...*/ or YAML #...)
-    '(\\/\\/.*$|\\/\\*[\\s\\S]*?\\*\\/|#.*$)',
+    // 1. Comments (//..., /*...*/, -- ... for SQL, or # ... for YAML/Shell)
+    '(\\/\\/.*$|\\/\\*[\\s\\S]*?\\*\\/|--.*$|#.*$)',
     // 2. Strings ("...", '...', `...`)
     '("(?:\\\\.|[^"\\\\])*"|\'(?:\\\\.|[^\'\\\\])*\'|`(?:\\\\.|[^`\\\\])*`)',
     // 3. Java/Spring Annotations (@FeignClient, @Entity, etc.)
     '(@[A-Za-z_][A-Za-z0-9_]*)',
     // 4. YAML property keys at start of line
     '(^[ \\t]*[a-zA-Z0-9_-]+(?=\\s*:))',
-    // 5. Control flow keywords
-    '\\b(import|from|export|package|return|if|else|for|while|try|catch|finally|throw|async|await|new)\\b',
+    // 5. Control flow & SQL/Shell actions
+    '\\b(import|from|export|package|return|if|else|for|while|try|catch|finally|throw|async|await|new|SELECT|FROM|WHERE|JOIN|LEFT|RIGHT|INNER|ON|GROUP|BY|ORDER|LIMIT|CREATE|INDEX|TABLE|BEGIN|COMMIT|ROLLBACK|UPDATE|INSERT|INTO|VALUES|DELETE|SET|FOR|EXPLAIN|ANALYZE|AND|OR|NOT|EXISTS|AS|DESC|ASC|WORKDIR|COPY|RUN|USER|EXPOSE|CMD|ENTRYPOINT|ENV|ARG|docker|kubectl)\\b',
     // 6. Language keywords
     '\\b(public|private|protected|class|interface|record|enum|extends|implements|function|const|let|var|type|static|final|void|boolean|int|long|double|true|false|null|undefined)\\b',
     // 7. Standard Types / Classes (PascalCase identifiers or TS utility types)
@@ -28,7 +28,7 @@ function escapeHtml(raw: string): string {
 }
 
 /**
- * Single-pass VSCode Dark+ Syntax Highlighter cho Java, TypeScript, YAML, SQL.
+ * Single-pass VSCode Dark+ Syntax Highlighter cho Java, TypeScript, YAML, SQL và Dockerfile.
  */
 export function highlightCodeToHtml(code: string): string {
   if (!code) return '';
@@ -80,4 +80,3 @@ export function highlightCodeToHtml(code: string): string {
 
   return result;
 }
-

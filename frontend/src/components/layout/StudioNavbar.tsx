@@ -1,6 +1,8 @@
 import type { LearnerPreferences } from '../../data/demoData';
+import type { ThemeMode } from '../../hooks/useTheme';
 import type { AuthSessionMode, AuthUser } from '../../types/auth';
 import { AccountMenu } from './AccountMenu';
+import { ThemeToggleButton } from './ThemeToggleButton';
 
 export type WorkspaceView = 'courses' | 'study' | 'interview' | 'banks' | 'progress' | 'profile';
 
@@ -9,6 +11,8 @@ interface StudioNavbarProps {
   user: AuthUser | null;
   authMode: AuthSessionMode | null;
   preferences: LearnerPreferences | null;
+  theme: ThemeMode;
+  onToggleTheme: () => void;
   onClickWordmark: () => void;
   onSelectView: (view: WorkspaceView) => void;
   onOpenAuthPage: () => void;
@@ -31,6 +35,8 @@ export function StudioNavbar({
   user,
   authMode,
   preferences,
+  theme,
+  onToggleTheme,
   onClickWordmark,
   onSelectView,
   onOpenAuthPage,
@@ -59,6 +65,7 @@ export function StudioNavbar({
       </nav>
 
       <div className="studio-nav-right">
+        <ThemeToggleButton theme={theme} onToggle={onToggleTheme} />
         <AccountMenu
           user={user}
           authMode={authMode}
