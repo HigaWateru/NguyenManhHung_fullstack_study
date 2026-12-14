@@ -6,6 +6,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.net.URI;
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -17,6 +18,11 @@ public class SandboxRestController {
 
     public SandboxRestController(SandboxWorkspaceService sandboxService) {
         this.sandboxService = sandboxService;
+    }
+
+    @GetMapping("/runtime-status")
+    public ResponseEntity<SandboxRuntimeStatusDto> getRuntimeStatus() {
+        return ResponseEntity.ok(sandboxService.getRuntimeStatus());
     }
 
     @PostMapping
@@ -45,12 +51,25 @@ public class SandboxRestController {
         return ResponseEntity.ok(sandboxService.upsertFile(sandboxId, request));
     }
 
+    @PostMapping("/{sandboxId}/judge0/run")
+    public ResponseEntity<Judge0RunResponse> runJudge0(
+            @PathVariable String sandboxId,
+            @RequestBody Judge0RunRequest request
+    ) {
+        return ResponseEntity.ok(sandboxService.runJudge0(sandboxId, request));
+    }
+
+    @GetMapping("/{sandboxId}/executions")
+    public ResponseEntity<List<SandboxExecutionHistoryDto>> getExecutions(@PathVariable String sandboxId) {
+        return ResponseEntity.ok(sandboxService.getExecutionHistory(sandboxId));
+    }
+
     @PostMapping("/{sandboxId}/terminal")
     public ResponseEntity<TerminalCommandResponse> executeCommand(
             @PathVariable String sandboxId,
             @RequestBody TerminalCommandRequest request
     ) {
-        return ResponseEntity.ok(sandboxService.executeTerminalCommand(sandboxId, request.command()));
+        return ResponseEntity.ok(sandboxService.executeTerminalCommand(sandboxId, request));
     }
 
     @PostMapping("/{sandboxId}/submissions")
@@ -67,4 +86,3 @@ public class SandboxRestController {
         return ResponseEntity.noContent().build();
     }
 }
-

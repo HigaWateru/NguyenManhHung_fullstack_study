@@ -51,6 +51,13 @@ resilience4j:
         failure-rate-threshold: 50
         wait-duration-in-open-state: 10000ms
 
+app:
+  judge0:
+    base-url: ${JUDGE0_BASE_URL:http://localhost:2358}
+    auth-token: ${JUDGE0_AUTH_TOKEN:local-judge0-dev-token}
+    cpu-time-limit: ${JUDGE0_CPU_TIME_LIMIT:5}
+    memory-limit-kb: ${JUDGE0_MEMORY_LIMIT_KB:256000}
+
 management:
   endpoints:
     web:

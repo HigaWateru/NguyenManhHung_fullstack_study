@@ -17,6 +17,7 @@ import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -56,20 +57,49 @@ class UnifiedBackendIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("learner@fullstack.local"));
 
-        // 2. Content module: tracks & courses catalog
+        // 2. Preferences + Content module: tracks, enriched level/role courses & preference save
+        mockMvc.perform(get("/api/v1/users/me/preferences")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.targetLevel").value("Middle"));
+
+        mockMvc.perform(put("/api/v1/users/me/preferences")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "targetRole", "Frontend Engineer",
+                                "preferredLanguages", java.util.List.of("TypeScript"),
+                                "targetLevel", "Fresher",
+                                "onboardingCompleted", true
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.targetLevel").value("Fresher"));
+
         mockMvc.perform(get("/api/v1/tracks"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(greaterThan(0))));
 
-        mockMvc.perform(get("/api/v1/courses"))
+        mockMvc.perform(get("/api/v1/courses")
+                        .param("level", "Fresher")
+                        .param("role", "Backend Engineer"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(greaterThan(0))));
+                .andExpect(jsonPath("$[0].slug").value("role-backend-fresher"));
 
-        // 3. Sandbox + in-process Progress module: submit workspace -> records progress immediately
+        mockMvc.perform(get("/api/v1/lessons/docker-containerization/exercises"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].executionMode").value("DEVOPS_PTY_SANDBOX"));
+
+        // 3. Sandbox + Judge0 + Linux Terminal + Progress module
+        mockMvc.perform(get("/api/v1/sandboxes/runtime-status"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.linuxTerminalMode").value("STATEFUL_POSIX_SHELL"));
+
         MvcResult sandboxCreate = mockMvc.perform(post("/api/v1/sandboxes")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "lessonSlug", "spring-boot-microservices",
+                                "exerciseId", "ex-sb-1",
                                 "environment", "java-gradle"
                         ))))
                 .andExpect(status().isCreated())
@@ -77,6 +107,32 @@ class UnifiedBackendIntegrationTest {
 
         JsonNode sandboxJson = objectMapper.readTree(sandboxCreate.getResponse().getContentAsString());
         String sandboxId = sandboxJson.get("sandboxId").asText();
+
+        mockMvc.perform(post("/api/v1/sandboxes/" + sandboxId + "/judge0/run")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "exerciseId", "ex-sb-1",
+                                "activeFile", "Main.java",
+                                "languageId", 91,
+                                "files", Map.of("Main.java", "public class Main { public static void main(String[] a) { System.out.println(\"OK\"); } }"),
+                                "checklist", java.util.List.of("Khai bao class Main")
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.statusId").value(3))
+                .andExpect(jsonPath("$.submission.allPassed").value(true));
+
+        mockMvc.perform(post("/api/v1/sandboxes/" + sandboxId + "/terminal")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "command", "touch lab-note.txt"
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.exitCode").value(0))
+                .andExpect(jsonPath("$.updatedFiles['lab-note.txt']").exists());
+
+        mockMvc.perform(get("/api/v1/sandboxes/" + sandboxId + "/executions"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(greaterThan(0))));
 
         mockMvc.perform(post("/api/v1/sandboxes/" + sandboxId + "/submissions"))
                 .andExpect(status().isCreated())

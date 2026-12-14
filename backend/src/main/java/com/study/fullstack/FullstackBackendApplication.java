@@ -29,11 +29,13 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 @EnableConfigurationProperties(AuthProperties.class)
 @EntityScan(basePackages = {
         "com.study.fullstack.auth.entity",
-        "com.study.fullstack.content.entity"
+        "com.study.fullstack.content.entity",
+        "com.study.fullstack.sandbox.entity"
 })
 @EnableJpaRepositories(basePackages = {
         "com.study.fullstack.auth.repository",
-        "com.study.fullstack.content.repository"
+        "com.study.fullstack.content.repository",
+        "com.study.fullstack.sandbox.repository"
 })
 public class FullstackBackendApplication {
 

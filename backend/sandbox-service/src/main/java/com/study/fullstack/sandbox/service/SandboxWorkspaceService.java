@@ -1,8 +1,15 @@
 package com.study.fullstack.sandbox.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.study.fullstack.common.exception.ResourceNotFoundException;
 import com.study.fullstack.sandbox.client.ProgressServiceClient;
+import com.study.fullstack.sandbox.entity.SandboxExecutionEntity;
+import com.study.fullstack.sandbox.entity.SandboxSessionEntity;
 import com.study.fullstack.sandbox.model.SandboxModels.*;
+import com.study.fullstack.sandbox.repository.SandboxExecutionJpaRepository;
+import com.study.fullstack.sandbox.repository.SandboxSessionJpaRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -12,17 +19,54 @@ import java.util.concurrent.ConcurrentHashMap;
 @Service
 public class SandboxWorkspaceService {
 
+    private static final UUID DEFAULT_USER_ID = UUID.fromString("11111111-1111-1111-1111-111111111101");
+
     private final ProgressServiceClient progressServiceClient;
+    private final Judge0ExecutionService judge0Service;
+    private final LinuxTerminalService linuxTerminalService;
+    private final SandboxSessionJpaRepository sessionRepository;
+    private final SandboxExecutionJpaRepository executionRepository;
+    private final ObjectMapper objectMapper;
     private final Map<String, SandboxSessionDto> sessions = new ConcurrentHashMap<>();
 
-    // Constructor Injection theo Best Practice trong Knowledge Base/2-Backend/Spring-Boot-Microservices.md
     public SandboxWorkspaceService(ProgressServiceClient progressServiceClient) {
+        this(
+                progressServiceClient,
+                new Judge0ExecutionService(new ObjectMapper(), progressServiceClient, null),
+                null,
+                null,
+                null,
+                new ObjectMapper()
+        );
+    }
+
+    @Autowired
+    public SandboxWorkspaceService(
+            ProgressServiceClient progressServiceClient,
+            Judge0ExecutionService judge0Service,
+            @Autowired(required = false) LinuxTerminalService linuxTerminalService,
+            @Autowired(required = false) SandboxSessionJpaRepository sessionRepository,
+            @Autowired(required = false) SandboxExecutionJpaRepository executionRepository,
+            ObjectMapper objectMapper
+    ) {
         this.progressServiceClient = progressServiceClient;
+        this.judge0Service = judge0Service;
+        this.linuxTerminalService = linuxTerminalService != null
+                ? linuxTerminalService
+                : new LinuxTerminalService(judge0Service);
+        this.sessionRepository = sessionRepository;
+        this.executionRepository = executionRepository;
+        this.objectMapper = objectMapper;
     }
 
     public SandboxSessionDto createSession(CreateSandboxRequest req) {
         String id = "sbx-" + UUID.randomUUID().toString().substring(0, 8);
-        String env = req.environment() != null ? req.environment() : "java-gradle";
+        String env = req.environment() != null && !req.environment().isBlank() ? req.environment() : "java-gradle";
+        String execMode = req.executionMode() != null && !req.executionMode().isBlank()
+                ? req.executionMode()
+                : ("linux-devops".equalsIgnoreCase(env) ? "DEVOPS_PTY_SANDBOX" : "JUDGE0_EXECUTION");
+        String lessonSlug = req.lessonSlug() != null && !req.lessonSlug().isBlank() ? req.lessonSlug() : "custom-workspace";
+
         Map<String, String> initialFiles = new LinkedHashMap<>();
         if (req.starterFiles() != null && !req.starterFiles().isEmpty()) {
             initialFiles.putAll(req.starterFiles());
@@ -38,96 +82,99 @@ public class SandboxWorkspaceService {
 
         SandboxSessionDto session = new SandboxSessionDto(
                 id,
-                req.lessonSlug() != null ? req.lessonSlug() : "custom-workspace",
+                lessonSlug,
+                req.exerciseId(),
                 env,
+                execMode,
                 "RUNNING",
-                "/workspace/" + (req.lessonSlug() != null ? req.lessonSlug() : "lab"),
+                "/workspace/" + lessonSlug,
                 initialFiles,
                 Instant.now()
         );
         sessions.put(id, session);
+        persistSessionEntity(session);
         return session;
     }
 
     public SandboxSessionDto getSession(String sandboxId) {
-        SandboxSessionDto session = sessions.get(sandboxId);
-        if (session == null) {
-            throw new ResourceNotFoundException("SandboxSession", sandboxId);
+        SandboxSessionDto cached = sessions.get(sandboxId);
+        if (cached != null) {
+            return cached;
         }
-        return session;
+        if (sessionRepository != null) {
+            Optional<SandboxSessionEntity> entityOpt = sessionRepository.findById(sandboxId);
+            if (entityOpt.isPresent()) {
+                SandboxSessionDto restored = toSessionDto(entityOpt.get());
+                sessions.put(sandboxId, restored);
+                return restored;
+            }
+        }
+        throw new ResourceNotFoundException("SandboxSession", sandboxId);
     }
 
     public SandboxSessionDto upsertFile(String sandboxId, UpdateFileRequest req) {
         SandboxSessionDto session = getSession(sandboxId);
         session.files().put(req.path(), req.content());
+        persistSessionEntity(session);
         return session;
     }
 
     public void deleteSession(String sandboxId) {
-        if (sessions.remove(sandboxId) == null) {
+        SandboxSessionDto removed = sessions.remove(sandboxId);
+        boolean deletedInDb = false;
+        if (sessionRepository != null && sessionRepository.existsById(sandboxId)) {
+            sessionRepository.deleteById(sandboxId);
+            deletedInDb = true;
+        }
+        if (removed == null && !deletedInDb) {
             throw new ResourceNotFoundException("SandboxSession", sandboxId);
         }
     }
 
     public TerminalCommandResponse executeTerminalCommand(String sandboxId, String rawCommand) {
+        return executeTerminalCommand(
+                sandboxId,
+                new TerminalCommandRequest(rawCommand, null, null, null, null, null, null, null, null)
+        );
+    }
+
+    public TerminalCommandResponse executeTerminalCommand(String sandboxId, TerminalCommandRequest request) {
         SandboxSessionDto session = getSession(sandboxId);
-        String cmd = rawCommand == null ? "" : rawCommand.trim();
-        String output;
-        int exitCode = 0;
-
-        if (cmd.isEmpty()) {
-            output = "";
-        } else if (cmd.equals("help")) {
-            output = """
-                    Fullstack Study Integrated Terminal (Container Sandbox: %s)
-                    Các lệnh hỗ trợ:
-                      ls / dir                 Liệt kê các file trong workspace hiện tại
-                      cat <file>               Xem nội dung file trong workspace
-                      pwd                      Hiển thị đường dẫn thư mục làm việc
-                      ./gradlew test           Chạy bộ kiểm thử JUnit 5 (Gradle)
-                      ./gradlew bootRun        Khởi chạy thử nghiệm Spring Boot service
-                      npm test                 Chạy bộ kiểm thử Frontend (TypeScript / React)
-                      git status               Kiểm tra trạng thái các file đã chỉnh sửa
-                      whoami                   Hiển thị user trong container sandbox
-                      clear                    Xóa màn hình terminal
-                    """.formatted(session.environment());
-        } else if (cmd.equals("pwd")) {
-            output = session.workingDirectory();
-        } else if (cmd.equals("whoami")) {
-            output = "learner@sandbox-" + session.sandboxId();
-        } else if (cmd.equals("ls") || cmd.equals("ls -la") || cmd.equals("dir")) {
-            output = String.join("\n", session.files().keySet());
-        } else if (cmd.startsWith("cat ")) {
-            String target = cmd.substring(4).trim();
-            String content = session.files().get(target);
-            if (content == null) {
-                output = "cat: " + target + ": No such file in workspace";
-                exitCode = 1;
-            } else {
-                output = content;
-            }
-        } else if (cmd.equals("git status")) {
-            output = """
-                    On branch main
-                    Changes not staged for commit:
-                    %s
-                    """.formatted(String.join("\n", session.files().keySet().stream().map(f -> "  modified:   " + f).toList()));
-        } else if (cmd.contains("gradlew") || cmd.contains("gradle ") || cmd.equals("npm test") || cmd.startsWith("node ") || cmd.startsWith("javac ")) {
-            SubmissionResultDto eval = evaluateWorkspace(sandboxId);
-            output = eval.terminalSummary();
-            exitCode = eval.allPassed() ? 0 : 1;
-        } else {
-            output = "[sandbox:%s] Executed `%s` in %s (OK)".formatted(
-                    session.environment(), cmd, session.workingDirectory()
-            );
+        TerminalCommandResponse resp = linuxTerminalService.execute(session, request);
+        if (resp.updatedFiles() != null) {
+            persistSessionEntity(session);
         }
+        return resp;
+    }
 
-        return new TerminalCommandResponse(
-                cmd,
-                output,
-                exitCode,
-                session.workingDirectory(),
-                Instant.now()
+    public Judge0RunResponse runJudge0(String sandboxId, Judge0RunRequest request) {
+        SandboxSessionDto session = getSession(sandboxId);
+        Judge0RunResponse result = judge0Service.executeAndGrade(session, request);
+        persistSessionEntity(session);
+        return result;
+    }
+
+    public List<SandboxExecutionHistoryDto> getExecutionHistory(String sandboxId) {
+        getSession(sandboxId);
+        if (executionRepository == null) {
+            return List.of();
+        }
+        return executionRepository.findTop15BySandboxIdOrderByExecutedAtDesc(sandboxId).stream()
+                .map(this::toHistoryDto)
+                .toList();
+    }
+
+    public SandboxRuntimeStatusDto getRuntimeStatus() {
+        boolean reachable = judge0Service.isJudge0Reachable();
+        return new SandboxRuntimeStatusDto(
+                reachable,
+                judge0Service.getJudge0BaseUrl(),
+                "STATEFUL_POSIX_SHELL",
+                List.of(
+                        reachable ? "JUDGE0_CE_LIVE" : "JUDGE0_FALLBACK_EVALUATOR",
+                        "LINUX_TERMINAL_SHELL",
+                        "DEVOPS_LINTERS (hadolint, nginx -t, actionlint)"
+                )
         );
     }
 
@@ -167,47 +214,72 @@ public class SandboxWorkspaceService {
         long passedCount = results.stream().filter(TestCaseResultDto::passed).count();
         boolean allPassed = passedCount == results.size();
         int score = results.isEmpty() ? 100 : (int) Math.round((passedCount * 100.0) / results.size());
+        return judge0Service.buildSubmissionResult(session, allPassed, score, results, 91, "SANDBOX_EVAL", 120);
+    }
 
-        // Gọi sang PROGRESS-SERVICE qua OpenFeign + Eureka LoadBalancer + Resilience4j Circuit Breaker
-        String feignSyncNote = "Synced with PROGRESS-SERVICE via OpenFeign";
+    private void persistSessionEntity(SandboxSessionDto session) {
+        if (sessionRepository == null) {
+            return;
+        }
         try {
-            Map<String, Object> feignRes = progressServiceClient.recordSubmissionProgress(
-                    session.lessonSlug(),
-                    Map.of("status", allPassed ? "COMPLETED" : "IN_PROGRESS", "score", score)
-            );
-            if (feignRes != null && feignRes.get("status") != null) {
-                feignSyncNote = "OpenFeign -> PROGRESS-SERVICE: " + feignRes.get("status");
+            SandboxSessionEntity entity = sessionRepository.findById(session.sandboxId())
+                    .orElseGet(SandboxSessionEntity::new);
+            entity.setSandboxId(session.sandboxId());
+            entity.setUserId(DEFAULT_USER_ID);
+            entity.setLessonSlug(session.lessonSlug());
+            entity.setExerciseId(session.exerciseId());
+            entity.setEnvironment(session.environment());
+            entity.setExecutionMode(session.executionMode());
+            entity.setStatus(session.status());
+            entity.setWorkingDirectory(session.workingDirectory());
+            entity.setFilesJson(objectMapper.writeValueAsString(session.files()));
+            if (entity.getCreatedAt() == null) {
+                entity.setCreatedAt(session.createdAt() != null ? session.createdAt() : Instant.now());
             }
+            entity.setUpdatedAt(Instant.now());
+            sessionRepository.save(entity);
         } catch (Exception ignored) {
-            feignSyncNote = "OpenFeign Fallback Activated";
         }
+    }
 
-        StringBuilder summary = new StringBuilder();
-        if ("node-ts".equalsIgnoreCase(session.environment())) {
-            summary.append("> lab@1.0.0 test\n> vitest run --reporter=verbose\n\n");
-        } else {
-            summary.append("> Task :compileJava UP-TO-DATE\n> Task :test\n\n");
+    private SandboxSessionDto toSessionDto(SandboxSessionEntity entity) {
+        Map<String, String> files = new LinkedHashMap<>();
+        if (entity.getFilesJson() != null && !entity.getFilesJson().isBlank()) {
+            try {
+                files.putAll(objectMapper.readValue(entity.getFilesJson(), new TypeReference<>() {}));
+            } catch (Exception ignored) {
+            }
         }
-        for (TestCaseResultDto tc : results) {
-            summary.append(tc.passed() ? "  ✔ PASS " : "  ✖ FAIL ")
-                    .append(tc.name())
-                    .append(" — ")
-                    .append(tc.message())
-                    .append("\n");
-        }
-        summary.append("\n[").append(feignSyncNote).append("]")
-                .append("\nBUILD ").append(allPassed ? "SUCCESSFUL" : "FAILED")
-                .append(" in 740ms (Score: ").append(score).append("/100)");
+        return new SandboxSessionDto(
+                entity.getSandboxId(),
+                entity.getLessonSlug(),
+                entity.getExerciseId(),
+                entity.getEnvironment(),
+                entity.getExecutionMode(),
+                entity.getStatus(),
+                entity.getWorkingDirectory(),
+                files,
+                entity.getCreatedAt()
+        );
+    }
 
-        return new SubmissionResultDto(
-                "sub-" + UUID.randomUUID().toString().substring(0, 8),
-                sandboxId,
-                session.lessonSlug(),
-                allPassed,
-                score,
-                results,
-                summary.toString(),
-                Instant.now()
+    private SandboxExecutionHistoryDto toHistoryDto(SandboxExecutionEntity entity) {
+        return new SandboxExecutionHistoryDto(
+                entity.getId().toString(),
+                entity.getSandboxId(),
+                entity.getExerciseId(),
+                entity.getEngineMode(),
+                entity.getLanguageId(),
+                entity.getStatusId(),
+                entity.getStatusLabel(),
+                entity.getTimeMs(),
+                entity.getMemoryKb(),
+                entity.getPassedCases(),
+                entity.getTotalCases(),
+                entity.getStdout() != null ? entity.getStdout() : "",
+                entity.getStderr() != null ? entity.getStderr() : "",
+                entity.getCompileOutput() != null ? entity.getCompileOutput() : "",
+                entity.getExecutedAt()
         );
     }
 }
