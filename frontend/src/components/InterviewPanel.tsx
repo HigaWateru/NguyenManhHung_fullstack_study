@@ -22,7 +22,7 @@ interface InterviewPanelProps {
   tracks: TrackDto[];
   activePack: QuestionBankPack | null;
   onClearActivePack: () => void;
-  onRunJudge0: () => Judge0RunReport;
+  onRunJudge0: () => Promise<Judge0RunReport>;
   lastJudge0Report: Judge0RunReport | null;
   onOpenKbLesson: (lessonSlug: string) => void;
   onAddFlashcards: (cards: FlashcardDto[]) => void;
@@ -241,9 +241,9 @@ export function InterviewPanel({
     );
   }
 
-  function handleAiReviewIdeCode() {
+  async function handleAiReviewIdeCode() {
     if (isStreaming) return;
-    const report = onRunJudge0();
+    const report = await onRunJudge0();
     setLatestSessionJudge0(report);
 
     setMessages((prev) => [
@@ -536,7 +536,7 @@ export function InterviewPanel({
             type="button"
             className="btn-secondary-surface"
             disabled={isStreaming}
-            onClick={handleAiReviewIdeCode}
+            onClick={() => void handleAiReviewIdeCode()}
           >
             Nhờ AI chấm code IDE
           </button>

@@ -9,7 +9,12 @@ import type {
   StructuredScorecard,
   TargetLevelKind,
 } from '../data/demoData';
-import type { FlashcardDto, TrackDto } from '../types/api';
+import type {
+  FlashcardDto,
+  SandboxExecutionHistoryDto,
+  SandboxRuntimeStatusDto,
+  TrackDto,
+} from '../types/api';
 
 interface InterviewPageProps {
   tracks: TrackDto[];
@@ -20,20 +25,29 @@ interface InterviewPageProps {
   isDraggingCol: boolean;
   terminalHeightPx: number;
   isDraggingRow: boolean;
+  isTerminalExpanded?: boolean;
   files: Record<string, string>;
   activeFile: string;
   saveIndicator: string;
   judge0LanguageId: number;
+  executionMode?: 'JUDGE0_EXECUTION' | 'DEVOPS_PTY_SANDBOX';
+  isRunning?: boolean;
   terminalTab: TerminalTabKind;
   terminalLogs: TerminalLogLine[];
   workingDirectory: string;
   customStdin: string;
+  expectedOutput?: string;
+  linuxQuickCommands?: string[];
+  commandHistory?: string[];
+  executionHistory?: SandboxExecutionHistoryDto[];
+  runtimeStatus?: SandboxRuntimeStatusDto | null;
   lastJudge0Report: Judge0RunReport | null;
   backendLive: boolean;
   onStartDraggingCol: () => void;
   onStartDraggingRow: () => void;
+  onToggleTerminalExpand?: () => void;
   onClearActivePack: () => void;
-  onRunJudge0: () => Judge0RunReport;
+  onRunJudge0: () => Promise<Judge0RunReport>;
   onOpenKbLesson: (lessonSlug: string) => void;
   onAddFlashcards: (cards: FlashcardDto[]) => void;
   onApplyToCompany: (
@@ -67,18 +81,27 @@ export function InterviewPage({
   isDraggingCol,
   terminalHeightPx,
   isDraggingRow,
+  isTerminalExpanded = false,
   files,
   activeFile,
   saveIndicator,
   judge0LanguageId,
+  executionMode = 'JUDGE0_EXECUTION',
+  isRunning = false,
   terminalTab,
   terminalLogs,
   workingDirectory,
   customStdin,
+  expectedOutput,
+  linuxQuickCommands,
+  commandHistory,
+  executionHistory,
+  runtimeStatus,
   lastJudge0Report,
   backendLive,
   onStartDraggingCol,
   onStartDraggingRow,
+  onToggleTerminalExpand,
   onClearActivePack,
   onRunJudge0,
   onOpenKbLesson,
@@ -120,12 +143,21 @@ export function InterviewPage({
           activeFile={activeFile}
           saveIndicator={saveIndicator}
           judge0LanguageId={judge0LanguageId}
+          executionMode={executionMode}
+          isRunning={isRunning}
           terminalHeightPx={terminalHeightPx}
           isDraggingRow={isDraggingRow}
+          isTerminalExpanded={isTerminalExpanded}
+          onToggleTerminalExpand={onToggleTerminalExpand}
           terminalTab={terminalTab}
           terminalLogs={terminalLogs}
           workingDirectory={workingDirectory}
           customStdin={customStdin}
+          expectedOutput={expectedOutput}
+          linuxQuickCommands={linuxQuickCommands}
+          commandHistory={commandHistory}
+          executionHistory={executionHistory}
+          runtimeStatus={runtimeStatus}
           lastJudge0Report={lastJudge0Report}
           backendLive={backendLive}
           onSelectFile={onSelectFile}
@@ -134,7 +166,7 @@ export function InterviewPage({
           onSaveFile={onSaveFile}
           onChangeLanguage={onChangeLanguage}
           onRunJudge0={() => {
-            onRunJudge0();
+            void onRunJudge0();
           }}
           onStartDraggingRow={onStartDraggingRow}
           onChangeTerminalTab={onChangeTerminalTab}

@@ -1,4 +1,8 @@
 import type { Judge0RunReport } from '../../data/demoData';
+import type {
+  SandboxExecutionHistoryDto,
+  SandboxRuntimeStatusDto,
+} from '../../types/api';
 import { IdeCodeEditor } from './IdeCodeEditor';
 import { IdeFileExplorer } from './IdeFileExplorer';
 import { IdeTerminalPanel } from './IdeTerminalPanel';
@@ -11,12 +15,21 @@ interface WebIdeWorkspaceProps {
   activeFile: string;
   saveIndicator: string;
   judge0LanguageId: number;
+  executionMode?: 'JUDGE0_EXECUTION' | 'DEVOPS_PTY_SANDBOX';
+  isRunning?: boolean;
   terminalHeightPx: number;
   isDraggingRow: boolean;
+  isTerminalExpanded?: boolean;
+  onToggleTerminalExpand?: () => void;
   terminalTab: TerminalTabKind;
   terminalLogs: TerminalLogLine[];
   workingDirectory: string;
   customStdin: string;
+  expectedOutput?: string;
+  linuxQuickCommands?: string[];
+  commandHistory?: string[];
+  executionHistory?: SandboxExecutionHistoryDto[];
+  runtimeStatus?: SandboxRuntimeStatusDto | null;
   lastJudge0Report: Judge0RunReport | null;
   backendLive: boolean;
   onSelectFile: (filePath: string) => void;
@@ -37,12 +50,21 @@ export function WebIdeWorkspace({
   activeFile,
   saveIndicator,
   judge0LanguageId,
+  executionMode = 'JUDGE0_EXECUTION',
+  isRunning = false,
   terminalHeightPx,
   isDraggingRow,
+  isTerminalExpanded = false,
+  onToggleTerminalExpand,
   terminalTab,
   terminalLogs,
   workingDirectory,
   customStdin,
+  expectedOutput,
+  linuxQuickCommands,
+  commandHistory,
+  executionHistory,
+  runtimeStatus,
   lastJudge0Report,
   backendLive,
   onSelectFile,
@@ -67,6 +89,8 @@ export function WebIdeWorkspace({
         onSelectFile={onSelectFile}
         judge0LanguageId={judge0LanguageId}
         onChangeLanguage={onChangeLanguage}
+        executionMode={executionMode}
+        isRunning={isRunning}
         saveIndicator={saveIndicator}
         onSaveFile={onSaveFile}
         onRunJudge0={onRunJudge0}
@@ -84,8 +108,11 @@ export function WebIdeWorkspace({
           lessonSlug={lessonSlug}
           activeFile={activeFile}
           code={activeCode}
+          judge0LanguageId={judge0LanguageId}
+          workspaceFiles={files}
           onChangeCode={onChangeCode}
           onSaveFile={onSaveFile}
+          onRunCode={onRunJudge0}
         />
       </div>
 
@@ -93,11 +120,19 @@ export function WebIdeWorkspace({
         terminalHeightPx={terminalHeightPx}
         isDraggingRow={isDraggingRow}
         onStartDraggingRow={onStartDraggingRow}
+        isExpanded={isTerminalExpanded}
+        onToggleExpand={onToggleTerminalExpand}
+        isRunning={isRunning}
         terminalTab={terminalTab}
         onChangeTerminalTab={onChangeTerminalTab}
         terminalLogs={terminalLogs}
         workingDirectory={workingDirectory}
         customStdin={customStdin}
+        expectedOutput={expectedOutput}
+        linuxQuickCommands={linuxQuickCommands}
+        commandHistory={commandHistory}
+        executionHistory={executionHistory}
+        runtimeStatus={runtimeStatus}
         onChangeCustomStdin={onChangeCustomStdin}
         lastJudge0Report={lastJudge0Report}
         backendLive={backendLive}

@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useState, useTransition } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import './components/auth.css';
 import { LAB_CHECK_RULES } from './components/ide/types';
+import { AdminHandoffView } from './components/layout/AdminHandoffView';
 import { StudioNavbar, type WorkspaceView } from './components/layout/StudioNavbar';
 import type { ReadingLevelFilter } from './components/LessonReadingView';
 import type { ProfileSectionTab } from './components/ProfileSettingsView';
@@ -25,6 +26,7 @@ import {
 } from './data/demoData';
 import { useIdeWorkspace } from './hooks/useIdeWorkspace';
 import { useSplitPaneResize } from './hooks/useSplitPaneResize';
+import { useTheme } from './hooks/useTheme';
 import { AuthPage } from './pages/AuthPage';
 import { CoursesPage } from './pages/CoursesPage';
 import { InterviewPage } from './pages/InterviewPage';
@@ -34,6 +36,7 @@ import { ProgressPage } from './pages/ProgressPage';
 import { QuestionBankPage } from './pages/QuestionBankPage';
 import { StudyPage } from './pages/StudyPage';
 import { apiClient, FALLBACK_LESSONS } from './services/apiClient';
+import { authService } from './services/authService';
 import './styles.css';
 import type {
   FlashcardDto,
@@ -43,6 +46,9 @@ import type {
 } from './types/api';
 
 const DEFAULT_COMPLETED_STEPS = ['course-role-backend:rb-1:reading'];
+const ADMIN_CONSOLE_URL = (
+  import.meta.env.VITE_ADMIN_CONSOLE_URL || 'http://localhost:5174'
+).replace(/\/$/, '');
 
 function getOnboardingStorageKey(userId: string | undefined, mode: string | null): string {
   const scope = userId || (mode === 'GUEST' ? 'guest' : 'anonymous');
@@ -76,6 +82,8 @@ export function App() {
     authMode,
     isInitializing,
     updateProfile,
+    uploadAvatar,
+    deleteAvatar,
     changePassword,
     logout,
     openAuthPage,
@@ -84,9 +92,16 @@ export function App() {
   const [activeView, setActiveView] = useState<WorkspaceView>('courses');
   const [profileSection, setProfileSection] = useState<ProfileSectionTab>('info');
   const [levelFilter, setLevelFilter] = useState<ReadingLevelFilter>('Tất cả');
+  const [allowAdminInLearnerUi, setAllowAdminInLearnerUi] = useState<boolean>(false);
+  const [adminHandoffStatus, setAdminHandoffStatus] = useState<'idle' | 'probing' | 'unreachable'>(
+    'idle'
+  );
+  const isAdminUser = Boolean(user?.roles?.includes('ROLE_ADMIN'));
 
   // Onboarding & Study Course Player state
+  const [studyCourses, setStudyCourses] = useState<StudyCourse[]>(STUDY_COURSES);
   const [preferences, setPreferences] = useState<LearnerPreferences | null>(null);
+  const [isLoadingPreferences, setIsLoadingPreferences] = useState<boolean>(false);
   const [isEditingOnboarding, setIsEditingOnboarding] = useState<boolean>(false);
   const [selectedCatalogCourseId, setSelectedCatalogCourseId] = useState<string | null>(null);
   const [activeCourse, setActiveCourse] = useState<StudyCourse>(STUDY_COURSES[0]);
@@ -134,17 +149,24 @@ export function App() {
     INITIAL_INTERVIEW_HISTORY
   );
 
-  // Reusable hooks for Split-Pane resizing & Web IDE Workspace
+  // Reusable hooks for Theme, Split-Pane resizing & Web IDE Workspace
+  const { theme, toggleTheme } = useTheme();
   const split = useSplitPaneResize();
   const ide = useIdeWorkspace();
   const { initializeForLesson } = ide;
+  const studyCoursesRef = useRef<StudyCourse[]>(studyCourses);
+  studyCoursesRef.current = studyCourses;
 
   useEffect(() => {
     void (async () => {
-      const trackRes = await apiClient.fetchTracks();
+      const [trackRes, courseRes, fc] = await Promise.all([
+        apiClient.fetchTracks(),
+        apiClient.fetchStudyCourses(),
+        apiClient.fetchFlashcards(),
+      ]);
       setTracks(trackRes.data);
-      setBackendLive(trackRes.live);
-      const fc = await apiClient.fetchFlashcards();
+      setBackendLive(trackRes.live || courseRes.live);
+      setStudyCourses(courseRes.data);
       setFlashcards(fc);
     })();
   }, []);
@@ -153,9 +175,14 @@ export function App() {
     async (
       lessonSlug: string,
       overrides?: {
+        exerciseId?: string;
+        executionMode?: string;
         starterFilesOverride?: Record<string, string>;
         judge0LangIdOverride?: number;
         checklistOverride?: string[];
+        linuxCommandsOverride?: string[];
+        sampleStdinOverride?: string;
+        expectedOutputOverride?: string;
       }
     ) => {
       const loaded = await apiClient.fetchLessonDetail(lessonSlug);
@@ -181,27 +208,109 @@ export function App() {
     })();
   }, [selectedCourse, loadLesson]);
 
+  const probeAndRedirectAdmin = useCallback(async (signal?: AbortSignal) => {
+    setAdminHandoffStatus('probing');
+    const timeoutController = new AbortController();
+    const abortFromParent = () => timeoutController.abort();
+    if (signal) {
+      if (signal.aborted) {
+        timeoutController.abort();
+      } else {
+        signal.addEventListener('abort', abortFromParent, { once: true });
+      }
+    }
+    const timer = window.setTimeout(() => timeoutController.abort(), 1200);
+    try {
+      await fetch(ADMIN_CONSOLE_URL, {
+        mode: 'no-cors',
+        cache: 'no-store',
+        signal: timeoutController.signal,
+      });
+      if (!signal?.aborted) {
+        window.location.assign(ADMIN_CONSOLE_URL);
+      }
+    } catch {
+      if (!signal?.aborted) {
+        setAdminHandoffStatus('unreachable');
+      }
+    } finally {
+      window.clearTimeout(timer);
+      if (signal) {
+        signal.removeEventListener('abort', abortFromParent);
+      }
+    }
+  }, []);
+
   useEffect(() => {
-    if (!user && authMode !== 'GUEST') {
+    if (!user) {
+      setAllowAdminInLearnerUi(false);
+      setAdminHandoffStatus('idle');
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (isInitializing || !isAdminUser || allowAdminInLearnerUi) {
+      return;
+    }
+    const controller = new AbortController();
+    void probeAndRedirectAdmin(controller.signal);
+    return () => controller.abort();
+  }, [isInitializing, isAdminUser, allowAdminInLearnerUi, probeAndRedirectAdmin]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if ((!user && authMode !== 'GUEST') || (isAdminUser && !allowAdminInLearnerUi)) {
       setPreferences(null);
+      setIsLoadingPreferences(false);
       setIsEditingOnboarding(false);
       return;
     }
+
     const key = getOnboardingStorageKey(user?.id, authMode);
-    const saved = readStoredPreferences(key);
-    setPreferences(saved);
-    if (saved) {
-      const preferredCourse = STUDY_COURSES.find(
-        (c) => c.visibility === 'CORE' && matchesLearnerPreferences(c, saved)
-      );
-      if (preferredCourse) {
-        setActiveCourse(preferredCourse);
-        const firstStep = flattenCourseSteps(preferredCourse)[0];
-        if (firstStep) {
-          setActiveStepKey(firstStep.stepKey);
+    const localSaved = readStoredPreferences(key);
+    if (localSaved) {
+      setPreferences(localSaved);
+    }
+
+    async function hydratePreferences() {
+      let resolved = localSaved;
+      if (authMode === 'LIVE_JWT' && user) {
+        setIsLoadingPreferences(true);
+        try {
+          const remotePrefs = await authService.getPreferences();
+          if (remotePrefs) {
+            resolved = remotePrefs.onboardingCompleted ? remotePrefs : null;
+            if (remotePrefs.onboardingCompleted) {
+              localStorage.setItem(key, JSON.stringify(remotePrefs));
+            }
+          }
+        } finally {
+          if (!cancelled) {
+            setIsLoadingPreferences(false);
+          }
+        }
+      }
+
+      if (cancelled) return;
+      setPreferences(resolved);
+      if (resolved) {
+        const preferredCourse = studyCoursesRef.current.find(
+          (c) => c.visibility === 'CORE' && matchesLearnerPreferences(c, resolved)
+        );
+        if (preferredCourse) {
+          setActiveCourse(preferredCourse);
+          const firstStep = flattenCourseSteps(preferredCourse)[0];
+          if (firstStep) {
+            setActiveStepKey(firstStep.stepKey);
+          }
         }
       }
     }
+
+    void hydratePreferences();
+    return () => {
+      cancelled = true;
+    };
   }, [user, authMode]);
 
   const activeCourseSteps = useMemo(() => flattenCourseSteps(activeCourse), [activeCourse]);
@@ -244,9 +353,14 @@ export function App() {
       step.exerciseItem?.starterFilesOverride ?? step.lessonItem.starterFilesOverride;
     const langOverride = step.exerciseItem?.judge0LanguageId ?? step.lessonItem.judge0LanguageId;
     void loadLesson(step.lessonItem.lessonSlug, {
+      exerciseId: step.exerciseItem?.id,
+      executionMode: step.exerciseItem?.executionMode,
       starterFilesOverride: starterOverride,
       judge0LangIdOverride: langOverride,
       checklistOverride: step.exerciseItem?.checklist,
+      linuxCommandsOverride: step.exerciseItem?.linuxCommands,
+      sampleStdinOverride: step.exerciseItem?.sampleStdin,
+      expectedOutputOverride: step.exerciseItem?.expectedOutput,
     });
   }
 
@@ -267,16 +381,17 @@ export function App() {
     }
   }
 
-  function handleSavePreferences(nextPrefs: LearnerPreferences) {
+  async function handleSavePreferences(nextPrefs: LearnerPreferences) {
+    const persisted = await authService.savePreferences(nextPrefs);
     const key = getOnboardingStorageKey(user?.id, authMode);
-    localStorage.setItem(key, JSON.stringify(nextPrefs));
-    setPreferences(nextPrefs);
+    localStorage.setItem(key, JSON.stringify(persisted));
+    setPreferences(persisted);
     setIsEditingOnboarding(false);
     setSelectedCatalogCourseId(null);
     setActiveView('courses');
 
-    const matchedCourse = STUDY_COURSES.find(
-      (c) => c.visibility === 'CORE' && matchesLearnerPreferences(c, nextPrefs)
+    const matchedCourse = studyCourses.find(
+      (c) => c.visibility === 'CORE' && matchesLearnerPreferences(c, persisted)
     );
     if (matchedCourse) {
       setActiveCourse(matchedCourse);
@@ -329,7 +444,7 @@ export function App() {
   }
 
   function handleOpenKbFromOutside(lessonSlug: string) {
-    for (const course of STUDY_COURSES) {
+    for (const course of studyCourses) {
       const steps = flattenCourseSteps(course);
       const readingStep = steps.find(
         (s) => s.kind === 'READING' && s.lessonItem.lessonSlug === lessonSlug
@@ -410,14 +525,30 @@ export function App() {
     activeChecks,
     isStudyView: activeView === 'study',
     onAutoCompleteStep: markCourseStepCompleted,
+    onEnsureTerminalVisible: split.ensureTerminalVisible,
   };
 
-  if (isInitializing) {
+  if (isInitializing || isLoadingPreferences) {
     return <div className="auth-loading-shell">Đang kiểm tra phiên đăng nhập...</div>;
   }
 
   if (!user && authMode !== 'GUEST') {
-    return <AuthPage />;
+    return <AuthPage theme={theme} onToggleTheme={toggleTheme} />;
+  }
+
+  if (isAdminUser && !allowAdminInLearnerUi) {
+    return (
+      <AdminHandoffView
+        user={user!}
+        adminConsoleUrl={ADMIN_CONSOLE_URL}
+        status={adminHandoffStatus === 'unreachable' ? 'unreachable' : 'probing'}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        onRetryRedirect={() => void probeAndRedirectAdmin()}
+        onStayInLearnerMode={() => setAllowAdminInLearnerUi(true)}
+        onLogout={() => void logout()}
+      />
+    );
   }
 
   const needsFirstLoginOnboarding = !preferences || !preferences.onboardingCompleted;
@@ -427,12 +558,14 @@ export function App() {
         userName={user?.fullName || 'Bạn'}
         initialPreferences={preferences}
         isEditMode={isEditingOnboarding && !needsFirstLoginOnboarding}
+        theme={theme}
+        onToggleTheme={toggleTheme}
         matchingCourseCount={(draft) =>
-          STUDY_COURSES.filter(
+          studyCourses.filter(
             (c) => c.visibility === 'CORE' && matchesLearnerPreferences(c, draft)
           ).length
         }
-        onComplete={handleSavePreferences}
+        onComplete={(draft) => void handleSavePreferences(draft)}
         onCancel={isEditingOnboarding ? () => setIsEditingOnboarding(false) : undefined}
       />
     );
@@ -450,6 +583,8 @@ export function App() {
         user={user}
         authMode={authMode}
         preferences={preferences}
+        theme={theme}
+        onToggleTheme={toggleTheme}
         onClickWordmark={() => {
           setSelectedCatalogCourseId(null);
           setActiveView('courses');
@@ -501,14 +636,22 @@ export function App() {
           isDraggingCol={split.isDraggingCol}
           terminalHeightPx={split.terminalHeightPx}
           isDraggingRow={split.isDraggingRow}
+          isTerminalExpanded={split.isTerminalExpanded}
           files={ide.files}
           activeFile={ide.activeFile}
           saveIndicator={ide.saveIndicator}
           judge0LanguageId={ide.judge0LanguageId}
+          executionMode={ide.executionMode}
+          isRunning={ide.isRunning}
           terminalTab={ide.terminalTab}
           terminalLogs={ide.terminalLogs}
           workingDirectory={ide.sandbox?.workingDirectory || '/workspace'}
           customStdin={ide.customStdin}
+          expectedOutput={ide.expectedOutput}
+          linuxQuickCommands={ide.linuxQuickCommands}
+          commandHistory={ide.commandHistory}
+          executionHistory={ide.executionHistory}
+          runtimeStatus={ide.runtimeStatus}
           lastJudge0Report={ide.lastJudge0Report}
           backendLive={backendLive}
           activeChecks={activeChecks}
@@ -535,14 +678,19 @@ export function App() {
           onSyncKnowledgeBase={() => void handleSyncKnowledgeBase()}
           onStartDraggingCol={split.startDraggingCol}
           onStartDraggingRow={split.startDraggingRow}
+          onToggleTerminalExpand={split.toggleTerminalExpanded}
           onSelectFile={ide.setActiveFile}
           onCreateFile={ide.createFile}
           onChangeCode={ide.updateActiveFileContent}
           onSaveFile={() => void ide.saveCurrentFile()}
           onChangeLanguage={ide.setJudge0LanguageId}
           onRunTestsAndSubmit={() => {
-            ide.runJudge0Execution(ideRunContext);
+            void ide.runJudge0Execution({
+              ...ideRunContext,
+              labEnvironment: lesson.labEnvironment,
+            });
           }}
+          onResetStarter={() => void ide.resetStarterFiles()}
           onChangeTerminalTab={ide.setTerminalTab}
           onChangeCustomStdin={ide.setCustomStdin}
           onExecuteCommand={(cmd) =>
@@ -562,18 +710,27 @@ export function App() {
           isDraggingCol={split.isDraggingCol}
           terminalHeightPx={split.terminalHeightPx}
           isDraggingRow={split.isDraggingRow}
+          isTerminalExpanded={split.isTerminalExpanded}
           files={ide.files}
           activeFile={ide.activeFile}
           saveIndicator={ide.saveIndicator}
           judge0LanguageId={ide.judge0LanguageId}
+          executionMode={ide.executionMode}
+          isRunning={ide.isRunning}
           terminalTab={ide.terminalTab}
           terminalLogs={ide.terminalLogs}
           workingDirectory={ide.sandbox?.workingDirectory || '/workspace'}
           customStdin={ide.customStdin}
+          expectedOutput={ide.expectedOutput}
+          linuxQuickCommands={ide.linuxQuickCommands}
+          commandHistory={ide.commandHistory}
+          executionHistory={ide.executionHistory}
+          runtimeStatus={ide.runtimeStatus}
           lastJudge0Report={ide.lastJudge0Report}
           backendLive={backendLive}
           onStartDraggingCol={split.startDraggingCol}
           onStartDraggingRow={split.startDraggingRow}
+          onToggleTerminalExpand={split.toggleTerminalExpanded}
           onClearActivePack={() => setActiveBankPack(null)}
           onRunJudge0={() => ide.runJudge0Execution(ideRunContext)}
           onOpenKbLesson={handleOpenKbFromOutside}
@@ -596,7 +753,7 @@ export function App() {
         />
       ) : activeView === 'courses' ? (
         <CoursesPage
-          courses={STUDY_COURSES}
+          courses={studyCourses}
           selectedCourseId={selectedCatalogCourseId}
           activeCourseId={activeCourse.id}
           completedCourseLessons={completedCourseLessons}
@@ -624,6 +781,8 @@ export function App() {
           preferences={preferences}
           initialSection={profileSection}
           onUpdateProfile={updateProfile}
+          onUploadAvatar={uploadAvatar}
+          onDeleteAvatar={deleteAvatar}
           onChangePassword={changePassword}
           onEditLearningGoals={() => setIsEditingOnboarding(true)}
           onBack={() => setActiveView('courses')}

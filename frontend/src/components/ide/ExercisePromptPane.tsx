@@ -7,9 +7,12 @@ interface ExercisePromptPaneProps {
   passStates: Array<boolean | null>;
   currentScore: number | null;
   isCompleted: boolean;
+  isRunning?: boolean;
+  executionMode?: 'JUDGE0_EXECUTION' | 'DEVOPS_PTY_SANDBOX';
   submission: SubmissionResultDto | null;
   onBackToReading: () => void;
   onRunTestsAndSubmit: () => void;
+  onResetStarter?: () => void;
   onToggleCompleted: () => void;
 }
 
@@ -19,11 +22,18 @@ export function ExercisePromptPane({
   passStates,
   currentScore,
   isCompleted,
+  isRunning = false,
+  executionMode = 'JUDGE0_EXECUTION',
   submission,
   onBackToReading,
   onRunTestsAndSubmit,
+  onResetStarter,
   onToggleCompleted,
 }: ExercisePromptPaneProps) {
+  const isDevops =
+    executionMode === 'DEVOPS_PTY_SANDBOX' ||
+    step.exerciseItem?.executionMode === 'DEVOPS_PTY_SANDBOX';
+
   return (
     <div className="panel-body-scroll">
       <div className="exercise-pane-header">
@@ -37,6 +47,9 @@ export function ExercisePromptPane({
         </div>
         <div className="lesson-meta-line">
           <span>{step.exerciseItem?.languageLabel || step.lessonItem.languageLabel}</span>
+          <span className="engine-mode-label">
+            {isDevops ? 'Linux Terminal + Linter' : 'Judge0 CE + Linux Shell'}
+          </span>
           <span
             className={`score-text ${
               currentScore === 100 ? 'perfect' : currentScore !== null ? 'partial' : ''
@@ -70,11 +83,25 @@ export function ExercisePromptPane({
       </ul>
 
       <div className="lab-actions-row">
-        <button type="button" className="btn-primary-cobalt" onClick={onRunTestsAndSubmit}>
-          Chạy Judge0 và chấm bài
+        <button
+          type="button"
+          className="btn-primary-cobalt"
+          disabled={isRunning}
+          onClick={onRunTestsAndSubmit}
+        >
+          {isRunning
+            ? 'Đang chạy kiểm thử...'
+            : isDevops
+              ? 'Chạy Linux Verify & Chấm bài'
+              : 'Chạy Judge0 và chấm bài'}
         </button>
+        {onResetStarter && (
+          <button type="button" className="btn-secondary-surface" onClick={onResetStarter}>
+            Khôi phục mẫu
+          </button>
+        )}
         <button type="button" className="btn-secondary-surface" onClick={onToggleCompleted}>
-          {isCompleted ? '✓ Đã hoàn thành bài tập' : 'Đánh dấu hoàn thành'}
+          {isCompleted ? '✓ Đã hoàn thành' : 'Đánh dấu hoàn thành'}
         </button>
       </div>
 
@@ -89,7 +116,10 @@ export function ExercisePromptPane({
                 <span className={tr.passed ? 'tc-pass-mark' : 'tc-fail-mark'}>
                   {tr.passed ? 'PASS' : 'FAIL'}
                 </span>
-                <span>{tr.name}</span>
+                <span>
+                  {tr.name}
+                  {tr.message ? ` (${tr.message})` : ''}
+                </span>
               </li>
             ))}
           </ul>

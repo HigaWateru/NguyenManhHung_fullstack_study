@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+const DEFAULT_TERMINAL_HEIGHT_PX = 240;
+const EXPANDED_TERMINAL_HEIGHT_PX = 380;
+const MIN_TERMINAL_HEIGHT_PX = 140;
+const MAX_TERMINAL_HEIGHT_PX = 520;
+
 export function useSplitPaneResize() {
   const [leftWidthPercent, setLeftWidthPercent] = useState<number>(() => {
     const saved = Number(localStorage.getItem('fs_left_width_pct'));
@@ -9,7 +14,11 @@ export function useSplitPaneResize() {
 
   const [terminalHeightPx, setTerminalHeightPx] = useState<number>(() => {
     const saved = Number(localStorage.getItem('fs_terminal_height_px'));
-    return Number.isFinite(saved) && saved >= 120 && saved <= 480 ? saved : 210;
+    return Number.isFinite(saved) &&
+      saved >= MIN_TERMINAL_HEIGHT_PX &&
+      saved <= MAX_TERMINAL_HEIGHT_PX
+      ? saved
+      : DEFAULT_TERMINAL_HEIGHT_PX;
   });
   const [isDraggingRow, setIsDraggingRow] = useState<boolean>(false);
 
@@ -26,7 +35,13 @@ export function useSplitPaneResize() {
         localStorage.setItem('fs_left_width_pct', String(Math.round(nextPercent)));
       }
       if (isDraggingRow) {
-        const nextHeight = Math.min(480, Math.max(120, window.innerHeight - e.clientY));
+        const bottomEdge = splitContainerRef.current
+          ? splitContainerRef.current.getBoundingClientRect().bottom
+          : window.innerHeight;
+        const nextHeight = Math.min(
+          MAX_TERMINAL_HEIGHT_PX,
+          Math.max(MIN_TERMINAL_HEIGHT_PX, bottomEdge - e.clientY)
+        );
         setTerminalHeightPx(nextHeight);
         localStorage.setItem('fs_terminal_height_px', String(Math.round(nextHeight)));
       }
@@ -48,6 +63,24 @@ export function useSplitPaneResize() {
   const startDraggingCol = useCallback(() => setIsDraggingCol(true), []);
   const startDraggingRow = useCallback(() => setIsDraggingRow(true), []);
 
+  const ensureTerminalVisible = useCallback(() => {
+    setTerminalHeightPx((prev) => {
+      const next = prev < DEFAULT_TERMINAL_HEIGHT_PX ? DEFAULT_TERMINAL_HEIGHT_PX : prev;
+      localStorage.setItem('fs_terminal_height_px', String(Math.round(next)));
+      return next;
+    });
+  }, []);
+
+  const isTerminalExpanded = terminalHeightPx >= 340;
+
+  const toggleTerminalExpanded = useCallback(() => {
+    setTerminalHeightPx((prev) => {
+      const next = prev >= 340 ? DEFAULT_TERMINAL_HEIGHT_PX : EXPANDED_TERMINAL_HEIGHT_PX;
+      localStorage.setItem('fs_terminal_height_px', String(Math.round(next)));
+      return next;
+    });
+  }, []);
+
   return {
     leftWidthPercent,
     isDraggingCol,
@@ -56,6 +89,9 @@ export function useSplitPaneResize() {
     isDraggingRow,
     startDraggingRow,
     isDragging: isDraggingCol || isDraggingRow,
+    isTerminalExpanded,
+    ensureTerminalVisible,
+    toggleTerminalExpanded,
     splitContainerRef,
   };
 }

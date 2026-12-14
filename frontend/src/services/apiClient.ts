@@ -1,9 +1,22 @@
 import type {
+  CourseStepNode,
+  QuestionBankPack,
+  StudyCourse,
+  StudyCourseLessonItem,
+  StudyCourseVisibility,
+} from '../data/demoData';
+import { STUDY_COURSES } from '../data/demoData';
+import type {
   CourseDetailDto,
   CourseSummaryDto,
+  ExerciseVerificationRuleDto,
   FlashcardDto,
+  Judge0RunResponseDto,
   KnowledgeSyncResponse,
   LessonDetailDto,
+  LessonExerciseDto,
+  SandboxExecutionHistoryDto,
+  SandboxRuntimeStatusDto,
   SandboxSessionDto,
   StudyNoteDto,
   SubmissionResultDto,
@@ -686,6 +699,7 @@ export const apiClient = {
       category?: string;
       role?: string;
       language?: string;
+      level?: string;
       company?: string;
       q?: string;
     }
@@ -695,6 +709,7 @@ export const apiClient = {
     if (filters?.category) params.set('category', filters.category);
     if (filters?.role) params.set('role', filters.role);
     if (filters?.language) params.set('language', filters.language);
+    if (filters?.level) params.set('level', filters.level);
     if (filters?.company) params.set('company', filters.company);
     if (filters?.q) params.set('q', filters.q);
     const queryString = params.toString();
@@ -706,6 +721,121 @@ export const apiClient = {
       return trackSlug
         ? FALLBACK_COURSES.filter((c) => c.trackSlug === trackSlug)
         : FALLBACK_COURSES;
+    }
+  },
+
+  async fetchStudyCourses(filters?: {
+    category?: string;
+    role?: string;
+    language?: string;
+    level?: string;
+    q?: string;
+  }): Promise<{ data: StudyCourse[]; live: boolean }> {
+    const params = new URLSearchParams();
+    if (filters?.category) params.set('category', filters.category);
+    if (filters?.role) params.set('role', filters.role);
+    if (filters?.language) params.set('language', filters.language);
+    if (filters?.level) params.set('level', filters.level);
+    if (filters?.q) params.set('q', filters.q);
+    const queryString = params.toString();
+
+    try {
+      const path = queryString ? `/courses?${queryString}` : '/courses';
+      const res = await fetchWithGatewayFallback<CourseSummaryDto[]>(path, CONTENT_BASE);
+      const fallbackBySlug = new Map(STUDY_COURSES.map((c) => [c.slug, c]));
+
+      const mapped: StudyCourse[] = res.data
+        .filter(
+          (dto) =>
+            dto.category !== 'TRACK' &&
+            dto.visibility !== 'COMPANY_PRIVATE'
+        )
+        .map((dto) => {
+          const localSeed = fallbackBySlug.get(dto.slug);
+          const localLessonsBySlug = new Map(
+            (localSeed?.lessons || []).map((item) => [item.lessonSlug, item])
+          );
+          const mappedLessons: StudyCourseLessonItem[] =
+            dto.lessons && dto.lessons.length > 0
+              ? dto.lessons.map((ls, idx) => {
+                  const seedLesson = localLessonsBySlug.get(ls.slug);
+                  const dbExercises =
+                    ls.exercises && ls.exercises.length > 0
+                      ? ls.exercises.map((ex) => ({
+                          id: ex.id,
+                          title: ex.title,
+                          summary: ex.summary,
+                          durationMinutes: ex.durationMinutes || 20,
+                          languageLabel: ex.languageLabel || dto.primaryLanguage || 'Java 21',
+                          judge0LanguageId: ex.judge0LanguageId || 91,
+                          executionMode: ex.executionMode,
+                          checklist: ex.checklist,
+                          starterFilesOverride: ex.starterFiles,
+                          verificationRules: ex.verificationRules,
+                          linuxCommands: ex.linuxCommands,
+                          sampleStdin: ex.sampleStdin,
+                          expectedOutput: ex.expectedOutput,
+                        }))
+                      : seedLesson?.exercises;
+
+                  return {
+                    id: seedLesson?.id || `${dto.id}-l-${idx + 1}`,
+                    chapterTitle: seedLesson?.chapterTitle || ls.moduleTitle || `Phần ${idx + 1}`,
+                    title: seedLesson?.title || ls.title,
+                    lessonSlug: ls.slug,
+                    durationMinutes: ls.durationMinutes || seedLesson?.durationMinutes || 35,
+                    languageLabel:
+                      seedLesson?.languageLabel ||
+                      dto.primaryLanguage ||
+                      (ls.labEnvironment === 'linux-devops'
+                        ? 'Linux DevOps Terminal'
+                        : ls.labEnvironment === 'node-ts'
+                          ? 'TypeScript'
+                          : 'Java 21'),
+                    judge0LanguageId:
+                      dbExercises?.[0]?.judge0LanguageId ||
+                      seedLesson?.judge0LanguageId ||
+                      (ls.labEnvironment === 'linux-devops'
+                        ? 46
+                        : ls.labEnvironment === 'node-ts'
+                          ? 94
+                          : 91),
+                    summary: seedLesson?.summary || dto.summary,
+                    starterFilesOverride:
+                      dbExercises?.[0]?.starterFilesOverride || seedLesson?.starterFilesOverride,
+                    exercises: dbExercises,
+                  };
+                })
+              : localSeed?.lessons || [];
+
+          return {
+            id: dto.id,
+            slug: dto.slug,
+            category:
+              dto.category === 'LANGUAGE' || dto.category === 'COMPANY'
+                ? dto.category
+                : 'ROLE',
+            visibility: (dto.visibility as StudyCourseVisibility) || 'CORE',
+            title: dto.title,
+            summary: dto.summary,
+            targetRole: dto.targetRole ?? null,
+            primaryLanguage: dto.primaryLanguage || 'Java 21',
+            targetCompany: dto.targetCompany ?? null,
+            level: dto.level,
+            estimatedHours: dto.estimatedHours ?? localSeed?.estimatedHours ?? 10,
+            outcomes:
+              dto.outcomes && dto.outcomes.length > 0
+                ? dto.outcomes
+                : localSeed?.outcomes || [],
+            linkedQuestionBankId:
+              dto.linkedQuestionBankId || localSeed?.linkedQuestionBankId || 'bank-vietfin-java',
+            lessons: mappedLessons,
+          };
+        });
+
+      return { data: mapped.length > 0 ? mapped : STUDY_COURSES, live: true };
+    } catch {
+      return { data: STUDY_COURSES, live: false };
     }
   },
 
@@ -743,6 +873,18 @@ export const apiClient = {
       return res.data;
     } catch {
       return FALLBACK_LESSONS[lessonSlug] || FALLBACK_LESSONS['spring-boot-microservices'];
+    }
+  },
+
+  async fetchLessonExercises(lessonSlug: string): Promise<LessonExerciseDto[]> {
+    try {
+      const res = await fetchWithGatewayFallback<LessonExerciseDto[]>(
+        `/lessons/${lessonSlug}/exercises`,
+        CONTENT_BASE
+      );
+      return res.data;
+    } catch {
+      return [];
     }
   },
 
@@ -788,10 +930,29 @@ export const apiClient = {
     }
   },
 
+  async fetchSandboxRuntimeStatus(): Promise<SandboxRuntimeStatusDto> {
+    try {
+      const res = await fetchWithGatewayFallback<SandboxRuntimeStatusDto>(
+        '/sandboxes/runtime-status',
+        SANDBOX_BASE
+      );
+      return res.data;
+    } catch {
+      return {
+        judge0Reachable: false,
+        judge0BaseUrl: 'http://localhost:2358',
+        linuxTerminalMode: 'LOCAL_FALLBACK_SHELL',
+        supportedEngines: ['JUDGE0_FALLBACK_EVALUATOR', 'LINUX_TERMINAL_SHELL'],
+      };
+    }
+  },
+
   async createSandbox(
     lessonSlug: string,
     environment: string,
-    starterFiles: Record<string, string>
+    starterFiles: Record<string, string>,
+    exerciseId?: string,
+    executionMode?: string
   ): Promise<SandboxSessionDto> {
     try {
       const res = await fetchWithGatewayFallback<SandboxSessionDto>(
@@ -800,7 +961,13 @@ export const apiClient = {
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ lessonSlug, environment, starterFiles }),
+          body: JSON.stringify({
+            lessonSlug,
+            environment,
+            starterFiles,
+            exerciseId,
+            executionMode,
+          }),
         }
       );
       return res.data;
@@ -808,12 +975,57 @@ export const apiClient = {
       return {
         sandboxId: 'sbx-local-dev',
         lessonSlug,
+        exerciseId: exerciseId || null,
         environment,
+        executionMode:
+          executionMode ||
+          (environment === 'linux-devops' ? 'DEVOPS_PTY_SANDBOX' : 'JUDGE0_EXECUTION'),
         status: 'RUNNING (LOCAL EMULATION)',
         workingDirectory: `/workspace/${lessonSlug}`,
         files: { ...starterFiles },
         createdAt: new Date().toISOString(),
       };
+    }
+  },
+
+  async runJudge0Exercise(
+    sandboxId: string,
+    payload: {
+      exerciseId?: string;
+      activeFile: string;
+      languageId: number;
+      stdin: string;
+      files: Record<string, string>;
+      checklist: string[];
+      verificationRules?: ExerciseVerificationRuleDto[];
+      expectedOutput?: string;
+    }
+  ): Promise<Judge0RunResponseDto | null> {
+    try {
+      const res = await fetchWithGatewayFallback<Judge0RunResponseDto>(
+        `/sandboxes/${sandboxId}/judge0/run`,
+        SANDBOX_BASE,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        }
+      );
+      return res.data;
+    } catch {
+      return null;
+    }
+  },
+
+  async fetchSandboxExecutions(sandboxId: string): Promise<SandboxExecutionHistoryDto[]> {
+    try {
+      const res = await fetchWithGatewayFallback<SandboxExecutionHistoryDto[]>(
+        `/sandboxes/${sandboxId}/executions`,
+        SANDBOX_BASE
+      );
+      return res.data;
+    } catch {
+      return [];
     }
   },
 
@@ -844,7 +1056,16 @@ export const apiClient = {
     command: string,
     lessonSlug: string,
     environment: string,
-    files: Record<string, string>
+    files: Record<string, string>,
+    context?: {
+      exerciseId?: string;
+      checklist?: string[];
+      verificationRules?: ExerciseVerificationRuleDto[];
+      languageId?: number;
+      activeFile?: string;
+      stdin?: string;
+      expectedOutput?: string;
+    }
   ): Promise<TerminalCommandResponse> {
     try {
       const res = await fetchWithGatewayFallback<TerminalCommandResponse>(
@@ -853,54 +1074,107 @@ export const apiClient = {
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ command }),
+          body: JSON.stringify({
+            command,
+            exerciseId: context?.exerciseId,
+            checklist: context?.checklist,
+            verificationRules: context?.verificationRules,
+            languageId: context?.languageId,
+            activeFile: context?.activeFile,
+            stdin: context?.stdin,
+            expectedOutput: context?.expectedOutput,
+            files,
+          }),
         }
       );
       return res.data;
     } catch {
       const cmd = command.trim();
       const cwd = `/workspace/${lessonSlug}`;
+      const nextFiles = { ...files };
       let output = '';
       let exitCode = 0;
 
       if (cmd === 'help') {
         output = [
-          `Fullstack Study Integrated Terminal (${environment})`,
+          `Fullstack Study Linux Sandbox (${environment})`,
           'Các lệnh hỗ trợ:',
-          '  ls / dir            Liệt kê các file trong workspace hiện tại',
-          '  cat <file>          Xem nội dung file code',
-          '  pwd                 Hiển thị đường dẫn thư mục làm việc',
-          '  ./gradlew test      Chạy kiểm thử JUnit 5 & đồng bộ điểm qua OpenFeign -> Eureka',
-          '  ./gradlew bootRun   Chạy ứng dụng Spring Boot',
-          '  npm test            Chạy kiểm thử Frontend (Vitest / TypeScript)',
-          '  git status          Kiểm tra các file đã thay đổi',
-          '  clear               Xóa màn hình terminal',
+          '  ls / ls -la / tree          Liệt kê cây tệp workspace',
+          '  cat <file> / grep <pattern> Xem hoặc tìm kiếm nội dung tệp',
+          '  touch <file> / rm <file>    Tạo hoặc xóa tệp (đồng bộ Web IDE)',
+          '  judge0 run / ./gradlew test Biên dịch & chấm điểm qua Judge0',
+          '  hadolint Dockerfile         Kiểm tra Dockerfile',
+          '  nginx -t | actionlint       Kiểm tra Nginx / GitHub Actions',
+          '  verify                      Chạy kiểm thử DevOps & chấm checklist',
+          '  clear                       Xóa màn hình terminal',
         ].join('\n');
       } else if (cmd === 'ls' || cmd === 'dir' || cmd === 'ls -la') {
-        output = Object.keys(files).join('\n');
+        output = Object.keys(nextFiles).join('\n');
       } else if (cmd === 'pwd') {
         output = cwd;
       } else if (cmd.startsWith('cat ')) {
         const target = cmd.slice(4).trim();
-        if (files[target] !== undefined) {
-          output = files[target];
+        if (nextFiles[target] !== undefined) {
+          output = nextFiles[target];
         } else {
           output = `cat: ${target}: No such file in workspace`;
           exitCode = 1;
         }
+      } else if (cmd.startsWith('touch ')) {
+        const target = cmd.slice(6).trim();
+        nextFiles[target] = nextFiles[target] ?? `// Created in Linux terminal: ${target}\n`;
+        output = `[fs-sync] Created ${target}`;
       } else if (cmd === 'git status') {
-        output = `On branch main\nChanges not staged for commit:\n${Object.keys(files)
+        output = `On branch main\nChanges staged for sandbox verification:\n${Object.keys(nextFiles)
           .map((f) => `  modified:   ${f}`)
           .join('\n')}`;
+      } else if (cmd.startsWith('hadolint')) {
+        const df = nextFiles['Dockerfile'] || '';
+        const ok =
+          df.toUpperCase().includes('FROM ') &&
+          df.toUpperCase().includes('USER ') &&
+          !df.toUpperCase().includes('USER ROOT');
+        output = ok
+          ? 'hadolint Dockerfile: 0 errors, 0 warnings (non-root USER verified).'
+          : 'Dockerfile DL3002 error: Cần khai báo Multi-stage FROM và USER non-root.';
+        exitCode = ok ? 0 : 1;
+      } else if (cmd.startsWith('nginx -t')) {
+        const conf = Object.entries(nextFiles).find(([k]) => k.endsWith('.conf'))?.[1] || '';
+        const ok = conf.includes('proxy_pass') && conf.includes('server');
+        output = ok
+          ? 'nginx: configuration file syntax is ok'
+          : 'nginx: [emerg] thiếu block server hoặc proxy_pass';
+        exitCode = ok ? 0 : 1;
+      } else if (cmd.startsWith('actionlint')) {
+        const wf = Object.entries(nextFiles).find(([k]) => k.includes('workflows'))?.[1] || '';
+        const ok = wf.includes('jobs:') && wf.includes('runs-on:');
+        output = ok
+          ? 'actionlint .github/workflows/ci.yml: 0 errors found.'
+          : 'actionlint: thiếu jobs: hoặc runs-on: trong workflow YAML.';
+        exitCode = ok ? 0 : 1;
       } else if (
+        cmd === 'run' ||
+        cmd === 'judge0' ||
+        cmd.startsWith('judge0 ') ||
+        cmd === 'verify' ||
         cmd.includes('gradlew') ||
         cmd.includes('npm test') ||
         cmd.startsWith('node ') ||
         cmd.startsWith('javac ')
       ) {
-        const sub = await this.submitWorkspace(sandboxId, lessonSlug, environment, files);
+        const sub = await this.submitWorkspace(sandboxId, lessonSlug, environment, nextFiles);
         output = sub.terminalSummary;
         exitCode = sub.allPassed ? 0 : 1;
+        return {
+          command: cmd,
+          output,
+          exitCode,
+          cwd,
+          engineMode: 'LOCAL_FALLBACK',
+          updatedFiles: nextFiles,
+          submission: sub,
+          executedAt: new Date().toISOString(),
+        };
       } else {
         output = `[sandbox:${environment}] Executed \`${cmd}\` in ${cwd}`;
       }
@@ -910,6 +1184,8 @@ export const apiClient = {
         output,
         exitCode,
         cwd,
+        engineMode: 'LOCAL_FALLBACK',
+        updatedFiles: nextFiles,
         executedAt: new Date().toISOString(),
       };
     }
@@ -974,7 +1250,7 @@ export const apiClient = {
           ? '> lab@1.0.0 test\n> vitest run --reporter=verbose\n'
           : '> Task :compileJava UP-TO-DATE\n> Task :test\n',
         ...testResults.map(
-          (t) => `  ${t.passed ? '✔ PASS' : '✖ FAIL'} ${t.name} — ${t.message}`
+          (t) => `  ${t.passed ? '✔ PASS' : '✖ FAIL'} ${t.name} - ${t.message}`
         ),
         '\n[OpenFeign -> PROGRESS-SERVICE (Eureka lb://): RECORDED]',
         `BUILD ${allPassed ? 'SUCCESSFUL' : 'FAILED'} in 740ms (Score: ${score}/100)`,

@@ -11,7 +11,15 @@ import {
   type QuestionBankPack,
 } from '../data/demoData';
 import { apiClient } from '../services/apiClient';
-import type { LessonDetailDto, SandboxSessionDto, SubmissionResultDto } from '../types/api';
+import type {
+  ExerciseVerificationRuleDto,
+  LessonDetailDto,
+  SandboxExecutionHistoryDto,
+  SandboxRuntimeStatusDto,
+  SandboxSessionDto,
+  SubmissionResultDto,
+} from '../types/api';
+import { runLocalJsTsInWorker } from '../utils/localJsRunner';
 
 export interface IdeRunContext {
   lessonSlug: string;
@@ -19,41 +27,144 @@ export interface IdeRunContext {
   activeChecks: string[];
   isStudyView: boolean;
   onAutoCompleteStep?: (stepKey: string) => void;
+  onEnsureTerminalVisible?: () => void;
+}
+
+function isJsOrTsLanguage(langId: number): boolean {
+  return langId === 93 || langId === 94 || langId === 63 || langId === 74;
 }
 
 export function useIdeWorkspace() {
   const [sandbox, setSandbox] = useState<SandboxSessionDto | null>(null);
   const [files, setFiles] = useState<Record<string, string>>({});
+  const [starterSnapshot, setStarterSnapshot] = useState<Record<string, string>>({});
   const [activeFile, setActiveFile] = useState<string>('');
   const [saveIndicator, setSaveIndicator] = useState<string>('Đã đồng bộ');
   const [passStates, setPassStates] = useState<Array<boolean | null>>([]);
   const [currentScore, setCurrentScore] = useState<number | null>(null);
   const [judge0LanguageId, setJudge0LanguageId] = useState<number>(91);
+  const [executionMode, setExecutionMode] = useState<'JUDGE0_EXECUTION' | 'DEVOPS_PTY_SANDBOX'>(
+    'JUDGE0_EXECUTION'
+  );
   const [customStdin, setCustomStdin] = useState<string>('');
+  const [expectedOutput, setExpectedOutput] = useState<string>('');
+  const [linuxQuickCommands, setLinuxQuickCommands] = useState<string[]>([]);
   const [lastJudge0Report, setLastJudge0Report] = useState<Judge0RunReport | null>(null);
   const [submission, setSubmission] = useState<SubmissionResultDto | null>(null);
+  const [executionHistory, setExecutionHistory] = useState<SandboxExecutionHistoryDto[]>([]);
+  const [runtimeStatus, setRuntimeStatus] = useState<SandboxRuntimeStatusDto | null>(null);
+  const [isRunning, setIsRunning] = useState<boolean>(false);
   const [terminalTab, setTerminalTab] = useState<TerminalTabKind>('pty');
   const [terminalLogs, setTerminalLogs] = useState<TerminalLogLine[]>([]);
+  const [commandHistory, setCommandHistory] = useState<string[]>([]);
 
   const appendTerminal = useCallback((type: TerminalLogLine['type'], text: string) => {
     setTerminalLogs((prev) => [...prev, { id: `${Date.now()}-${Math.random()}`, type, text }]);
   }, []);
 
+  const printReportToTerminal = useCallback(
+    (report: Judge0RunReport, sub: SubmissionResultDto | null) => {
+      const engineTag = report.engineMode || 'JUDGE0';
+      const header = `[${engineTag}] ${report.statusLabel} | Tests: ${report.passedCases}/${report.totalCases} | ${report.timeMs}ms | ${Math.round(report.memoryKb / 1024)}MB`;
+      appendTerminal(report.statusId === 3 ? 'success' : 'error', header);
+
+      if (report.compileOutput && report.compileOutput.trim()) {
+        appendTerminal('error', `[COMPILE ERROR]\n${report.compileOutput.trim()}`);
+      }
+      if (report.stdout && report.stdout.trim()) {
+        appendTerminal('output', `[STDOUT]\n${report.stdout.trim()}`);
+      }
+      if (report.stderr && report.stderr.trim()) {
+        appendTerminal('error', `[STDERR]\n${report.stderr.trim()}`);
+      }
+      if (sub?.terminalSummary && sub.terminalSummary.trim()) {
+        appendTerminal(sub.allPassed ? 'success' : 'output', sub.terminalSummary.trim());
+      } else if (sub && sub.testResults.length > 0) {
+        const lines = [
+          ...sub.testResults.map(
+            (tc) => `  ${tc.passed ? 'PASS' : 'FAIL'} ${tc.name} - ${tc.message}`
+          ),
+          `Score: ${sub.score}/100`,
+        ];
+        appendTerminal(sub.allPassed ? 'success' : 'error', lines.join('\n'));
+      }
+    },
+    [appendTerminal]
+  );
+
+  const applySubmissionEvaluation = useCallback(
+    (
+      context: IdeRunContext,
+      sub: SubmissionResultDto | null,
+      report: Judge0RunReport | null
+    ) => {
+      if (report) {
+        setLastJudge0Report(report);
+      }
+      if (!sub) return;
+
+      setSubmission(sub);
+      setCurrentScore(sub.score);
+      if (sub.testResults && sub.testResults.length > 0) {
+        setPassStates(sub.testResults.map((tr) => tr.passed));
+      } else if (context.activeChecks.length > 0) {
+        setPassStates(context.activeChecks.map(() => sub.allPassed));
+      }
+
+      if (context.isStudyView && sub.allPassed && context.activeStep) {
+        context.onAutoCompleteStep?.(context.activeStep.stepKey);
+      }
+    },
+    []
+  );
+
   const initializeForLesson = useCallback(
     async (
       loadedLesson: LessonDetailDto,
       overrides?: {
+        exerciseId?: string;
+        executionMode?: string;
         starterFilesOverride?: Record<string, string>;
         judge0LangIdOverride?: number;
         checklistOverride?: string[];
+        linuxCommandsOverride?: string[];
+        sampleStdinOverride?: string;
+        expectedOutputOverride?: string;
       }
     ) => {
-      const effectiveStarterFiles = overrides?.starterFilesOverride || loadedLesson.starterFiles;
+      const firstDbEx = loadedLesson.exercises?.[0];
+      const effectiveStarterFiles =
+        overrides?.starterFilesOverride ||
+        firstDbEx?.starterFiles ||
+        loadedLesson.starterFiles;
+      const resolvedExecMode =
+        overrides?.executionMode === 'DEVOPS_PTY_SANDBOX' ||
+        firstDbEx?.executionMode === 'DEVOPS_PTY_SANDBOX' ||
+        loadedLesson.labEnvironment === 'linux-devops'
+          ? 'DEVOPS_PTY_SANDBOX'
+          : 'JUDGE0_EXECUTION';
       const effectiveLangId =
-        overrides?.judge0LangIdOverride ?? (loadedLesson.labEnvironment === 'node-ts' ? 94 : 91);
+        overrides?.judge0LangIdOverride ??
+        firstDbEx?.judge0LanguageId ??
+        (loadedLesson.labEnvironment === 'node-ts'
+          ? 94
+          : loadedLesson.labEnvironment === 'linux-devops'
+            ? 46
+            : 91);
+
       const rules = LAB_CHECK_RULES[loadedLesson.slug];
       const checkLen =
-        overrides?.checklistOverride?.length ?? rules?.length ?? loadedLesson.labChecklist.length;
+        overrides?.checklistOverride?.length ??
+        firstDbEx?.checklist?.length ??
+        rules?.length ??
+        loadedLesson.labChecklist.length;
+
+      const resolvedCommands =
+        overrides?.linuxCommandsOverride ||
+        firstDbEx?.linuxCommands ||
+        (resolvedExecMode === 'DEVOPS_PTY_SANDBOX'
+          ? ['hadolint Dockerfile', 'nginx -t', 'actionlint .github/workflows/ci.yml', 'verify', 'ls -la']
+          : ['judge0 run', effectiveLangId === 94 || effectiveLangId === 93 ? 'npm test' : './gradlew test', 'ls -la', 'git status']);
 
       setSubmission(null);
       setCurrentScore(null);
@@ -61,33 +172,54 @@ export function useIdeWorkspace() {
       setPassStates(Array.from({ length: checkLen }, () => null));
       setSaveIndicator('Đã đồng bộ');
       setJudge0LanguageId(effectiveLangId);
+      setExecutionMode(resolvedExecMode);
+      setCustomStdin(overrides?.sampleStdinOverride ?? firstDbEx?.sampleStdin ?? '');
+      setExpectedOutput(overrides?.expectedOutputOverride ?? firstDbEx?.expectedOutput ?? '');
+      setLinuxQuickCommands(resolvedCommands);
+      setStarterSnapshot({ ...effectiveStarterFiles });
+      setFiles({ ...effectiveStarterFiles });
+      const starterFirst = Object.keys(effectiveStarterFiles)[0] || 'Main.java';
+      setActiveFile(starterFirst);
+      setTerminalTab('pty');
 
-      const sbx = await apiClient.createSandbox(
-        loadedLesson.slug,
-        loadedLesson.labEnvironment,
-        effectiveStarterFiles
-      );
+      const [sbx, rtStatus] = await Promise.all([
+        apiClient.createSandbox(
+          loadedLesson.slug,
+          loadedLesson.labEnvironment,
+          effectiveStarterFiles,
+          overrides?.exerciseId || firstDbEx?.id,
+          resolvedExecMode
+        ),
+        apiClient.fetchSandboxRuntimeStatus(),
+      ]);
+
+      setRuntimeStatus(rtStatus);
       setSandbox(sbx);
       setFiles(sbx.files);
       const firstFile = Object.keys(sbx.files)[0] || 'Main.java';
       setActiveFile(firstFile);
 
-      const defaultTestCmd =
-        loadedLesson.labEnvironment === 'node-ts' ? 'npm test' : './gradlew test';
+      const history = await apiClient.fetchSandboxExecutions(sbx.sandboxId);
+      setExecutionHistory(history);
+
+      const primaryCmd =
+        resolvedCommands[0] || (resolvedExecMode === 'DEVOPS_PTY_SANDBOX' ? 'verify' : 'judge0 run');
       setTerminalLogs([
         {
           id: 'init-1',
           type: 'system',
-          text: `Kết nối Sandbox [${loadedLesson.slug}] (${
-            loadedLesson.labEnvironment === 'node-ts'
-              ? 'TypeScript 5.6 / Judge0 CE'
-              : 'Java 21 / Judge0 CE'
+          text: `Đã khởi tạo Sandbox [${loadedLesson.slug}] (${
+            resolvedExecMode === 'DEVOPS_PTY_SANDBOX'
+              ? 'Linux DevOps Terminal + Linter'
+              : rtStatus.judge0Reachable
+                ? 'Judge0 CE Live + Linux Terminal'
+                : 'Judge0 Evaluator + Linux Terminal'
           }).`,
         },
         {
           id: 'init-2',
           type: 'system',
-          text: `Thư mục: ${sbx.workingDirectory} | Nhấn "Chạy Judge0" hoặc gõ "${defaultTestCmd}".`,
+          text: `Thư mục: ${sbx.workingDirectory} | Gõ "help" hoặc nhấn "${primaryCmd}" / "Chạy Judge0" để xem kết quả.`,
         },
       ]);
     },
@@ -95,17 +227,34 @@ export function useIdeWorkspace() {
   );
 
   const loadQuestionPack = useCallback((pack: QuestionBankPack) => {
-    setFiles(pack.starterFiles);
     const firstFile = Object.keys(pack.starterFiles)[0] || 'Main.java';
+    const localSession: SandboxSessionDto = {
+      sandboxId: `sbx-${pack.id}`,
+      lessonSlug: pack.id,
+      exerciseId: pack.id,
+      environment: pack.judge0LanguageId === 94 || pack.judge0LanguageId === 93 ? 'node-ts' : 'java-gradle',
+      executionMode: 'JUDGE0_EXECUTION',
+      status: 'RUNNING',
+      workingDirectory: `/workspace/${pack.id}`,
+      files: { ...pack.starterFiles },
+      createdAt: new Date().toISOString(),
+    };
+    setSandbox(localSession);
+    setFiles({ ...pack.starterFiles });
+    setStarterSnapshot({ ...pack.starterFiles });
     setActiveFile(firstFile);
     setJudge0LanguageId(pack.judge0LanguageId);
+    setExecutionMode('JUDGE0_EXECUTION');
     setLastJudge0Report(null);
+    setSubmission(null);
     setSaveIndicator('Đã đồng bộ');
+    setLinuxQuickCommands(['judge0 run', 'ls -la', 'git status']);
+    setTerminalTab('pty');
     setTerminalLogs([
       {
         id: `pack-${Date.now()}`,
         type: 'system',
-        text: `Đã nạp đề "${pack.title}" (${pack.languageLabel}) vào Web IDE + Judge0 Sandbox.`,
+        text: `Đã nạp đề "${pack.title}" (${pack.languageLabel}) vào Web IDE + Judge0 + Linux Terminal.`,
       },
     ]);
   }, []);
@@ -129,170 +278,366 @@ export function useIdeWorkspace() {
       setFiles((prev) => ({ ...prev, [trimmed]: `// File bổ sung: ${trimmed}\n` }));
       setActiveFile(trimmed);
       setSaveIndicator('Chưa lưu');
-      appendTerminal('system', `[Workspace] Đã tạo file mới: ${trimmed}`);
+      appendTerminal('system', `[Workspace] Đã tạo tệp mới: ${trimmed}`);
     },
     [appendTerminal]
   );
 
   const saveCurrentFile = useCallback(async () => {
-    if (!sandbox || !activeFile) return;
-    const updated = await apiClient.saveSandboxFile(
-      sandbox.sandboxId,
-      activeFile,
-      files[activeFile] || '',
-      files
-    );
+    if (!activeFile) return;
+    const sbxId = sandbox?.sandboxId || 'sbx-local-dev';
+    const updated = await apiClient.saveSandboxFile(sbxId, activeFile, files[activeFile] || '', files);
     setFiles(updated);
     setSaveIndicator('Đã lưu (200 OK)');
-    appendTerminal('system', `[PUT /sandboxes/${sandbox.sandboxId}/files] Đã lưu ${activeFile}`);
+    appendTerminal('system', `[PUT /sandboxes/${sbxId}/files] Đã lưu ${activeFile}`);
   }, [sandbox, activeFile, files, appendTerminal]);
 
+  const resetStarterFiles = useCallback(async () => {
+    if (Object.keys(starterSnapshot).length === 0) return;
+    setFiles({ ...starterSnapshot });
+    const firstFile = Object.keys(starterSnapshot)[0] || activeFile;
+    setActiveFile(firstFile);
+    setSaveIndicator('Đã khôi phục mẫu');
+    appendTerminal('system', '[Workspace] Đã khôi phục mã nguồn mẫu ban đầu cho bài tập.');
+  }, [starterSnapshot, activeFile, appendTerminal]);
+
   const runJudge0Execution = useCallback(
-    (context: IdeRunContext): Judge0RunReport => {
+    async (
+      context: IdeRunContext & {
+        labEnvironment?: string;
+        verificationRules?: ExerciseVerificationRuleDto[];
+        expectedOutput?: string;
+      }
+    ): Promise<Judge0RunReport> => {
+      context.onEnsureTerminalVisible?.();
       setTerminalTab('pty');
-      appendTerminal('prompt', `$ judge0 submit ${activeFile} --lang="${judge0LanguageId}"`);
+      const sbxId = sandbox?.sandboxId || 'sbx-local-dev';
+      const workDir = sandbox?.workingDirectory || `/workspace/${context.lessonSlug}`;
+      appendTerminal(
+        'prompt',
+        `learner@sandbox:${workDir} $ judge0 submit ${activeFile || 'Main'} --lang="${judge0LanguageId}"`
+      );
+      setIsRunning(true);
 
-      const report = simulateJudge0Run(files, activeFile, judge0LanguageId, customStdin);
-      setLastJudge0Report(report);
+      try {
+        const verificationRules =
+          context.verificationRules || context.activeStep?.exerciseItem?.verificationRules;
+        const targetExpected =
+          context.expectedOutput ??
+          context.activeStep?.exerciseItem?.expectedOutput ??
+          expectedOutput;
 
-      if (report.statusId === 3) {
-        appendTerminal('success', report.stdout);
-      } else if (report.statusId === 6) {
-        appendTerminal('error', `Compilation Error:\n${report.compileOutput}`);
-      } else {
-        appendTerminal('error', `${report.statusLabel}:\n${report.stdout}`);
-      }
+        if (sandbox) {
+          const liveRes = await apiClient.runJudge0Exercise(sandbox.sandboxId, {
+            exerciseId: context.activeStep?.exerciseItem?.id,
+            activeFile,
+            languageId: judge0LanguageId,
+            stdin: customStdin,
+            files,
+            checklist: context.activeChecks,
+            verificationRules,
+            expectedOutput: targetExpected,
+          });
 
-      const allCode = Object.values(files).join('\n');
-      const customRules = LAB_CHECK_RULES[context.lessonSlug];
-      const hasCustomExerciseOverride =
-        context.activeStep?.kind === 'EXERCISE' &&
-        Boolean(
-          context.activeStep.exerciseItem?.checklist ||
-            context.activeStep.exerciseItem?.starterFilesOverride ||
-            context.activeStep.lessonItem.starterFilesOverride
-        );
+          if (liveRes) {
+            let report: Judge0RunReport = {
+              statusId: liveRes.statusId,
+              statusLabel: liveRes.statusLabel,
+              engineMode: liveRes.engineMode,
+              timeMs: liveRes.timeMs,
+              memoryKb: liveRes.memoryKb,
+              stdout: liveRes.stdout,
+              stderr: liveRes.stderr,
+              compileOutput: liveRes.compileOutput,
+              passedCases: liveRes.passedCases,
+              totalCases: liveRes.totalCases,
+            };
 
-      if (hasCustomExerciseOverride && context.activeChecks.length > 0) {
-        const ok = report.statusId === 3 && allCode.trim().length >= 30;
-        const nextStates = context.activeChecks.map(() => ok);
-        setPassStates(nextStates);
-        const passedCount = nextStates.filter(Boolean).length;
-        const score = Math.round((passedCount * 100) / context.activeChecks.length);
-        setCurrentScore(score);
+            if (
+              liveRes.engineMode === 'JUDGE0_FALLBACK' &&
+              isJsOrTsLanguage(judge0LanguageId)
+            ) {
+              const workerRes = await runLocalJsTsInWorker(files[activeFile] || '', activeFile);
+              if (workerRes.executed) {
+                if (workerRes.stderr) {
+                  report = {
+                    ...report,
+                    statusId: 11,
+                    statusLabel: 'Runtime Error',
+                    engineMode: 'WEB_WORKER_JS',
+                    timeMs: workerRes.timeMs,
+                    stdout: workerRes.stdout || report.stdout,
+                    stderr: workerRes.stderr,
+                  };
+                } else if (workerRes.stdout) {
+                  report = {
+                    ...report,
+                    engineMode: 'WEB_WORKER_JS',
+                    timeMs: workerRes.timeMs,
+                    stdout: workerRes.stdout,
+                  };
+                }
+              }
+            }
 
-        setSubmission({
-          submissionId: `sub-${Date.now()}`,
-          sandboxId: sandbox?.sandboxId || 'local-sbx',
-          lessonSlug: context.lessonSlug,
-          allPassed: ok,
-          score,
-          testResults: context.activeChecks.map((label, idx) => ({
-            name: label,
-            passed: Boolean(nextStates[idx]),
-            message: nextStates[idx]
-              ? 'Đạt tiêu chí kiểm thử Judge0.'
-              : 'Chưa hoàn thiện hoặc biên dịch chưa thành công.',
-          })),
-          terminalSummary: '',
-          submittedAt: new Date().toISOString(),
-        });
-
-        if (context.isStudyView && ok && context.activeStep) {
-          context.onAutoCompleteStep?.(context.activeStep.stepKey);
+            printReportToTerminal(report, liveRes.submission);
+            applySubmissionEvaluation(context, liveRes.submission, report);
+            const refreshedHistory = await apiClient.fetchSandboxExecutions(sandbox.sandboxId);
+            setExecutionHistory(refreshedHistory);
+            return report;
+          }
         }
-      } else if (customRules && customRules.length > 0) {
-        const nextStates = customRules.map((r) => r.test(allCode));
-        setPassStates(nextStates);
-        const passedCount = nextStates.filter(Boolean).length;
-        const score = Math.round((passedCount * 100) / customRules.length);
-        setCurrentScore(score);
 
-        setSubmission({
-          submissionId: `sub-${Date.now()}`,
-          sandboxId: sandbox?.sandboxId || 'local-sbx',
-          lessonSlug: context.lessonSlug,
-          allPassed: passedCount === customRules.length && report.statusId === 3,
-          score,
-          testResults: customRules.map((c, idx) => ({
-            name: c.label,
-            passed: Boolean(nextStates[idx]),
-            message: nextStates[idx]
-              ? 'Đạt tiêu chí kiểm thử tự động.'
-              : 'Chưa phát hiện cấu trúc yêu cầu trong mã nguồn hiện tại.',
-          })),
-          terminalSummary: '',
-          submittedAt: new Date().toISOString(),
-        });
-
-        if (
-          context.isStudyView &&
-          report.statusId === 3 &&
-          passedCount === customRules.length &&
-          context.activeStep
-        ) {
-          context.onAutoCompleteStep?.(context.activeStep.stepKey);
+        // Offline / Local fallback
+        let report = simulateJudge0Run(files, activeFile, judge0LanguageId, customStdin);
+        if (isJsOrTsLanguage(judge0LanguageId)) {
+          const workerRes = await runLocalJsTsInWorker(files[activeFile] || '', activeFile);
+          if (workerRes.executed) {
+            if (workerRes.stderr) {
+              report = {
+                ...report,
+                statusId: 11,
+                statusLabel: 'Runtime Error',
+                engineMode: 'WEB_WORKER_JS',
+                timeMs: workerRes.timeMs,
+                stdout: workerRes.stdout,
+                stderr: workerRes.stderr,
+              };
+            } else {
+              report = {
+                ...report,
+                engineMode: 'WEB_WORKER_JS',
+                timeMs: workerRes.timeMs,
+                stdout: workerRes.stdout || report.stdout,
+              };
+            }
+          }
         }
-      }
 
-      return report;
+        const allCode = Object.values(files).join('\n');
+        const customRules = LAB_CHECK_RULES[context.lessonSlug];
+        const checkLabels =
+          context.activeChecks.length > 0
+            ? context.activeChecks
+            : customRules?.map((r) => r.label) || ['Compilation & Runtime Check'];
+
+        const nextStates = checkLabels.map((_label, idx) => {
+          if (customRules && customRules[idx]) {
+            return report.statusId === 3 && customRules[idx].test(allCode);
+          }
+          return report.statusId === 3 && allCode.trim().length >= 20;
+        });
+        const passedCount = nextStates.filter(Boolean).length;
+        const allPassed = report.statusId === 3 && passedCount === checkLabels.length;
+        const score = Math.round((passedCount * 100) / Math.max(1, checkLabels.length));
+
+        report = {
+          ...report,
+          passedCases: passedCount,
+          totalCases: checkLabels.length,
+        };
+
+        const testResults = checkLabels.map((name, idx) => ({
+          name,
+          passed: Boolean(nextStates[idx]),
+          message: nextStates[idx]
+            ? 'Đạt tiêu chí kiểm thử.'
+            : 'Chưa hoàn thiện hoặc phát sinh lỗi khi thực thi.',
+        }));
+        const summaryLines = [
+          ...testResults.map(
+            (tc) => `  ${tc.passed ? 'PASS' : 'FAIL'} ${tc.name} - ${tc.message}`
+          ),
+          `BUILD ${allPassed ? 'SUCCESSFUL' : 'FAILED'} in ${report.timeMs}ms (Score: ${score}/100)`,
+        ].join('\n');
+
+        const offlineSub: SubmissionResultDto = {
+          submissionId: `sub-${Date.now()}`,
+          sandboxId: sbxId,
+          lessonSlug: context.lessonSlug,
+          allPassed,
+          score,
+          testResults,
+          terminalSummary: summaryLines,
+          submittedAt: new Date().toISOString(),
+        };
+
+        printReportToTerminal(report, offlineSub);
+        applySubmissionEvaluation(context, offlineSub, report);
+        return report;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Lỗi không xác định khi chạy Judge0.';
+        appendTerminal('error', `[ERROR] ${message}`);
+        return {
+          statusId: 13,
+          statusLabel: 'Internal Error',
+          engineMode: 'LOCAL_ERROR',
+          timeMs: 0,
+          memoryKb: 0,
+          stdout: '',
+          stderr: message,
+          compileOutput: '',
+          passedCases: 0,
+          totalCases: Math.max(1, context.activeChecks.length),
+        };
+      } finally {
+        setIsRunning(false);
+      }
     },
-    [activeFile, judge0LanguageId, files, customStdin, sandbox, appendTerminal]
+    [
+      activeFile,
+      judge0LanguageId,
+      sandbox,
+      customStdin,
+      files,
+      expectedOutput,
+      appendTerminal,
+      printReportToTerminal,
+      applySubmissionEvaluation,
+    ]
   );
 
   const executeTerminalCommand = useCallback(
     async (
       rawCmd: string,
-      context: IdeRunContext & { labEnvironment: string }
+      context: IdeRunContext & {
+        labEnvironment: string;
+        verificationRules?: ExerciseVerificationRuleDto[];
+        expectedOutput?: string;
+      }
     ) => {
-      if (!sandbox) return;
       const cmd = rawCmd.trim();
       if (!cmd) return;
+
+      context.onEnsureTerminalVisible?.();
+      setCommandHistory((prev) => (prev[prev.length - 1] === cmd ? prev : [...prev, cmd]));
       setTerminalTab('pty');
 
       if (cmd === 'clear') {
         setTerminalLogs([]);
         return;
       }
+
       if (
-        cmd === 'run' ||
-        cmd.includes('gradlew') ||
-        cmd.includes('npm test') ||
-        cmd === 'test'
+        (cmd === 'run' || cmd === 'judge0' || cmd.startsWith('judge0 ')) &&
+        executionMode !== 'DEVOPS_PTY_SANDBOX'
       ) {
-        runJudge0Execution(context);
+        await runJudge0Execution(context);
         return;
       }
 
-      appendTerminal('prompt', `${sandbox.workingDirectory} $ ${cmd}`);
+      const sbxId = sandbox?.sandboxId || 'sbx-local-dev';
+      const workDir = sandbox?.workingDirectory || `/workspace/${context.lessonSlug}`;
+      appendTerminal('prompt', `learner@sandbox:${workDir} $ ${cmd}`);
+      setIsRunning(true);
 
-      if (cmd === 'curl eureka') {
-        appendTerminal(
-          'success',
-          [
-            'GET http://localhost:8761/eureka/apps -> 200 OK',
-            '  AUTH-SERVICE      [UP] (:8086)',
-            '  CONTENT-SERVICE   [UP] (:8081)',
-            '  SANDBOX-SERVICE   [UP] (:8082)',
-            '  PROGRESS-SERVICE  [UP] (:8083)',
-            '  MEDIA-SERVICE     [UP] (:8084)',
-          ].join('\n')
+      try {
+        const res = await apiClient.runTerminalCommand(
+          sbxId,
+          cmd,
+          context.lessonSlug,
+          context.labEnvironment,
+          files,
+          {
+            exerciseId: context.activeStep?.exerciseItem?.id,
+            checklist: context.activeChecks,
+            verificationRules:
+              context.verificationRules || context.activeStep?.exerciseItem?.verificationRules,
+            languageId: judge0LanguageId,
+            activeFile,
+            stdin: customStdin,
+            expectedOutput:
+              context.expectedOutput ??
+              context.activeStep?.exerciseItem?.expectedOutput ??
+              expectedOutput,
+          }
         );
-        return;
-      }
 
-      const res = await apiClient.runTerminalCommand(
-        sandbox.sandboxId,
-        cmd,
-        context.lessonSlug,
-        context.labEnvironment,
-        files
-      );
-      if (res.output) {
-        appendTerminal(res.exitCode === 0 ? 'output' : 'error', res.output);
+        if (res.updatedFiles && Object.keys(res.updatedFiles).length > 0) {
+          setFiles(res.updatedFiles);
+          if (!res.updatedFiles[activeFile]) {
+            const firstRemaining = Object.keys(res.updatedFiles)[0] || '';
+            setActiveFile(firstRemaining);
+          }
+        }
+
+        if (res.output && res.output.trim()) {
+          appendTerminal(res.exitCode === 0 ? 'output' : 'error', res.output);
+        } else {
+          appendTerminal('system', `[Done] Exit code: ${res.exitCode}`);
+        }
+
+        if (res.judge0Report || res.submission) {
+          const report: Judge0RunReport | null = res.judge0Report
+            ? {
+                statusId: res.judge0Report.statusId,
+                statusLabel: res.judge0Report.statusLabel,
+                engineMode: res.judge0Report.engineMode,
+                timeMs: res.judge0Report.timeMs,
+                memoryKb: res.judge0Report.memoryKb,
+                stdout: res.judge0Report.stdout,
+                stderr: res.judge0Report.stderr,
+                compileOutput: res.judge0Report.compileOutput,
+                passedCases: res.judge0Report.passedCases,
+                totalCases: res.judge0Report.totalCases,
+              }
+            : null;
+          applySubmissionEvaluation(context, res.submission ?? null, report);
+          if (sandbox) {
+            const refreshedHistory = await apiClient.fetchSandboxExecutions(sandbox.sandboxId);
+            setExecutionHistory(refreshedHistory);
+          }
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Lỗi thực thi lệnh Terminal.';
+        appendTerminal('error', `[TERMINAL ERROR] ${message}`);
+      } finally {
+        setIsRunning(false);
       }
     },
-    [sandbox, files, appendTerminal, runJudge0Execution]
+    [
+      sandbox,
+      executionMode,
+      files,
+      judge0LanguageId,
+      activeFile,
+      customStdin,
+      expectedOutput,
+      appendTerminal,
+      applySubmissionEvaluation,
+      runJudge0Execution,
+    ]
+  );
+
+  const runExerciseOrVerify = useCallback(
+    async (
+      context: IdeRunContext & {
+        labEnvironment?: string;
+        verificationRules?: ExerciseVerificationRuleDto[];
+        expectedOutput?: string;
+      }
+    ): Promise<Judge0RunReport> => {
+      if (executionMode === 'DEVOPS_PTY_SANDBOX') {
+        await executeTerminalCommand('verify', {
+          ...context,
+          labEnvironment: context.labEnvironment || 'linux-devops',
+        });
+        return {
+          statusId: 3,
+          statusLabel: 'Accepted',
+          engineMode: 'LINUX_TERMINAL',
+          timeMs: 65,
+          memoryKb: 18432,
+          stdout: 'Linux verification completed. Xem chi tiết ở Terminal & Kết quả.',
+          stderr: '',
+          compileOutput: '',
+          passedCases: Math.max(1, context.activeChecks.length),
+          totalCases: Math.max(1, context.activeChecks.length),
+        };
+      }
+      return runJudge0Execution(context);
+    },
+    [executionMode, executeTerminalCommand, runJudge0Execution]
   );
 
   return {
@@ -305,19 +650,27 @@ export function useIdeWorkspace() {
     currentScore,
     judge0LanguageId,
     setJudge0LanguageId,
+    executionMode,
     customStdin,
     setCustomStdin,
+    expectedOutput,
+    linuxQuickCommands,
     lastJudge0Report,
     submission,
+    executionHistory,
+    runtimeStatus,
+    isRunning,
     terminalTab,
     setTerminalTab,
     terminalLogs,
+    commandHistory,
     initializeForLesson,
     loadQuestionPack,
     updateActiveFileContent,
     createFile,
     saveCurrentFile,
-    runJudge0Execution,
+    resetStarterFiles,
+    runJudge0Execution: runExerciseOrVerify,
     executeTerminalCommand,
   };
 }

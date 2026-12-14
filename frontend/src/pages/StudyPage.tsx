@@ -7,7 +7,13 @@ import { WebIdeWorkspace } from '../components/ide/WebIdeWorkspace';
 import { SplitWorkspaceLayout } from '../components/layout/SplitWorkspaceLayout';
 import { LessonReadingView, type ReadingLevelFilter } from '../components/LessonReadingView';
 import type { CourseStepNode, Judge0RunReport, StudyCourse } from '../data/demoData';
-import type { LessonDetailDto, StudyNoteDto, SubmissionResultDto } from '../types/api';
+import type {
+  LessonDetailDto,
+  SandboxExecutionHistoryDto,
+  SandboxRuntimeStatusDto,
+  StudyNoteDto,
+  SubmissionResultDto,
+} from '../types/api';
 
 interface StudyPageProps {
   course: StudyCourse;
@@ -28,14 +34,22 @@ interface StudyPageProps {
   isDraggingCol: boolean;
   terminalHeightPx: number;
   isDraggingRow: boolean;
+  isTerminalExpanded?: boolean;
   files: Record<string, string>;
   activeFile: string;
   saveIndicator: string;
   judge0LanguageId: number;
+  executionMode: 'JUDGE0_EXECUTION' | 'DEVOPS_PTY_SANDBOX';
+  isRunning: boolean;
   terminalTab: TerminalTabKind;
   terminalLogs: TerminalLogLine[];
   workingDirectory: string;
   customStdin: string;
+  expectedOutput: string;
+  linuxQuickCommands: string[];
+  commandHistory: string[];
+  executionHistory: SandboxExecutionHistoryDto[];
+  runtimeStatus: SandboxRuntimeStatusDto | null;
   lastJudge0Report: Judge0RunReport | null;
   backendLive: boolean;
   activeChecks: string[];
@@ -58,12 +72,14 @@ interface StudyPageProps {
   onSyncKnowledgeBase: () => void;
   onStartDraggingCol: () => void;
   onStartDraggingRow: () => void;
+  onToggleTerminalExpand?: () => void;
   onSelectFile: (filePath: string) => void;
   onCreateFile: (fileName: string) => void;
   onChangeCode: (nextCode: string) => void;
   onSaveFile: () => void;
   onChangeLanguage: (languageId: number) => void;
   onRunTestsAndSubmit: () => void;
+  onResetStarter: () => void;
   onChangeTerminalTab: (tab: TerminalTabKind) => void;
   onChangeCustomStdin: (nextStdin: string) => void;
   onExecuteCommand: (command: string) => void;
@@ -87,14 +103,22 @@ export function StudyPage({
   isDraggingCol,
   terminalHeightPx,
   isDraggingRow,
+  isTerminalExpanded = false,
   files,
   activeFile,
   saveIndicator,
   judge0LanguageId,
+  executionMode,
+  isRunning,
   terminalTab,
   terminalLogs,
   workingDirectory,
   customStdin,
+  expectedOutput,
+  linuxQuickCommands,
+  commandHistory,
+  executionHistory,
+  runtimeStatus,
   lastJudge0Report,
   backendLive,
   activeChecks,
@@ -116,12 +140,14 @@ export function StudyPage({
   onSyncKnowledgeBase,
   onStartDraggingCol,
   onStartDraggingRow,
+  onToggleTerminalExpand,
   onSelectFile,
   onCreateFile,
   onChangeCode,
   onSaveFile,
   onChangeLanguage,
   onRunTestsAndSubmit,
+  onResetStarter,
   onChangeTerminalTab,
   onChangeCustomStdin,
   onExecuteCommand,
@@ -169,6 +195,8 @@ export function StudyPage({
                   passStates={passStates}
                   currentScore={currentScore}
                   isCompleted={isCompleted}
+                  isRunning={isRunning}
+                  executionMode={executionMode}
                   submission={submission}
                   onBackToReading={() => {
                     const readingStep = steps.find(
@@ -179,6 +207,7 @@ export function StudyPage({
                     }
                   }}
                   onRunTestsAndSubmit={onRunTestsAndSubmit}
+                  onResetStarter={onResetStarter}
                   onToggleCompleted={() => onToggleCompleted(activeStep.stepKey)}
                 />
               }
@@ -189,12 +218,21 @@ export function StudyPage({
                   activeFile={activeFile}
                   saveIndicator={saveIndicator}
                   judge0LanguageId={judge0LanguageId}
+                  executionMode={executionMode}
+                  isRunning={isRunning}
                   terminalHeightPx={terminalHeightPx}
                   isDraggingRow={isDraggingRow}
+                  isTerminalExpanded={isTerminalExpanded}
+                  onToggleTerminalExpand={onToggleTerminalExpand}
                   terminalTab={terminalTab}
                   terminalLogs={terminalLogs}
                   workingDirectory={workingDirectory}
                   customStdin={customStdin}
+                  expectedOutput={expectedOutput}
+                  linuxQuickCommands={linuxQuickCommands}
+                  commandHistory={commandHistory}
+                  executionHistory={executionHistory}
+                  runtimeStatus={runtimeStatus}
                   lastJudge0Report={lastJudge0Report}
                   backendLive={backendLive}
                   onSelectFile={onSelectFile}

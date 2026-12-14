@@ -4,7 +4,7 @@ export interface TerminalLogLine {
   text: string;
 }
 
-export type TerminalTabKind = 'pty' | 'stdin' | 'ports';
+export type TerminalTabKind = 'pty' | 'judge0' | 'stdin' | 'ports';
 
 export interface LabCheckRule {
   label: string;
