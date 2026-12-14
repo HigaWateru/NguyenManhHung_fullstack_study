@@ -8,7 +8,7 @@ Tài liệu này định nghĩa các quy ước bắt buộc dành cho lập tr�
 
 | Tài liệu | Vai trò |
 | :--- | :--- |
-| [`docs/SRS.md`](./docs/SRS.md) | Đặc tả yêu cầu phần mềm chuẩn (`v2.8.0`), kiến trúc Microservices, schema DB & API contracts. |
+| [`docs/SRS.md`](./docs/SRS.md) | Đặc tả yêu cầu phần mềm chuẩn (`v2.9.0`), kiến trúc Microservices, Cổng Quản trị `admin-frontend/`, schema DB & API contracts. |
 | [`docs/CHANGELOG.md`](./docs/CHANGELOG.md) | Nhật ký thay đổi & Quyết định Kiến trúc (**ADR**). |
 | [`docs/DEMO_SEED_GUIDE.md`](./docs/DEMO_SEED_GUIDE.md) | Tài khoản QA, mã mời (`PRIVATE_INVITE`), hướng dẫn nạp SQL Seed & 8 kịch bản kiểm thử. |
 | [`docs/CONFIGURATION_KEYS_GUIDE.md`](./docs/CONFIGURATION_KEYS_GUIDE.md) | Biến môi trường `.env`, khóa OAuth2, AI key, Supabase Pooler & RS256. |
@@ -19,12 +19,16 @@ Tài liệu này định nghĩa các quy ước bắt buộc dành cho lập tr�
 ## 2. Quy Ước Bảo Mật & Git (Hard Rules)
 
 1. **Không bao giờ commit dữ liệu nhạy cảm hoặc tri thức riêng:**
-   - Tuyệt đối không đưa `.env`, `*.pem`, `*.key`, `knowledge-base/`, `backend/**/bin/`, `backend/**/build/` vào git staging/commit (giữ nguyên trong `.gitignore`).
+   - Tuyệt đối không đưa `.env`, `*.pem`, `*.key`, `knowledge-base/`, `backend/**/bin/`, `backend/**/build/`, `frontend/node_modules/`, `frontend/dist/`, `admin-frontend/node_modules/`, `admin-frontend/dist/` vào git staging/commit (giữ nguyên trong `.gitignore`).
    - Toàn bộ cấu hình thật chỉ đặt trong `.env`; chỉ cập nhật khóa mẫu vào `.env.example`.
 2. **Chống lộ đề & kiểm soát quyền truy cập (IDOR / Question Bank):**
    - Các trường `expected_key_points`, `reference_answer`, `hidden_test_cases` chỉ tồn tại ở Backend, **tuyệt đối không** trả về API của `ROLE_LEARNER`.
    - API Gateway phải **strip mọi header `X-User-*`** từ client bên ngoài, chỉ verify JWT RS256 qua JWKS (`/.well-known/jwks.json`) rồi mới bơm `X-User-Id`, `X-User-Roles`, `X-Company-Id` xuống downstream services.
-3. **AI Prompt Injection & Judge0 / DevOps Guardrails:**
+3. **Bảo vệ Cổng Quản trị (`/api/v1/admin/**` & `admin-frontend/`):**
+   - Toàn bộ endpoint `/api/v1/admin/**` bắt buộc kiểm tra vai trò **`ROLE_ADMIN`** ở cả API Gateway lẫn tầng Controller/Service (`@PreAuthorize("hasRole('ADMIN')")` hoặc rule riêng trên `SecurityConfig`).
+   - **Cấm tự hạ quyền / tự khóa Admin cuối cùng:** Backend phải từ chối (`400`/`403` RFC 7807) nếu Admin tự đổi vai trò chính mình xuống thấp hơn `ROLE_ADMIN` hoặc khóa/hạ quyền tài khoản `ROLE_ADMIN` hoạt động cuối cùng.
+   - **Nhật ký kiểm toán (`auth.admin_audit_logs`):** Mọi thao tác thay đổi vai trò, khóa/mở khóa tài khoản, ép đăng xuất, duyệt doanh nghiệp hoặc xuất bản khóa học phải ghi append-only kèm `before_snapshot`, `after_snapshot` và `reason`.
+4. **AI Prompt Injection & Judge0 / DevOps Guardrails:**
    - Luôn bọc dữ liệu người dùng gửi cho LLM trong thẻ cách ly `<candidate_answer>` / `<candidate_code>`; giới hạn `@Tool` tối đa `maxToolSteps <= 5` và `30,000 tokens/phiên`.
    - **Judge0 CE:** chạy Linux `isolate`, `enable_network: false`, `cpu <= 5s`, `mem <= 256MB`.
    - **DevOps PTY Sandbox:** bắt buộc chạy qua runtime **Sysbox** (cấm tuyệt đối `--privileged`), giới hạn `<= 1 vCPU`, `<= 512MB-1GB RAM`, tự hủy sau 20 phút idle.
@@ -57,11 +61,14 @@ Tài liệu này định nghĩa các quy ước bắt buộc dành cho lập tr�
 
 ---
 
-## 4. Quy Ước Frontend (React 18 + TypeScript + Vite)
+## 4. Quy Ước Frontend (`frontend/` `:5173` & `admin-frontend/` `:5174` — React 18 + TypeScript + Vite)
 
-1. **Tách Auth linh hoạt cho Demo & Production:**
+1. **Kiến trúc 2 ứng dụng Frontend tách rời:**
+   - `frontend/` (cổng `5173`): Cổng Người học & Nhà tuyển dụng (`ROLE_LEARNER`, `ROLE_RECRUITER`).
+   - `admin-frontend/` (cổng `5174`): Cổng Quản trị Độc lập chỉ dành cho `ROLE_ADMIN`, dùng chung Gateway `:8080`, khóa truy cập ngoài `ROLE_ADMIN` ở cả UI Guard lẫn Backend API, và chia sẻ chung chuẩn thẩm mỹ `Architectural Mineral` + `UI Hygiene` bên dưới.
+2. **Tách Auth linh hoạt cho Demo & Production:**
    - Giữ cờ `VITE_USE_BACKEND_AUTH=false` mặc định cho bản UI demo độc lập (tài khoản seed sẵn trong `frontend/src/services/authService.ts`); đặt `true` khi tích hợp trực tiếp với Gateway `:8080` / `auth-service` `:8086`.
-2. **Thẩm mỹ Giao diện (`Architectural Mineral` Dark Craft):**
+3. **Thẩm mỹ Giao diện (`Architectural Mineral` Dark Craft):**
    - Nền chính: Architectural Mineral canvas (`--bg-mineral-canvas` `#0f1115`, `--bg-surface` `#14171e`, điểm nhấn Cobalt `#2563eb`, trạng thái đạt `#10b981`). Giữ khu vực Web IDE/Terminal lì, sắc nét cho tô màu cú pháp.
    - Font chữ: tối đa 2 họ font (**Plus Jakarta Sans** + **JetBrains Mono**), thang 3 cỡ chữ thân trang (`--text-heading`, `--text-body`, `--text-sm`), `font-variant-numeric: tabular-nums` cho số liệu, viết HOA đầu câu (Sentence case).
    - **Kiểm tra vệ sinh UI bắt buộc (`0` vi phạm trước khi hoàn thành):**
@@ -69,7 +76,7 @@ Tài liệu này định nghĩa các quy ước bắt buộc dành cho lập tr�
      - Không dùng dấu gạch ngang dài (`—`) hoặc ` – ` trong chuỗi hiển thị `.tsx` (`EM_DASH = 0`).
      - Không dùng cỡ chữ nhỏ hơn `13px` / `0.8125rem` (`TINY_FONT = 0`).
      - Không thêm badge/pill trang trí vô nghĩa hoặc thẻ lồng thẻ (nested cards).
-3. **Hiệu năng React:**
+4. **Hiệu năng React:**
    - Sử dụng `React.memo` cho danh sách nhiều dòng (File Tree), `useTransition` khi nạp bài học mới, và luôn cleanup `AbortController` trong `useEffect`.
 
 ---
@@ -79,10 +86,13 @@ Tài liệu này định nghĩa các quy ước bắt buộc dành cho lập tr�
 1. **Onboarding Lần Đầu Đăng Nhập:** Sau khi đăng nhập lần đầu (`onboardingCompleted = false`), điều hướng qua [`OnboardingPage.tsx`](./frontend/src/pages/OnboardingPage.tsx) để chọn Vị trí, Ngôn ngữ ưu tiên & Cấp độ.
 2. **Danh mục Khóa ôn (`CourseCatalogView.tsx`):**
    - Chỉ lọc theo **`Đề xuất cho bạn`**, **`Tất cả`**, **`Theo vị trí`**, **`Theo ngôn ngữ`**. **Không** tạo bộ lọc chung theo Công ty.
-   - Khóa ôn của Doanh nghiệp chỉ xuất hiện trong mục *"Khóa ôn công khai từ doanh nghiệp"* khi `visibility === 'COMPANY_PUBLIC'`; các khóa `COMPANY_PRIVATE` ẩn hoàn toàn khỏi danh mục chung.
-3. **Phòng học Course Player (`App.tsx`):**
+   - Khóa ôn của Doanh nghiệp chỉ xuất hiện trong mục *"Khóa ôn công khai từ doanh nghiệp"* khi `visibility === 'COMPANY_PUBLIC'` **và** `publish_status === 'PUBLISHED'`; các khóa `COMPANY_PRIVATE`, `DRAFT` hoặc `ARCHIVED` ẩn hoàn toàn khỏi danh mục người học.
+3. **Cơ chế Nguồn Kép Hybrid Nội dung (`KB_SYNC` vs `ADMIN_MANAGED`):**
+   - Bài đọc/bài tập đồng bộ từ `knowledge-base/` mặc định mang `content_source = 'KB_SYNC'`.
+   - Khi Admin tạo mới hoặc chỉnh sửa qua `admin-frontend/`, bản ghi chuyển sang `ADMIN_MANAGED` và **không bị ghi đè** bởi `POST /api/v1/knowledge-sync` trừ khi Admin chủ động gọi `reset-from-kb`.
+4. **Phòng học Course Player (`App.tsx`):**
    - Sidebar bên phải (`CourseCurriculumSidebar`) gom nhóm theo từng **Bài ôn** (`Study Unit`); mỗi Bài ôn tách riêng **trang Bài đọc + khung chờ Video (`LessonReadingView`)** và **các trang Bài tập Web IDE độc lập**, điều hướng qua thanh dưới đáy (`Bài trước` / `Bài tiếp theo`).
-4. **Ranh giới Thực thi Bài tập:**
+5. **Ranh giới Thực thi Bài tập:**
    - **Java / TypeScript / JavaScript / SQL:** biên dịch & chấm bài theo lượt trên **Judge0 CE** + Output Console (không dùng Judge0 làm shell tương tác).
    - **DevOps (`6-DevOps`):** dùng **Interactive PTY Terminal (`xterm.js` over WebSocket + `docker-java`/Sysbox + `hadolint` / `actionlint` / `nektos/act`)** chấm điểm bằng verification scripts qua `docker exec`.
 
@@ -91,11 +101,12 @@ Tài liệu này định nghĩa các quy ước bắt buộc dành cho lập tr�
 ## 6. Môi Trường Shell, Lệnh Kiểm Thử & Quy Trình Cập Nhật Tài Liệu
 
 - **Shell Windows PowerShell 5.1:** Không dùng `&&` hoặc `||`; luôn tách lệnh bằng `;` và kiểm tra `$LASTEXITCODE`.
-- **Kiểm tra bắt buộc sau mỗi lần sửa Frontend:**
+- **Kiểm tra bắt buộc sau mỗi lần sửa Frontend (tương ứng cho `frontend/` và `admin-frontend/` khi đã khởi tạo):**
   ```powershell
   .\frontend\node_modules\.bin\tsc.cmd -p .\frontend\tsconfig.json --noEmit
   npm --prefix ".\frontend" run build
   ```
+  *(Khi có thay đổi trong `admin-frontend/`: chạy `.\admin-frontend\node_modules\.bin\tsc.cmd -p .\admin-frontend\tsconfig.json --noEmit` và `npm --prefix ".\admin-frontend" run build`.)*
 - **Đồng bộ Tài liệu khi Thay đổi Nghiệp vụ / Kiến trúc:**
   - Mọi thay đổi về API, Schema, luồng nghiệp vụ hoặc kiến trúc phải được cập nhật đồng thời vào [`docs/SRS.md`](./docs/SRS.md) và ghi thêm mục ADR mới lên đầu [`docs/CHANGELOG.md`](./docs/CHANGELOG.md).
   - Nếu có thay đổi tài khoản hoặc luồng kiểm thử mẫu, cập nhật [`docs/DEMO_SEED_GUIDE.md`](./docs/DEMO_SEED_GUIDE.md) và script SQL tương ứng.

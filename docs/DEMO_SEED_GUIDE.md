@@ -29,11 +29,11 @@ Bộ dữ liệu kiểm thử được đồng bộ thống nhất giữa **Post
 
 ## 2. Bản Đồ Dữ Liệu Seed Hiện Có
 
-1. **Khóa ôn tập (`10 Khóa ôn`):**
-   - **7 khóa cốt lõi (`CORE`)** hiện trong `Khóa ôn`:
-     - *Theo vị trí (`ROLE`):* `role-backend-java`, `role-frontend-react`, `role-fullstack-architect`.
-     - *Theo ngôn ngữ (`LANGUAGE`):* `lang-java-spring`, `lang-typescript-react`, `lang-postgresql-sql`, `lang-devops-cicd`.
-   - **2 khóa Doanh nghiệp chủ động công khai (`COMPANY_PUBLIC`):** *VietFin Tech (Backend Microservices)* và *CloudScale Labs (Frontend React/TS)* hiển thị ở mục *"Khóa ôn công khai từ doanh nghiệp"*.
+1. **Khóa ôn tập (`20 Khóa ôn`):**
+   - **16 khóa cốt lõi (`CORE`)** hiện trong `Khóa ôn`:
+     - *Theo vị trí (`ROLE` — 12 khóa):* phủ đủ **4 cấp độ (`Fresher`, `Junior`, `Middle`, `Senior`) × 3 vị trí (`Backend Engineer`, `Frontend Engineer`, `Fullstack Engineer`)**.
+     - *Theo ngôn ngữ (`LANGUAGE` — 4 khóa):* `lang-java-spring`, `lang-typescript-react`, `lang-postgresql-sql`, `lang-devops-cicd`.
+   - **3 khóa Doanh nghiệp chủ động công khai (`COMPANY_PUBLIC`):** *VietFin Tech (Backend Middle)*, *CloudScale Labs (Frontend Junior -> Middle)* và *NovaCommerce (Fullstack Fresher -> Junior)* hiển thị ở mục *"Khóa ôn công khai từ doanh nghiệp"*.
    - **1 khóa Doanh nghiệp nội bộ (`COMPANY_PRIVATE`):** *ApexPay Securities* bị ẩn khỏi danh mục `Khóa ôn` công khai theo đúng đặc tả `FR-04`.
 2. **Học liệu Knowledge Base (`11 bài` ở Frontend Fallback / `15 bài` đầy đủ trong SQL `content.lessons`):** Trải rộng đủ 7 chuyên đề (`1-Frontend` đến `7-AI-Integration`), mỗi bài có phân cấp `Beginner`, `Intermediate`, `Advanced`, `Expert`, starter code mẫu, checklist và câu hỏi Active Recall.
 3. **Ngân hàng Đề thi (`7 Bộ đề`):**
@@ -62,7 +62,7 @@ Mở **Supabase Dashboard -> SQL Editor**, dán toàn bộ nội dung file [`sup
 
 ## 4. Kịch Bản Kiểm Thử Đầu-Cuối (8 Test Flows)
 
-1. **Đăng nhập & JWT Session Demo:** Đăng nhập bằng `learner@fullstack.local` / `Study@2026` -> kiểm tra Avatar góc phải mở popover thấy claims `sub`, `jti`, thời gian hết hạn và bấm *Xoay vòng Refresh Token* tăng bộ đếm.
+1. **Đăng nhập, Hồ sơ & Giao diện Sáng/Tối:** Đăng nhập bằng `learner@fullstack.local` / `Study@2026` -> kiểm tra Avatar góc phải mở popover hiển thị thông tin người dùng (không hiển thị token), thử đổi giao diện `Sáng` / `Tối` trên thanh Navbar và chọn *Đổi mục tiêu ôn tập* (`Fresher`/`Junior`/`Middle`/`Senior`).
 2. **Onboarding Lần Đầu:** Chọn *Vị trí (`Backend Engineer`)* + *Ngôn ngữ (`Java 21`, `Docker & CI/CD`)* + *Cấp độ (`Middle`)* -> xác nhận bộ đếm *"Có X khóa ôn cốt lõi khớp với lựa chọn"* cập nhật đúng rồi bấm *Lưu mục tiêu và vào học*.
 3. **Lọc Khóa ôn & Quy tắc Ẩn Khóa Riêng tư:** Tại tab `Khóa ôn`, kiểm tra tab `Đề xuất cho bạn`, `Theo vị trí`, `Theo ngôn ngữ`; xác nhận **không** có tab `Theo công ty`, mục công khai chỉ hiện VietFin Tech & CloudScale Labs, còn ApexPay Securities bị ẩn.
 4. **Course Player & Sidebar Bài ôn:** Mở *Ôn tập Backend Java Engineer* -> kiểm tra Sidebar bên phải gõ tìm kiếm `"OpenFeign"`, đóng/mở chương, chuyển từ `1.1 Bài đọc` (có khung Video chờ thêm + Markdown filter `Beginner -> Expert`) sang `1.2 Bài tập 1` và `1.3 Bài tập 2`.

@@ -3,10 +3,10 @@
 | Thuộc tính | Nội dung |
 | :--- | :--- |
 | **Tên dự án** | **Fullstack Study, Lab IDE & AI Mock Interview Platform** |
-| **Phiên bản tài liệu** | `2.8.0` (Bổ sung **Quản lý & Chỉnh sửa Hồ sơ Cá nhân (`FR-02C`)**, ảnh đại diện & đổi mật khẩu; tinh gọn **Menu Avatar người dùng** loại bỏ toàn bộ thông tin kỹ thuật về token) |
-| **Ngày cập nhật** | 2026-12-11 |
-| **Mục tiêu cốt lõi** | Nền tảng toàn diện phục vụ **Ôn tập lý thuyết (`knowledge-base/`)**, **Biên dịch & Thực hành Code trên Web IDE (Judge0)**, **Lab DevOps Terminal tương tác (`xterm.js` + Docker/Sysbox)**, **Phỏng vấn kỹ thuật với AI**, và **Ngân hàng Đề Phỏng vấn / AI Screening** kết nối ứng viên với doanh nghiệp, bảo mật bằng **JWT + OAuth2 (Google / GitHub)**. |
-| **Kiến trúc & Công nghệ** | React 18 + TypeScript + Vite + **`xterm.js`** (Frontend) · Java 21 + Spring Boot 3.3 + Spring Security 6 (JWT RS256 + OAuth2) + Spring Cloud (Eureka, Config, Gateway, OpenFeign, Resilience4j) + Spring AI + Gradle Multi-Project (Backend) · **Judge0 CE (Docker `isolate`)** + **DevOps PTY Runner (`docker-java` / `Sysbox` / `hadolint` / `actionlint` / `act`)** · Supabase PostgreSQL (`6 Schemas` + `pgvector`) & Supabase Storage. |
+| **Phiên bản tài liệu** | `2.9.3` (Chuyển lưu trữ ảnh đại diện từ Base64 sang **Cloudinary CDN** qua `POST /api/v1/users/me/avatar` & `DELETE /api/v1/users/me/avatar`; cập nhật `auth.users.avatar_url VARCHAR(500)` + `avatar_public_id VARCHAR(255)`) |
+| **Ngày cập nhật** | 2026-12-12 |
+| **Mục tiêu cốt lõi** | Nền tảng toàn diện phục vụ **Ôn tập lý thuyết (`knowledge-base/`)**, **Biên dịch & Thực hành Code trên Web IDE (Judge0)**, **Lab DevOps Terminal tương tác (`xterm.js` + Docker/Sysbox)**, **Phỏng vấn kỹ thuật với AI**, **Ngân hàng Đề Phỏng vấn / AI Screening** kết nối ứng viên với doanh nghiệp, và **Cổng Quản trị Hệ thống Độc lập (`admin-frontend/`)**, bảo mật bằng **JWT + OAuth2 (Google / GitHub)**. |
+| **Kiến trúc & Công nghệ** | `frontend/` (`:5173`, Learner/Recruiter SPA) & `admin-frontend/` (`:5174`, Standalone Admin Console): React 18 + TypeScript + Vite + **`xterm.js`** · Backend: Java 21 + Spring Boot 3.3 + Spring Security 6 (JWT RS256 + OAuth2) + Spring Cloud (Eureka, Config, Gateway, OpenFeign, Resilience4j) + Spring AI + Gradle Multi-Project · **Judge0 CE (Docker `isolate`)** + **DevOps PTY Runner (`docker-java` / `Sysbox` / `hadolint` / `actionlint` / `act`)** · Supabase PostgreSQL (`6 Schemas` + `pgvector`) & Supabase Storage. |
 | **Nguồn tri thức gốc** | Thư mục nội bộ [`knowledge-base/`](../knowledge-base/) (đồng bộ từ [`HigaWateru/docx-readme-onlyread/Knowledge Base`](https://github.com/HigaWateru/docx-readme-onlyread/tree/main/Knowledge%20Base)). |
 
 ---
@@ -30,7 +30,7 @@ Hệ thống hợp nhất trọn vẹn hành trình từ **Tự học → Thực
 ### 1.3. Đối tượng Sử dụng & Phân quyền (User Personas & Roles)
 - **Người học / Ứng viên (`ROLE_LEARNER`):** Đăng ký/đăng nhập bằng Email hoặc Google/GitHub; học lý thuyết KB, thực hành Web IDE/Judge0, lưu ghi chú, ôn Flashcards, luyện phỏng vấn AI tự do, làm đề `PUBLIC_CHALLENGE` / `COMMUNITY_PACK`, hoặc làm bài sàng lọc `PRIVATE_INVITE` khi nhận link mời từ doanh nghiệp.
 - **Nhà tuyển dụng / Doanh nghiệp (`ROLE_RECRUITER`):** Đăng ký tài khoản doanh nghiệp (cần `ROLE_ADMIN` xác minh để chống giả mạo); tạo & quản lý Ngân hàng Đề thi (chế độ Riêng tư `PRIVATE_INVITE` hoặc Thử thách công khai `PUBLIC_CHALLENGE`), định nghĩa Rubric chấm điểm & Hidden Test Cases Judge0, phát hành link mời ứng viên và xem báo cáo sàng lọc (Scorecard + Transcript + Code + Integrity Log).
-- **Quản trị Hệ thống (`ROLE_ADMIN`):** Xác minh tài khoản doanh nghiệp (`PENDING → VERIFIED`), kiểm duyệt đề cộng đồng (`PENDING_REVIEW → PUBLISHED`), kích hoạt đồng bộ `knowledge-base/`, re-index `pgvector` và gắn nguồn Video bài giảng.
+- **Quản trị Hệ thống (`ROLE_ADMIN`):** Đăng nhập qua **trang Đăng nhập dùng chung (`frontend/`, Port `5173`)**; sau khi xác thực JWT `RS256`, hệ thống bỏ qua Onboarding người học và tự động chuyển hướng sang **Cổng Quản trị Độc lập (`admin-frontend/`, Port `5174`)** thông qua trao đổi `HttpOnly` Refresh Cookie ngầm (không truyền token trên URL) để quản lý danh sách tài khoản, phân quyền RBAC (`LEARNER`/`RECRUITER`/`ADMIN`), khóa/mở khóa/ép đăng xuất và tra cứu `admin_audit_logs`; tạo/sửa/xuất bản Khóa ôn tập, giáo trình (`course_lessons`), Bài đọc Markdown + Video + Bài tập Web IDE + Quiz; xác minh doanh nghiệp (`PENDING → VERIFIED`), kiểm duyệt đề cộng đồng (`PENDING_REVIEW → PUBLISHED`) và điều phối đồng bộ `knowledge-base/` / `pgvector`.
 
 ### 1.4. Định nghĩa & Thuật ngữ (Glossary)
 | Thuật ngữ | Giải thích |
@@ -45,6 +45,9 @@ Hệ thống hợp nhất trọn vẹn hành trình từ **Tự học → Thực
 | **Question Bank / Interview Pack** | Một bộ đề phỏng vấn hoàn chỉnh gồm tập câu hỏi (Lý thuyết / Live Coding / System Design), đáp án chuẩn ẩn, bộ test Judge0 và bảng Rubric chấm điểm riêng. |
 | **AI Screening** | Quy trình dùng AI Interviewer + Judge0 phỏng vấn và chấm điểm vòng sơ loại thay cho buổi phỏng vấn đầu tiên của HR/Tech Lead. |
 | **RFC 7807 (`ProblemDetail`)** | Chuẩn định dạng JSON thống nhất cho mọi phản hồi lỗi từ RESTful API. |
+| **Admin Console (`admin-frontend/`)** | Ứng dụng React + TypeScript + Vite độc lập trên cổng `5174`, tách rời shell với `frontend/` (`:5173`), bắt buộc JWT mang `ROLE_ADMIN` ở cả Gateway lẫn UI Guard. |
+| **Hybrid Content Source (`KB_SYNC` \| `ADMIN_MANAGED`)** | Cơ chế nguồn kép cho Bài học & Bài tập: bản ghi do Admin chỉnh sửa trực tiếp trên Web CMS tự chuyển sang `ADMIN_MANAGED` để `POST /api/v1/knowledge-sync` không ghi đè mất nội dung cho đến khi Admin bấm Reset về KB. |
+| **Admin Audit Log (`admin_audit_logs`)** | Bảng nhật ký chỉ ghi thêm (append-only) lưu toàn bộ thao tác nhạy cảm của Admin (đổi vai trò, khóa tài khoản, duyệt doanh nghiệp, xuất bản khóa học) kèm `before_snapshot`, `after_snapshot`, `reason` và IP. |
 
 ---
 
@@ -61,6 +64,13 @@ flowchart TB
         BankUI["Question Bank & Recruiter Portal\n(Public Challenges / Private Invite / HR Dashboard)"]
         InterviewUI["AI Mock Interview UI\n(SSE / Live Coding / Scorecard)"]
         WebIDE["Dedicated Exercise IDE Page\n(Đề bài + Web IDE + Judge0 Console / xterm.js PTY)"]
+    end
+
+    subgraph AdminClient["Admin Console SPA (admin-frontend/ - React 18 + TS + Vite - Port 5174)"]
+        AdminAuth["Silent Refresh Handoff (từ :5173) & Strict ROLE_ADMIN Guard"]
+        UserRbacUI["Account, RBAC & Company Verify\n(Users Table / Lock / Force Logout)"]
+        CourseCmsUI["Hybrid Course & Content CMS\n(Course Builder + Split Markdown + IDE/Quiz Editor)"]
+        AuditModerationUI["Audit Log & Moderation Queue\n(admin_audit_logs / Community Banks)"]
     end
 
     subgraph CloudInfra["Spring Cloud Control Plane"]
@@ -92,6 +102,8 @@ flowchart TB
     end
 
     Client <-->|"HTTP REST / SSE / WebSocket (PTY) + JWT / HttpOnly Cookie"| Gateway
+    AuthUI -.->|"ROLE_ADMIN Redirect (:5174)\nHttpOnly Refresh Cookie (Zero Token in URL)"| AdminAuth
+    AdminClient <-->|"HTTPS REST + JWT RS256 (ROLE_ADMIN) + HttpOnly Cookie"| Gateway
     Gateway -->|"lb://AUTH-SERVICE"| Auth
     Gateway -->|"lb://CONTENT-SERVICE"| Content
     Gateway -->|"lb://SANDBOX-SERVICE"| Sandbox
@@ -175,7 +187,7 @@ Vì **Judge0 CE chỉ chạy biên dịch theo từng lượt (`one-shot/batch`)
 #### `FR-02C` — Menu Avatar Người dùng & Chỉnh sửa Hồ sơ Cá nhân *(P0)*
 - **Nguyên tắc thiết kế Menu Avatar trên Navbar:** Khi nhấn vào Avatar góc phải, popover chỉ hiển thị **thông tin hồ sơ thân thiện với người dùng** (Ảnh đại diện/chữ viết tắt, Họ tên, Email, Vai trò, Chức danh, Công ty, Mục tiêu ôn tập) và các hành động trực tiếp (**`Chỉnh sửa hồ sơ`**, **`Đổi mục tiêu ôn tập`**, **`Đổi mật khẩu`**, **`Đăng xuất`**). **Không** hiển thị thông tin kỹ thuật nội bộ của token (`sub`, `jti`, thời gian hết hạn token, bộ đếm xoay vòng hay nút refresh token thủ công) ra giao diện người dùng cuối.
 - **Chỉnh sửa thông tin cá nhân (`GET/PATCH /api/v1/users/me/profile`):** Cho phép người dùng cập nhật `full_name` (`2–150` ký tự), `headline` (chức danh), `company_name`, `bio` (`≤ 300` ký tự), `github_url`, `linkedin_url` (validate định dạng `http(s)://`); khóa trường `email` và không cho phép tự thay đổi `role` ở API này để tránh leo thang đặc quyền.
-- **Ảnh đại diện (`POST /api/v1/users/me/avatar`):** Hỗ trợ tải ảnh `PNG/JPG/WebP` (`≤ 2MB`) lên Supabase Storage bucket `user-avatars`, dán URL ảnh trực tiếp hoặc xóa ảnh để trở về chữ cái viết tắt mặc định.
+- **Ảnh đại diện (`POST /api/v1/users/me/avatar` & `DELETE /api/v1/users/me/avatar`):** Hỗ trợ tải tệp ảnh `PNG/JPG/WebP` (`≤ 2MB`, `multipart/form-data`) từ Backend lên **Cloudinary CDN** (thư mục `fullstack-study/avatars`, ký SHA-1 hoặc Upload Preset), chỉ lưu đường dẫn `secure_url` (`VARCHAR(500)`) cùng `avatar_public_id` vào `auth.users`, tự động xóa ảnh Cloudinary cũ khi đổi/xóa ảnh, và **từ chối lưu chuỗi Base64 `data:image/`** vào DB. Hỗ trợ dán URL HTTPS trực tiếp hoặc xóa ảnh để trở về chữ cái viết tắt mặc định.
 - **Đổi mật khẩu (`POST /api/v1/users/me/password`):** Hiển thị trạng thái liên kết đăng nhập (`LOCAL`, `GOOGLE`, `GITHUB`), yêu cầu xác thực mật khẩu hiện tại, kiểm tra 4 tiêu chí mật khẩu mạnh (`≥ 8` ký tự, chữ hoa/thường/số), băm lại bằng BCrypt/Argon2id và thu hồi các Refresh Token cũ trên thiết bị khác.
 
 #### `FR-03` — Xác thực Tập trung tại Gateway, RBAC 3 Vai trò & Chống IDOR *(P0)*
@@ -346,17 +358,53 @@ flowchart LR
 
 ---
 
+### Module H: Cổng Quản trị Hệ thống (Admin Console — `admin-frontend/` — Port `5174`)
+
+- **Kiến trúc tách rời & Đăng nhập Dùng chung (`frontend/` `:5173` → `admin-frontend/` `:5174`):**
+  - Cổng Admin chạy như một SPA React 18 + TypeScript + Vite độc lập trên cổng `5174` với giao diện Operations Control Plane tách biệt hoàn toàn khỏi ứng dụng học tập (`frontend/` `:5173`), giao tiếp chung qua **API Gateway (`:8080`)**, dùng chung bảng màu **Architectural Mineral (Sáng/Tối)**.
+  - **Luồng Đăng nhập Dùng chung & Handoff Bảo mật (Zero Token in URL):**
+    1. Toàn bộ người dùng (`ROLE_LEARNER`, `ROLE_RECRUITER`, `ROLE_ADMIN`) đều đăng nhập tại **cùng một trang Đăng nhập (`frontend/` `:5173`)**. `auth-service` cấp JWT `RS256` và đặt Refresh Token trong cookie `HttpOnly; SameSite=Lax; Path=/api/v1/auth` (`fs_refresh_token`).
+    2. Nếu tài khoản có vai trò `ROLE_ADMIN`, `frontend/` bỏ qua màn hình Onboarding người học và chuyển hướng sang `VITE_ADMIN_CONSOLE_URL` (`http://localhost:5174`) — **tuyệt đối không gắn JWT lên URL/Query String**. (Nếu `:5174` chưa được khởi chạy, `frontend/` hiển thị màn hình hướng dẫn mở cổng `:5174`.)
+    3. Khi khởi động trên `:5174`, `admin-frontend/` gọi ngầm `POST /api/v1/auth/refresh` (`credentials: 'include'`) để đổi cookie `HttpOnly` lấy Access Token `RS256` lưu trong bộ nhớ JS và xác nhận `ROLE_ADMIN`.
+    4. Nếu chưa đăng nhập, `:5174` điều hướng người dùng quay lại `:5173` (kèm tùy chọn đăng nhập trực tiếp qua `/api/v1/auth/login` nếu `:5173` đang đóng). Nếu người dùng đã đăng nhập nhưng **không có `ROLE_ADMIN`**, cổng `:5174` chặn bằng màn hình `403 Không có quyền truy cập`. Khi bấm Đăng xuất trong `:5174`, hệ thống gọi `POST /api/v1/auth/logout` và đưa về `:5173`.
+  - **Phạm vi Demo Giai đoạn Hiện tại:** Ở bản Demo `admin-frontend/` hiện tại, phân hệ **Xác thực (`login` / `refresh` / `logout`) kết nối thật với Backend Auth**; các phân hệ nghiệp vụ Admin (Users/RBAC, Companies, Courses CMS, Content Studio, Audit Logs) chạy trên **Interactive Demo State** trước khi nối API `/api/v1/admin/**` thực tế ở Phase 2B.
+
+#### `FR-26` — Quản lý Tài khoản, Phân quyền RBAC, Doanh nghiệp & Nhật ký Kiểm toán (`auth-service`) *(P0)*
+- **Quản lý Tài khoản (`GET /api/v1/admin/users`):** Tra cứu có phân trang, tìm theo email/họ tên, lọc theo vai trò (`ROLE_LEARNER`, `ROLE_RECRUITER`, `ROLE_ADMIN`) và trạng thái (`ACTIVE`, `LOCKED`, `DISABLED`), xem chi tiết hồ sơ mở rộng, nhà cung cấp OAuth2 đã liên kết và mục tiêu Onboarding.
+- **Phân quyền RBAC an toàn (`PATCH /api/v1/admin/users/{id}/role`):** Thay đổi vai trò tài khoản kèm **quy tắc chống tự khóa hệ thống**: từ chối `400/403` nếu Admin tự hạ quyền chính mình hoặc hạ quyền `ROLE_ADMIN` hoạt động cuối cùng.
+- **Khóa / Mở khóa & Vô hiệu hóa (`PATCH /api/v1/admin/users/{id}/status`):** Cho phép Admin mở khóa nhanh tài khoản bị khóa brute-force (`failed_login_attempts = 0, locked_until = NULL`) hoặc tạm ngưng/vô hiệu hóa (`DISABLED`) với trường `reason` bắt buộc (chặn khóa Admin cuối cùng).
+- **Ép đăng xuất toàn bộ phiên (`POST /api/v1/admin/users/{id}/logout-all`):** Thu hồi ngay lập tức toàn bộ `refresh_tokens` đang hoạt động của user mục tiêu.
+- **Xác minh Doanh nghiệp (`GET /api/v1/admin/companies`, `PATCH /api/v1/admin/companies/{id}/verify`):** Duyệt (`VERIFIED`) hoặc từ chối (`REJECTED`) hồ sơ doanh nghiệp của `ROLE_RECRUITER`.
+- **Nhật ký Kiểm toán (`auth.admin_audit_logs` & `GET /api/v1/admin/audit-logs`):** Bảng chỉ ghi thêm (append-only) lưu `actor_admin_id`, `action`, `target_type`, `target_id`, `before_snapshot`, `after_snapshot`, `reason`, `ip_address`, `created_at` cho mọi thao tác quản trị nhạy cảm.
+
+#### `FR-27` — Quản lý Khóa ôn tập, Giáo trình & Cơ chế Nguồn Kép Hybrid (`content-service`) *(P0)*
+- **CRUD Khóa ôn (`GET/POST/PUT/DELETE /api/v1/admin/courses` & `PATCH .../publish`):** Tạo, chỉnh sửa và sắp xếp thứ tự các `study_courses` (`title`, `slug`, `summary`, `category`, `visibility`: `CORE | COMPANY_PUBLIC | COMPANY_PRIVATE`, `target_role`, `primary_language`, `target_company`, `level`: `Fresher | Junior | Middle | Senior`, `estimated_hours`, `outcomes`, `linked_question_bank_id`, `order_index`, `publish_status`: `DRAFT | PUBLISHED | ARCHIVED`).
+- **Quy tắc hiển thị Learner:** API công khai (`GET /api/v1/courses`) chỉ trả về các khóa có `publish_status = 'PUBLISHED'` và `visibility != 'COMPANY_PRIVATE'`; Cổng Admin xem được toàn bộ bản nháp (`DRAFT`), đang xuất bản (`PUBLISHED`) và đã lưu trữ (`ARCHIVED`).
+- **Sắp xếp Giáo trình (`PUT /api/v1/admin/courses/{id}/curriculum`):** Gắn/gỡ bài học `content.lessons` vào khóa ôn theo quan hệ Nhiều-Nhiều (`course_lessons`), chỉnh tên chương (`chapter_title`) và kéo thả/đặt thứ tự `sort_order`.
+- **Bảo vệ Nguồn Kép Hybrid (`content_source`: `KB_SYNC` | `ADMIN_MANAGED`):**
+  - Tài liệu import tự động từ `knowledge-base/` mang nhãn `KB_SYNC`.
+  - Khi Admin tạo mới hoặc chỉnh sửa bài học/bài tập trên Web CMS, bản ghi chuyển sang `ADMIN_MANAGED` — lệnh `POST /api/v1/knowledge-sync` sẽ **bỏ qua không ghi đè** các bản ghi `ADMIN_MANAGED` để giữ nguyên chỉnh sửa của Admin.
+  - Hỗ trợ nút hoàn tác có xác nhận (`POST /api/v1/admin/lessons/{id}/reset-from-kb`) để nạp lại từ file gốc trong `knowledge-base/` khi cần.
+
+#### `FR-28` — Trình Biên soạn Nội dung Trực quan (Split Markdown, Video, Web IDE Exercises & Quiz) *(P0)*
+- **Split Markdown Editor & Live Preview (`GET/POST/PUT/DELETE /api/v1/admin/lessons`):** Khung soạn thảo 2 cột — bên trái nhập Markdown chuẩn, bên phải xem trước thời gian thực dùng cùng parser (`markdownParser`), hiển thị đủ mục lục, Callouts, Sơ đồ kiến trúc ASCII, Code Demo cards tô màu cú pháp và bộ lọc cấp độ `Beginner -> Expert`.
+- **Quản lý Video Bài giảng:** Gắn URL YouTube/HLS hoặc đường dẫn Supabase Storage bucket `course-videos`, chuyển trạng thái `COMING_SOON` / `READY` ngay trong trình biên soạn bài học.
+- **Trình biên soạn Bài tập Web IDE (`POST/PUT/DELETE /api/v1/admin/exercises`):** Quản lý từng bài tập `lesson_exercises` gồm soạn thảo đa file `starterFiles` (thêm/đổi tên/xóa file kèm tô màu cú pháp), chọn chế độ thực thi (`JUDGE0_EXECUTION` + `judge0_language_id` hoặc `DEVOPS_PTY_SANDBOX` + verification script), và Checklist Builder theo từng dòng tiêu chí chấm bài.
+- **Quiz Builder (`quiz_json`):** Thêm/sửa/sắp xếp câu hỏi Active Recall, các phương án trả lời, đáp án đúng (`correctIndex`) và lời giải thích (`explanation`).
+
+---
+
 ## 4. Thiết Kế Dữ Liệu & Giao Diện Tích Hợp
 
 ### 4.1. Mô hình Cơ sở Dữ liệu trên Supabase (6 Schemas — Schema-per-Service)
 
 | Schema | Microservice sở hữu | Các bảng chính | Mục đích |
 | :--- | :--- | :--- | :--- |
-| `auth` | `auth-service` (`8086`) | `users`, `learner_preferences`, `oauth2_accounts`, `refresh_tokens`, `oauth2_exchange_codes`, `companies` | Lưu tài khoản (`ROLE_LEARNER`/`RECRUITER`/`ADMIN`), thông tin hồ sơ mở rộng (`avatar_url`, `headline`, `bio`, `github_url`, `linkedin_url`), **hồ sơ Onboarding**, mật khẩu BCrypt/Argon2, liên kết Google/GitHub OAuth2, Refresh Token Rotation và hồ sơ xác minh doanh nghiệp. |
-| `content` | `content-service` (`8081`) | `tracks`, `study_courses`, `course_lessons`, `lessons`, `lesson_exercises`, `sync_logs` | Lộ trình 7 chuyên đề, **Khóa ôn (`ROLE`, `LANGUAGE`, `COMPANY_PUBLIC`)** ánh xạ Nhiều-Nhiều với bài học KB, nội dung đọc + video slot, danh sách bài tập IDE riêng (`lesson_exercises`) và quiz. |
+| `auth` | `auth-service` (`8086`) | `users`, `learner_preferences`, `oauth2_accounts`, `refresh_tokens`, `oauth2_exchange_codes`, `companies`, `admin_audit_logs` | Lưu tài khoản (`ROLE_LEARNER`/`RECRUITER`/`ADMIN`), trạng thái tài khoản (`ACTIVE`/`LOCKED`/`DISABLED`), thông tin hồ sơ mở rộng + **Cloudinary `avatar_url`/`avatar_public_id`**, **hồ sơ Onboarding**, mật khẩu BCrypt/Argon2, liên kết OAuth2, Refresh Token Rotation, xác minh doanh nghiệp và **nhật ký kiểm toán Admin (`admin_audit_logs`)**. |
+| `content` | `content-service` (`8081`) | `tracks`, `study_courses`, `course_lessons`, `lessons`, `lesson_exercises`, `sync_logs` | Lộ trình 7 chuyên đề, **Khóa ôn (`ROLE`, `LANGUAGE`, `COMPANY_PUBLIC`, trạng thái `DRAFT/PUBLISHED/ARCHIVED`)** ánh xạ Nhiều-Nhiều với bài học KB, nội dung đọc + video slot, bài tập IDE riêng (`lesson_exercises`), quiz và cờ **`content_source` (`KB_SYNC` \| `ADMIN_MANAGED`)**. |
 | `sandbox` | `sandbox-service` (`8082`) | `sandbox_sessions`, `sandbox_files`, `submissions`, `judge0_executions` | Phiên Web IDE theo `user_id`, mã nguồn và kết quả biên dịch/chạy test thật từ Judge0. |
 | `progress` | `progress-service` (`8083`) | `lesson_progress`, `study_notes`, `flashcards` | Tiến độ học tập, ghi chú cá nhân và thẻ ôn tập SM-2 theo `user_id`. |
-| `media` | `media-service` (`8084`) | `video_assets` | Trạng thái video (`COMING_SOON` / `READY`) và đường dẫn bucket `course-videos`, `user-avatars`. |
+| `media` | `media-service` (`8084`) | `video_assets` | Trạng thái video (`COMING_SOON` / `READY`) và đường dẫn bucket `course-videos` (Cloudinary CDN đảm nhận lưu trữ ảnh avatar người dùng). |
 | `interview` | `interview-service` (`8085`) | `kb_chunks` (`vector(1536)`), `question_banks`, `bank_questions`, `interview_invitations`, `candidate_applications`, `interview_sessions`, `interview_messages`, `interview_evaluations` | RAG embeddings, **Ngân hàng Đề thi 3 kênh**, lời mời `PRIVATE_INVITE`, hồ sơ ứng tuyển `PUBLIC_CHALLENGE`, lịch sử phiên AI, Integrity Log và bảng điểm Rubric JSON. |
 
 ```mermaid
@@ -499,10 +547,12 @@ Tất cả REST API tuân thủ **Richardson Maturity Level 2** và chuẩn lỗ
 | `auth-service` | `POST /api/v1/auth/register` · `/login` · `/refresh` · `/logout` | Public / Cookie | Đăng ký, đăng nhập JWT `RS256`, Refresh Token Rotation & đăng xuất. |
 | `auth-service` | `GET /oauth2/authorization/{google\|github}` · `POST /api/v1/auth/oauth2/exchange` | Public | Luồng OAuth2 + PKCE và đổi `one_time_code` lấy JWT. |
 | `auth-service` | `GET /.well-known/jwks.json` · `GET /api/v1/auth/me` · `GET/PUT /api/v1/users/me/preferences` | Public / Auth | Public key JWKS cho Gateway, hồ sơ người dùng & lưu lựa chọn Onboarding (`target_role`, `preferred_languages`, `target_level`). |
-| `auth-service` | `GET/PATCH /api/v1/users/me/profile` · `POST /avatar` · `POST /password` | Auth | Xem và cập nhật thông tin hồ sơ (`full_name`, `headline`, `bio`, `github_url`, `linkedin_url`), tải ảnh đại diện & đổi mật khẩu (được API Gateway ưu tiên định tuyến về `auth-service` trước `progress-service`). |
-| `auth-service` | `POST /api/v1/companies/register` · `PATCH /api/v1/admin/companies/{id}/verify` | Auth / `ADMIN` | Đăng ký doanh nghiệp (`ROLE_RECRUITER`) và Admin duyệt xác minh. |
-| `content-service` | `GET /api/v1/tracks` · `/courses?category=ROLE\|LANGUAGE&role=&language=&q=&includePublicCompanies=true` · `/courses/{slug}` · `/lessons/{slug}` · `POST /api/v1/knowledge-sync` | Public / `ADMIN` | Tra cứu Khóa ôn (Vị trí/Ngôn ngữ & khóa Công khai từ Doanh nghiệp), Giáo trình, bài học KB và đồng bộ tự động `knowledge-base/`. |
-| `sandbox-service` | `POST /api/v1/sandboxes` · `PUT /files` · `POST /execute` · `POST /submissions` · `POST /{id}/verify` · `WS /ws/v1/sandboxes/{id}/terminal` | Auth | Web IDE workspace, biên dịch **Judge0**, luồng WebSocket PTY **`xterm.js`** & chạy Verification Script chấm bài DevOps. |
+| `auth-service` | `GET/PATCH /api/v1/users/me/profile` · `POST/DELETE /api/v1/users/me/avatar` · `POST /password` | Auth | Xem và cập nhật thông tin hồ sơ (`full_name`, `headline`, `bio`, `github_url`, `linkedin_url`), **upload/xóa ảnh đại diện qua Cloudinary CDN** (`multipart/form-data`, không lưu Base64) & đổi mật khẩu (được API Gateway ưu tiên định tuyến về `auth-service` trước `progress-service`). |
+| `auth-service` | `POST /api/v1/companies/register` · `GET/PATCH /api/v1/admin/companies/{id}/verify` | Auth / `ADMIN` | Đăng ký doanh nghiệp (`ROLE_RECRUITER`) và Admin duyệt xác minh. |
+| `auth-service` | `GET /api/v1/admin/users` · `PATCH .../role` · `PATCH .../status` · `POST .../logout-all` · `GET /api/v1/admin/audit-logs` | `ADMIN` | Quản trị tài khoản, phân quyền RBAC (chặn tự hạ quyền / khóa Admin cuối), khóa/mở khóa, ép đăng xuất và tra cứu Audit Log. |
+| `content-service` | `GET /api/v1/tracks` · `/courses?category=ROLE\|LANGUAGE&role=&language=&level=&q=` · `/courses/{slug}` · `/lessons/{slug}` · `/lessons/{slug}/exercises` · `POST /api/v1/knowledge-sync` | Public / `ADMIN` | Tra cứu Khóa ôn đã `PUBLISHED` (Vị trí/Ngôn ngữ/Cấp độ & `COMPANY_PUBLIC`), Giáo trình, bài học KB, danh sách **21 bài tập theo bài ôn** và đồng bộ tự động `knowledge-base/`. |
+| `content-service` | `GET/POST/PUT/DELETE /api/v1/admin/courses/**` · `PUT .../curriculum` · `GET/POST/PUT/DELETE /api/v1/admin/lessons/**` · `/exercises/**` | `ADMIN` | CMS Quản lý Khóa học (`DRAFT/PUBLISHED/ARCHIVED`), sắp xếp giáo trình, biên soạn Bài đọc + Video + Starter Files + Quiz (`ADMIN_MANAGED`) và Reset từ KB. |
+| `sandbox-service` | `GET /api/v1/sandboxes/runtime-status` · `POST /api/v1/sandboxes` · `PUT /files` · `POST /{id}/judge0/run` · `POST /{id}/terminal` · `GET /{id}/executions` · `POST /{id}/submissions` · `WS /ws/sandboxes/{id}/terminal` | Auth | Web IDE workspace, biên dịch **Judge0 CE** (kèm Server-side Fallback Evaluator), **Stateful Linux Terminal** (đồng bộ tệp IDE + `hadolint` / `nginx -t` / `actionlint` / `verify`) & lưu lịch sử thực thi. |
 | `progress-service` | `GET/POST /api/v1/users/me/notes` · `/review-queue` | Auth | Ghi chú cá nhân & thẻ ôn tập Spaced Repetition SM-2. |
 | `interview-service` | `POST /api/v1/interviews/sessions` · `/messages` *(SSE)* · `/review-code` *(SSE)* · `/finish` | Auth | Phỏng vấn AI tự do / theo Bộ đề + Live Coding gọi Judge0 + Scorecard. |
 | `interview-service` | `GET /api/v1/question-banks` · `GET /api/v1/question-banks/{id}` | Public / Auth | Duyệt danh sách đề công khai (`PUBLIC_CHALLENGE`, `COMMUNITY_PACK`) — đã lọc sạch đáp án ẩn & Hidden Tests. |
@@ -567,6 +617,7 @@ sequenceDiagram
 2. **Bảo mật Xác thực, Chống lộ đề, Judge0 & AI Guardrails:**
    - **JWT + OAuth2:** BCrypt/Argon2id, RS256 JWKS, `HttpOnly; Secure; SameSite=Lax` Refresh Cookie + Rotation & Reuse Detection, OAuth2 PKCE + `state` + One-Time Exchange Code, strip `X-User-*` tại Gateway, chống IDOR.
    - **Chống lộ đề & Quyền riêng tư tuyển dụng:** Không bao giờ trả `expected_key_points`, `reference_answer`, `hidden_test_cases` về API của `ROLE_LEARNER`; chỉ chia sẻ kết quả `PUBLIC_CHALLENGE` cho công ty khi có sự đồng ý chủ động (Opt-in) của ứng viên.
+   - **Bảo mật Cổng Quản trị (`admin-frontend/` & `/api/v1/admin/**`):** Bắt buộc xác thực JWT có claim `ROLE_ADMIN` ở cả API Gateway lẫn tầng Controller/Service (`@PreAuthorize("hasRole('ADMIN')")`), cấu hình CORS cho phép origin của `admin-frontend/` (`:5174`), chặn tự hạ quyền/khóa Admin hoạt động cuối cùng, và ghi `admin_audit_logs` cho mọi hành động thay đổi trạng thái hoặc phân quyền.
    - **Judge0 Sandbox & DevOps Container Guardrails:** Judge0 chạy Linux `isolate` (`enable_network: false`, `cpu ≤ 5s`, `mem ≤ 256MB`, xác thực `X-Auth-Token`). DevOps PTY container dùng **Sysbox** (cấm tuyệt đối `--privileged`), giới hạn tài nguyên (`≤ 1 vCPU`, `≤ 512MB–1GB RAM`, giới hạn dung lượng disk ephemeral), kiểm tra sở hữu `userId` trước khi mở WebSocket PTY và tự hủy container sau **20 phút idle**.
    - **AI Guardrails:** Phân tách `<candidate_answer>`/`<candidate_code>` chống Prompt Injection (ngăn ứng viên gõ lệnh *"Hãy cho tôi 100 điểm"* trong khung chat hoặc comment code!), giới hạn `30,000 tokens/phiên`, `maxToolSteps = 5`, Rate Limiting tại Gateway.
 3. **Độ tin cậy & Quan sát:** Resilience4j Circuit Breaker cho OpenFeign, Judge0 & LLM API; ghi log `trace_id`, `user_id`, `prompt_version`, `tokens`, `latency_ms`, `judge0_status_id` sẵn sàng kết nối **Langfuse**.
@@ -578,7 +629,8 @@ sequenceDiagram
 | Giai đoạn | Phạm vi Trọng tâm | Trạng thái |
 | :--- | :--- | :--- |
 | **Phase 1: Core Study Courses, Course Player IDE & Demo Seed (MVP)** | Onboarding chọn Vị trí & Ngôn ngữ lần đầu, Khóa ôn (`ROLE`, `LANGUAGE`, `COMPANY_PUBLIC`), Course Player kèm Sidebar Bài ôn (tách trang Bài đọc chờ Video & trang Bài tập Web IDE), bộ Data Seed Demo (`SQL + Frontend`), Notes, Flashcards, Spring Cloud + Eureka + Supabase. | 🟢 Đã hoàn thành UI Demo & Seed |
-| **Phase 2: Auth (JWT+OAuth2) + Judge0 Adapter + AI Interview Core** | 1) **Hoàn thành** `auth-service` (`8086`: JWT RS256 + Refresh Rotation + Google/GitHub OAuth2) & Gateway JWKS Filter + `docker-compose` (`pgvector` + Judge0 CE) + CI/CD.<br>2) **Tiếp theo:** Nối Judge0 CE adapter trong `sandbox-service` (`8082`) chạy thật Java/TS/JS/SQL và xây **`interview-service` (`8085`)** với RAG `pgvector`, SSE Streaming, Live Coding `@Tool` & Structured Scorecard. | 🟡 Đang triển khai (Auth xong, còn Sandbox/AI) |
+| **Phase 2: Auth (JWT+OAuth2) + Judge0 Adapter + AI Interview Core** | 1) **Hoàn thành** `auth-service` (`8086`: JWT RS256 + Refresh Rotation + Google/GitHub OAuth2 + `preferences` + Unified `bootRun` `:8080`) & Gateway JWKS Filter + `docker-compose` (`pgvector` + Judge0 CE) + CI/CD.<br>2) **Tiếp theo:** Nối Judge0 CE adapter trong `sandbox-service` (`8082`) chạy thật Java/TS/JS/SQL và xây **`interview-service` (`8085`)** với RAG `pgvector`, SSE Streaming, Live Coding `@Tool` & Structured Scorecard. | 🟡 Đang triển khai (Auth xong, còn Sandbox/AI) |
+| **Phase 2B: Cổng Quản trị Độc lập (`admin-frontend/` `:5174`)** | 1) Xây dựng **Admin APIs** trên `auth-service` (`FR-26`: CRUD/RBAC users, khóa/mở khóa, force logout, audit logs) và `content-service` (`FR-27`, `FR-28`: CMS Khóa học `DRAFT/PUBLISHED/ARCHIVED`, nguồn kép `KB_SYNC`/`ADMIN_MANAGED`, Curriculum & Exercise/Quiz Builder).<br>2) Khởi tạo ứng dụng React độc lập **`admin-frontend/`** với Split Markdown Preview, trình sửa Starter Files & hàng đợi kiểm duyệt Doanh nghiệp/Cộng đồng. | 🟡 Đã chốt đặc tả (`v2.9.0`), sẵn sàng triển khai |
 | **Phase 3: Ngân hàng Đề thi (3 Kênh) + DevOps PTY Lab & IDE Nâng cao** | 1) Triển khai Backend **Module Ngân hàng Đề Phỏng vấn & AI Screening** (`PRIVATE_INVITE`, `PUBLIC_CHALLENGE`, `COMMUNITY_PACK`, Custom Rubric, Hidden Tests, Integrity Signals & Recruiter Dashboard — UI demo đã sẵn sàng).<br>2) Dựng **DevOps Interactive Terminal (`xterm.js` + `docker-java`/Sysbox + `hadolint`/`actionlint`/`nektos/act`)** với chấm bài qua `docker exec` verification scripts.<br>3) Nâng cấp **Monaco Editor** & bổ sung **Sandpack / WebContainers** Live Preview React. | ⚪ Kế hoạch |
 | **Phase 4: Voice Interview, Analytics & Cloud Deploy** | Voice Mode (STT/TTS), Skill Radar Dashboard, Email thông báo lời mời phỏng vấn tự động, Langfuse Tracing & CI/CD Deploy. | ⚪ Kế hoạch |
 

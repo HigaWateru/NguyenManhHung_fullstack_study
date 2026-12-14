@@ -4,6 +4,162 @@ Tài liệu này theo dõi toàn bộ lịch sử thay đổi thiết kế và m
 
 ---
 
+## [v0.20.0] - 2026-12-14 — Nâng Cấp Trình Soạn Thảo Web IDE Lên Monaco Editor Chuẩn Thư Viện
+
+### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #20)
+- Trình gợi ý mã nguồn tự viết trước đây (`codeSuggestions.ts` trên `<textarea>`) còn thiếu từ khóa/method chuẩn thư viện, không phân tích AST/type thực tế cho TypeScript/JavaScript/React và dễ gây khó chịu khi gõ nhanh hoặc nhấn `Enter`.
+- Tích hợp **Monaco Editor** (`@monaco-editor/react` + `monaco-editor`) đóng gói nội bộ qua Vite 5 Web Workers (không phụ thuộc CDN ngoài), mang lại trải nghiệm IntelliSense chuẩn VS Code kèm bảng gợi ý chuyên biệt cho hệ sinh thái bài ôn của dự án.
+
+### ✨ Các thành phần thêm mới & nâng cấp (Added / Changed)
+1. **Cấu hình Monaco Local Workers & TypeScript/React Language Service (`frontend/src/utils/monacoSetup.ts`):**
+   - Nạp trực tiếp `editor.worker`, `ts.worker`, `json.worker`, `css.worker`, `html.worker` qua Vite `?worker`; định nghĩa theme `'mineral-dark'` đồng nhất bảng màu `#131722` / Cobalt `#2563eb`.
+   - Khai báo `addExtraLib` định nghĩa kiểu cốt lõi của `react` (`useState`, `useEffect`, `useMemo`, `useCallback`, `useRef`, `useTransition`, `memo`, event types) để các bài ôn React/TypeScript có đầy đủ gợi ý & signature help.
+2. **Completion Providers Theo Thư Viện (`frontend/src/utils/monacoProviders.ts`):**
+   - Đăng ký `CompletionItemProvider` chuẩn snippet cho **Java 21 / Spring Boot / OpenFeign / JPA / Resilience4j** (`System.out.`, `Collectors.`, `Optional.`, `Executors.`, `CompletableFuture.`, annotations `@RestController`, `@FeignClient`, `@BatchSize`, `@DynamicUpdate`, `@CircuitBreaker`...), **PostgreSQL SQL** (`FOR UPDATE`, `EXPLAIN (ANALYZE, BUFFERS)`, `CREATE INDEX`, Window functions), **Dockerfile**, **YAML** (GitHub Actions + Docker Compose), **Nginx** và **Gradle Kotlin DSL**.
+3. **Thay thế `IdeCodeEditor.tsx` (`@monaco-editor/react`):**
+   - Đặt `fontLigatures: false` giữ tách nét `===`, `!==`, `=>`; bật `acceptSuggestionOnCommitCharacter: false`, `acceptSuggestionOnEnter: 'smart'`, `fixedOverflowWidgets: true` và đồng bộ các file trong workspace qua Monaco Model URI.
+   - Giữ phím tắt `Ctrl+S` (Lưu), `Ctrl+Enter` (Chạy kiểm thử) và thanh trạng thái `Ln, Col`.
+
+---
+
+## [v0.19.0] - 2026-12-14 — Tối Ưu Web IDE: Gợi Ý Code Thông Minh, Kết Quả Terminal & Tắt Ligatures (`===`)
+
+### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #19)
+- Trình soạn thảo Web IDE (`IdeCodeEditor`) trước đây chỉ là `<textarea>` thuần chưa có gợi ý cú pháp (`suggest code`), font `JetBrains Mono` bật mặc định OpenType ligatures khiến chuỗi `===`, `!==`, `=>`, `<=`, `>=` bị nối nét gây khó phân biệt, và khi chạy bài tập hoặc gõ lệnh trong lúc sandbox đang khởi tạo/offline, Terminal dễ bị đẩy thấp hoặc im lặng không hiển thị đầy đủ stdout/stderr.
+
+### ✨ Các cải tiến (Changed / Added)
+1. **Engine Gợi Ý Mã Nguồn & Trải Nghiệm Soạn Thảo (`frontend/src/utils/codeSuggestions.ts`, `IdeCodeEditor.tsx`):**
+   - Bổ sung hệ thống gợi ý theo ngữ cảnh (`.` member completion, `@` Spring annotation, từ khóa/snippet Java 21, TypeScript/React, PostgreSQL SQL, Dockerfile, YAML, Nginx, Gradle Kotlin DSL và dynamic identifiers ngay trong tệp/workspace).
+   - Hỗ trợ phím tắt `Ctrl+Space` mở gợi ý, `ArrowUp`/`ArrowDown` + `Tab`/`Enter` để chèn, `Ctrl+Enter` chạy kiểm thử, tự động thụt lề (`Tab` / `Enter`), auto-close ngoặc/nháy kép và thanh trạng thái `Ln, Col`.
+2. **Tắt Font Ligatures Trên Toàn Bộ Code & Terminal (`styles.css`, `admin.css`):**
+   - Áp dụng `font-variant-ligatures: none; font-feature-settings: 'liga' 0, 'calt' 0;` cho trình soạn thảo, syntax highlight overlay, Terminal, khối code Markdown và Admin Console để `===` luôn tách 3 dấu `=` rõ ràng và giữ thẳng hàng con trỏ `<textarea>` với `<pre>`.
+3. **Hiển Thị Rõ Kết Quả Thực Thi & Cải Thiện Sandbox Fallback (`useIdeWorkspace.ts`, `localJsRunner.ts`, `IdeTerminalPanel.tsx`, `useSplitPaneResize.ts`, `Judge0ExecutionService.java`):**
+   - Bổ sung Web Worker sandbox cục bộ ([`localJsRunner.ts`](../frontend/src/utils/localJsRunner.ts)) để chạy thật mã JS/TS thuần không import ngoài khi chưa kết nối Judge0 Live.
+   - Sửa `executeTerminalCommand` không bỏ qua khi `sandbox` chưa sẵn sàng, nâng chiều cao mặc định Terminal (`240px`), sửa công thức kéo theo mép dưới khung làm việc, bổ sung nút `Mở rộng`/`Thu gọn` và luôn in rõ `[STDOUT]`/`[STDERR]`/`[COMPILE ERROR]` + PASS/FAIL checklist.
+   - Nâng cấp [`Judge0ExecutionService.java`](../backend/sandbox-service/src/main/java/com/study/fullstack/sandbox/service/Judge0ExecutionService.java) trích xuất `System.out.println(...)` / `console.log(...)` cả với biểu thức nối chuỗi & biến.
+
+---
+
+## [v0.18.0] - 2026-12-14 — Chuyển Lưu Trữ Ảnh Đại Diện (Avatar) Từ Base64 Sang Cloudinary CDN
+
+### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #18)
+- Việc mã hóa ảnh thành Base64 Data URL (`data:image/...`) lưu trực tiếp vào PostgreSQL gây phình kích thước bảng `auth.users` và payload JSON của `/api/v1/auth/login` và `/api/v1/users/me/profile`.
+- Chuyển sang tải tệp ảnh trực tiếp lên **Cloudinary CDN** từ `auth-service` (`Signed Upload` SHA-1 hoặc `Upload Preset`) và chỉ lưu `avatar_url VARCHAR(500)` (`https://res.cloudinary.com/...`) kèm `avatar_public_id VARCHAR(255)` trong DB để hỗ trợ dọn dẹp ảnh cũ khi người dùng đổi/xóa ảnh.
+
+### ✨ Các tính năng và thành phần thêm mới (Added)
+1. **Backend Cloudinary Upload & Cleanup (`auth-service` + `gateway-service`):**
+   - [`CloudinaryAvatarService.java`](../backend/auth-service/src/main/java/com/study/fullstack/auth/service/CloudinaryAvatarService.java) & [`CloudinaryAvatarServiceTest.java`](../backend/auth-service/src/test/java/com/study/fullstack/auth/CloudinaryAvatarServiceTest.java): Validate PNG/JPG/WebP `<= 2MB`, ký SHA-1 tải ảnh lên `https://api.cloudinary.com/v1_1/{cloudName}/image/upload` (hoặc Unsigned Preset) và xóa ảnh cũ qua `/image/destroy`.
+   - [`UserProfileRestController.java`](../backend/auth-service/src/main/java/com/study/fullstack/auth/controller/UserProfileRestController.java): Bổ sung `POST /api/v1/users/me/avatar` (`multipart/form-data`) và `DELETE /api/v1/users/me/avatar`; cập nhật định tuyến tại Gateway [`application.yml`](../backend/gateway-service/src/main/resources/application.yml).
+2. **Database Schema & Environment:**
+   - [`UserEntity.java`](../backend/auth-service/src/main/java/com/study/fullstack/auth/entity/UserEntity.java), [`docker/postgres/seed_demo.sql`](../docker/postgres/seed_demo.sql), [`supabase/seed_demo.sql`](../supabase/seed_demo.sql): Giới hạn `avatar_url VARCHAR(500)`, thêm cột `avatar_public_id VARCHAR(255)` và từ chối chuỗi Base64 `data:image/` ở [`AuthApplicationService.java`](../backend/auth-service/src/main/java/com/study/fullstack/auth/service/AuthApplicationService.java).
+   - [`.env.example`](../.env.example), [`scripts/start-backend-dev.ps1`](../scripts/start-backend-dev.ps1), [`docs/CONFIGURATION_KEYS_GUIDE.md`](./CONFIGURATION_KEYS_GUIDE.md): Bổ sung các biến `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `CLOUDINARY_UPLOAD_PRESET`, `CLOUDINARY_AVATAR_FOLDER`.
+3. **Frontend Upload UI (`frontend/`):**
+   - [`authService.ts`](../frontend/src/services/authService.ts), [`AuthContext.tsx`](../frontend/src/context/AuthContext.tsx), [`ProfileSettingsView.tsx`](../frontend/src/components/ProfileSettingsView.tsx): Loại bỏ `FileReader.readAsDataURL`, gửi `FormData` trực tiếp lên `/api/v1/users/me/avatar` và hỗ trợ `DELETE /api/v1/users/me/avatar`.
+
+---
+
+## [v0.17.0] - 2026-12-13 — Kết Hợp Judge0 CE + Linux Terminal Theo Bài Ôn & Làm Giàu Database Bài Tập
+
+### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #17)
+- Cần thống nhất trải nghiệm thực hành cho từng bài ôn: bài lập trình (Java 21, TypeScript, JS, SQL) chạy được biên dịch Judge0 CE lẫn thao tác dòng lệnh Linux trên cùng workspace; bài DevOps (`6-DevOps`) chạy trực tiếp Linux Terminal kèm kiểm tra cú pháp (`hadolint`, `nginx -t`, `actionlint`, `docker compose config`) và tự chấm checklist.
+- Đồng bộ đầy đủ 21 bài tập cho tất cả 15 tài liệu `knowledge-base/` vào bảng PostgreSQL `content.lesson_exercises` và lưu lịch sử phiên thực thi trong `sandbox.sandbox_sessions` & `sandbox.judge0_executions`.
+
+### ✨ Các tính năng và thành phần thêm mới (Added)
+1. **Backend Content Exercises (`content-service` + PostgreSQL):**
+   - [`LessonExerciseEntity.java`](../backend/content-service/src/main/java/com/study/fullstack/content/entity/LessonExerciseEntity.java), [`LessonExerciseJpaRepository.java`](../backend/content-service/src/main/java/com/study/fullstack/content/repository/LessonExerciseJpaRepository.java) & [`LessonExerciseCatalogSeeder.java`](../backend/content-service/src/main/java/com/study/fullstack/content/service/LessonExerciseCatalogSeeder.java): Bổ sung 21 bài tập chuẩn phủ đủ 15 bài KB (Java 21, TypeScript, JS, SQL, Nginx, Docker, CI/CD, AI Guardrails) và API `GET /api/v1/lessons/{lessonSlug}/exercises`.
+   - [`docker/postgres/seed_demo.sql`](../docker/postgres/seed_demo.sql) & [`supabase/seed_demo.sql`](../supabase/seed_demo.sql): Nâng cấp idempotent cho `content.lesson_exercises`, `sandbox.sandbox_sessions` và `sandbox.judge0_executions`.
+2. **Judge0 CE Adapter & Stateful Linux Terminal (`sandbox-service`):**
+   - [`Judge0ExecutionService.java`](../backend/sandbox-service/src/main/java/com/study/fullstack/sandbox/service/Judge0ExecutionService.java): Tích hợp Judge0 CE (`POST /submissions?base64_encoded=true&wait=true`, tắt mạng, giới hạn CPU/RAM) kèm fallback evaluator khi Docker Judge0 chưa bật và lưu lịch sử DB.
+   - [`LinuxTerminalService.java`](../backend/sandbox-service/src/main/java/com/study/fullstack/sandbox/service/LinuxTerminalService.java): Shell Linux có trạng thái theo từng sandbox, đồng bộ file 2 chiều với Web IDE (`touch`, `rm`, `mv`, `cp`, `echo >`), tích hợp `hadolint`, `nginx -t`, `actionlint`, `verify` và `judge0 run`.
+   - [`SandboxRestController.java`](../backend/sandbox-service/src/main/java/com/study/fullstack/sandbox/controller/SandboxRestController.java): Bổ sung `POST /api/v1/sandboxes/{id}/judge0/run`, `GET /api/v1/sandboxes/{id}/executions` và `GET /api/v1/sandboxes/runtime-status`.
+3. **Giao diện Web IDE + Judge0 + Linux Terminal (`frontend/`):**
+   - [`useIdeWorkspace.ts`](../frontend/src/hooks/useIdeWorkspace.ts), [`IdeTerminalPanel.tsx`](../frontend/src/components/ide/IdeTerminalPanel.tsx), [`ExercisePromptPane.tsx`](../frontend/src/components/ide/ExercisePromptPane.tsx), [`IdeToolbar.tsx`](../frontend/src/components/ide/IdeToolbar.tsx), [`apiClient.ts`](../frontend/src/services/apiClient.ts): Kết hợp 4 tab (`Linux Terminal` với lịch sử lệnh mũi tên lên/xuống + nút lệnh nhanh theo bài, `Kết quả Judge0` + lịch sử chạy, `Input (stdin)` + Expected Output, `Dịch vụ & Runtime`) và tự động đồng bộ hoàn thành bài ôn.
+
+---
+
+## [v0.16.0] - 2026-12-12 — Đăng Nhập Dùng Chung (`:5173`) → Điều Hướng `ROLE_ADMIN` & Demo Cổng Quản Trị `admin-frontend/` (`:5174`)
+
+### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #16)
+- Người dùng yêu cầu giữ **một trang đăng nhập dùng chung duy nhất** cho tất cả vai trò, nhưng khi đăng nhập tài khoản `ROLE_ADMIN` phải tự động chuyển sang một ứng dụng có giao diện quản trị khác biệt hoàn toàn (`admin-frontend/` `:5174`) và tránh truyền JWT trên URL.
+- Cho phép bản demo `admin-frontend/` chạy độc lập trên `:5174`, **kết nối thật với Backend ở luồng Xác thực (`refresh` / `login` / `logout`)** và mô phỏng đầy đủ 6 phân hệ quản trị bằng Interactive Demo State trước khi triển khai các endpoint `/api/v1/admin/**` ở Backend.
+
+### ✨ Các tính năng và thành phần thêm mới (Added)
+1. **Cổng Quản trị Độc lập ([`admin-frontend/`](../admin-frontend/)) — Operations Control Plane (Port `5174`):**
+   - Bố cục thanh điều hướng trái cố định (`Left Rail` 248px) + Top Bar hỗ trợ Sáng/Tối (`Architectural Mineral`), hoàn toàn tách biệt với giao diện học tập của Learner (`frontend/`).
+   - **Real Auth Client & Strict Guard ([`adminAuthService.ts`](../admin-frontend/src/services/adminAuthService.ts), [`AdminAccessGuard.tsx`](../admin-frontend/src/components/AdminAccessGuard.tsx)):** Khởi tạo phiên bằng `POST /api/v1/auth/refresh` (`HttpOnly` Cookie từ `:5173`), chặn truy cập ngoài `ROLE_ADMIN` bằng màn hình `403`, và đăng xuất qua `POST /api/v1/auth/logout` quay lại `:5173`.
+   - **6 Phân hệ Demo tương tác đầy đủ:** Tổng quan KPI, Tài khoản & Phân quyền RBAC (chống tự hạ quyền / khóa Admin cuối + lý do bắt buộc), Duyệt Doanh nghiệp, CMS Khóa ôn & Giáo trình, Trình Biên soạn Nội dung Hybrid `KB_SYNC` / `ADMIN_MANAGED` (Split Markdown Live Preview, Video URL, Web IDE `starterFiles` + Checklist Builder, Quiz Builder), và Nhật ký Kiểm toán (`before_snapshot` / `after_snapshot` + mô phỏng KB Sync).
+2. **Màn hình Chuyển hướng Admin tại Learner SPA ([`AdminHandoffView.tsx`](../frontend/src/components/layout/AdminHandoffView.tsx)):**
+   - Khi `ROLE_ADMIN` đăng nhập tại `:5173`, `frontend/` bỏ qua Onboarding và kiểm tra cổng `:5174`; nếu `:5174` đang chạy sẽ tự động redirect, nếu chưa bật sẽ hiển thị hướng dẫn khởi chạy kèm tùy chọn thử lại hoặc vào tạm giao diện Người học.
+
+### 🔄 Các thành phần được sửa đổi (Changed)
+- [`docs/SRS.md`](./SRS.md): Nâng cấp phiên bản `v2.9.0` -> **`v2.9.1`**, cập nhật luồng Đăng nhập Dùng chung (`:5173`) -> Silent Refresh Cookie Handoff (`:5174`) vào Sơ đồ Kiến trúc & `Module H`.
+- [`frontend/src/App.tsx`](../frontend/src/App.tsx), [`frontend/.env.example`](../frontend/.env.example), [`.env.example`](../.env.example): Thêm `VITE_ADMIN_CONSOLE_URL=http://localhost:5174` và logic chuyển hướng `ROLE_ADMIN`.
+- [`.gitignore`](../.gitignore): Chặn `admin-frontend/node_modules/` và `admin-frontend/dist/`.
+
+---
+
+## [v0.15.0] - 2026-12-12 — Chốt Kiến Trúc Cổng Quản Trị Độc Lập (`admin-frontend/`) Trong `SRS.md` (`v2.9.0`) & `AGENTS.md`
+
+### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #15)
+- Cần bổ sung phân hệ quản trị chuyên sâu cho `ROLE_ADMIN` (quản lý Tài khoản/RBAC/Doanh nghiệp, Audit Log, CMS Khóa học/Bài đọc/Bài tập Web IDE/Quiz) nhưng tách biệt hoàn toàn không gian vận hành khỏi ứng dụng học tập của `ROLE_LEARNER`.
+- Đã chốt **4 lựa chọn kiến trúc cốt lõi**:
+  1. **Tách ứng dụng độc lập `admin-frontend/` (`:5174`)** thay vì nhúng tab vào `frontend/` (`:5173`), giao tiếp qua chung API Gateway (`:8080`).
+  2. **Quản lý Tài khoản & RBAC đầy đủ + Audit Log (`auth.admin_audit_logs`):** Hỗ trợ đổi vai trò (chặn tự hạ quyền/khóa Admin cuối), khóa/mở khóa/ép đăng xuất và truy vết `before_snapshot` / `after_snapshot` / `reason`.
+  3. **CMS Khóa học & Nội dung Nguồn Kép Hybrid (`KB_SYNC` vs `ADMIN_MANAGED`) + Trạng thái xuất bản (`DRAFT | PUBLISHED | ARCHIVED`):** Admin sửa trực tiếp trên web không bị `knowledge-sync` ghi đè, vẫn giữ luồng đồng bộ tự động từ `knowledge-base/`.
+  4. **Trình biên soạn trực quan:** Split Markdown Live Preview, trình soạn thảo đa file `starterFiles`, Checklist Builder, Quiz Builder, gắn Video URL và chọn chế độ Judge0 vs DevOps PTY.
+
+### 🔄 Các thành phần được cập nhật (Changed)
+- [`docs/SRS.md`](./SRS.md): Nâng cấp phiên bản `v2.8.0` -> **`v2.9.0`**, bổ sung `AdminClient` vào sơ đồ kiến trúc tổng thể, thêm **`Module H`** (`FR-26`, `FR-27`, `FR-28`), cập nhật bảng DB Schemas (`admin_audit_logs`, `publish_status`, `content_source`), bảng API Contracts (`/api/v1/admin/**`), yêu cầu bảo mật Admin và Phase 2B trong Lộ trình triển khai.
+- [`AGENTS.md`](../AGENTS.md): Bổ sung quy ước 2 ứng dụng Frontend (`frontend/` & `admin-frontend/`), quy tắc bảo vệ `/api/v1/admin/**` + chống tự hạ quyền Admin cuối, quy tắc `KB_SYNC` vs `ADMIN_MANAGED`, và quy ước kiểm thử build cho `admin-frontend/`.
+
+---
+
+## [v0.14.0] - 2026-12-11 — Nâng Cấp Trình Đọc Bài Học Markdown (Phân Tách Mục Lục, Callouts, Sơ Đồ & Code Demo Highlight)
+
+### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #14)
+- Các file `knowledge-base/*.md` trên Windows sử dụng xuống dòng CRLF (`\r\n`), khiến cách tách cũ `.split('\n\n')` trong `LessonReadingView.tsx` gom toàn bộ bài học thành một đoạn chữ dày liền nhau và không render danh sách, bảng, callout hay chữ in đậm/inline code.
+- Cần bộ parser Markdown theo dòng + trình hiển thị biên tập kỹ thuật đầy đủ cấu trúc (mục lục nhảy nhanh, thẻ Code Demo tô màu cú pháp kèm nút Sao chép, khung sơ đồ kiến trúc, lọc đúng phạm vi cấp độ `Beginner -> Expert`).
+
+### ✨ Các tính năng và thành phần thêm mới (Added)
+1. **Bộ Parser Markdown theo dòng ([`markdownParser.ts`](../frontend/src/utils/markdownParser.ts)):**
+   - Chuẩn hóa `\r\n` -> `\n` ở cả Backend lẫn Frontend; phân tách chính xác headings `H1–H4` (kèm anchor `id`), callout blockquotes (`goal`, `tip`, `warning`, `note`), danh sách lồng nhau (`ul`/`ol`), bảng GFM, thanh phân cách `---`, sơ đồ ASCII kiến trúc và fenced code blocks.
+   - `filterMarkdownByLevel` giữ phần giới thiệu đầu bài và cắt đúng phạm vi mục cấp độ đang chọn (`Beginner`, `Intermediate`, `Advanced`, `Expert`).
+2. **Trình hiển thị Markdown biên tập ([`MarkdownRenderer.tsx`](../frontend/src/components/reading/MarkdownRenderer.tsx)):**
+   - Render an toàn inline formatting (`**bold**`, `*italic*`, `` `inline code` ``, links).
+   - Hiển thị **Code Demo Card** kèm nhãn ngôn ngữ (`Java 21`, `TypeScript`, `PostgreSQL SQL`, `YAML Config`, `Dockerfile`), số dòng, nút **Sao chép** và tô màu cú pháp; tách riêng khung **Sơ đồ kiến trúc**.
+
+### 🔄 Các thành phần được sửa đổi (Changed)
+- [`ContentCatalogService.java`](../backend/content-service/src/main/java/com/study/fullstack/content/service/ContentCatalogService.java): Chuẩn hóa `.replace("\r\n", "\n").replace("\r", "\n")` khi đọc Markdown từ `knowledge-base/`.
+- [`syntaxHighlighter.ts`](../frontend/src/utils/syntaxHighlighter.ts): Mở rộng nhận diện từ khóa SQL, Dockerfile/Shell và comment `--` để tô màu đầy đủ các khối Code Demo trong bài đọc.
+- [`LessonReadingView.tsx`](../frontend/src/components/LessonReadingView.tsx) & [`styles.css`](../frontend/src/styles.css): Bổ sung thanh metadata (*phút đọc · số ví dụ code demo · số sơ đồ*), **Mục lục bài học** cuộn mượt tới từng mục, và hệ thống style biên tập hỗ trợ cả Dark & Light mode.
+
+---
+
+## [v0.13.0] - 2026-12-11 — Kết Nối Chọn Cấp Độ & Danh Sách Khóa Học Với Backend, Làm Giàu DB & Chế Độ Sáng / Tối
+
+### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #13)
+- Kết nối thật tính năng chọn Vị trí/Ngôn ngữ/Cấp độ (`OnboardingPage`) và danh mục Khóa ôn (`CourseCatalogView`) giữa Frontend với PostgreSQL/Backend qua `GET/PUT /api/v1/users/me/preferences` và `GET /api/v1/courses`.
+- Làm giàu dữ liệu khóa ôn để mỗi cặp **Cấp độ (`Fresher`, `Junior`, `Middle`, `Senior`) × Vị trí (`Backend`, `Frontend`, `Fullstack`)** đều có lộ trình và bài tập tương ứng.
+- Bổ sung chế độ giao diện **Sáng / Tối (`Light / Dark Mode`)** toàn ứng dụng theo bảng màu Architectural Mineral Light & Dark, đồng thời giữ vùng Web IDE/Terminal tối sắc nét cho tô màu cú pháp.
+
+### ✨ Các tính năng và thành phần thêm mới (Added)
+1. **Lưu trữ & Đồng bộ Mục tiêu Ôn tập (`auth-service` + `gateway-service`):**
+   - [`LearnerPreferenceEntity.java`](../backend/auth-service/src/main/java/com/study/fullstack/auth/entity/LearnerPreferenceEntity.java) & [`LearnerPreferenceJpaRepository.java`](../backend/auth-service/src/main/java/com/study/fullstack/auth/repository/LearnerPreferenceJpaRepository.java): Lưu `auth.learner_preferences` (`target_role`, `preferred_languages JSON`, `target_level`, `onboarding_completed`).
+   - [`UserProfileRestController.java`](../backend/auth-service/src/main/java/com/study/fullstack/auth/controller/UserProfileRestController.java): Bổ sung `GET /api/v1/users/me/preferences` và `PUT /api/v1/users/me/preferences`; đồng bộ đường dẫn trên Gateway [`application.yml`](../backend/gateway-service/src/main/resources/application.yml) và [`AuthDemoDataInitializer.java`](../backend/auth-service/src/main/java/com/study/fullstack/auth/config/AuthDemoDataInitializer.java).
+2. **Làm giàu CSDL Khóa ôn & Lọc theo Cấp độ (`content-service` + SQL Seed):**
+   - [`StudyCourseEntity.java`](../backend/content-service/src/main/java/com/study/fullstack/content/entity/StudyCourseEntity.java) & [`StudyCourseJpaRepository.java`](../backend/content-service/src/main/java/com/study/fullstack/content/repository/StudyCourseJpaRepository.java): Đồng bộ bảng `content.study_courses` với **20 khóa ôn** (12 khóa `ROLE` phủ đủ 4 cấp độ `Fresher/Junior/Middle/Senior` × 3 vị trí, 4 khóa `LANGUAGE`, 3 khóa `COMPANY_PUBLIC` gồm thêm `NovaCommerce`, và 1 khóa `COMPANY_PRIVATE` ẩn hoàn toàn khỏi danh mục công khai).
+   - [`docker/postgres/seed_demo.sql`](../docker/postgres/seed_demo.sql) & [`supabase/seed_demo.sql`](../supabase/seed_demo.sql): Mở rộng `study_courses`, `course_lessons` và `lesson_exercises` (`ON CONFLICT DO NOTHING`).
+3. **Chế độ Sáng / Tối (`Light / Dark Theme`):**
+   - [`useTheme.ts`](../frontend/src/hooks/useTheme.ts) & [`ThemeToggleButton.tsx`](../frontend/src/components/layout/ThemeToggleButton.tsx): Chuyển đổi `data-theme="light" | "dark"` lưu trong `localStorage` (`fs_theme_mode`), hiển thị trên `StudioNavbar`, `AuthPage` và `OnboardingPage`.
+
+### 🔄 Các thành phần được sửa đổi (Changed)
+- [`ContentCatalogService.java`](../backend/content-service/src/main/java/com/study/fullstack/content/service/ContentCatalogService.java), [`ContentRestController.java`](../backend/content-service/src/main/java/com/study/fullstack/content/controller/ContentRestController.java), [`ContentModels.java`](../backend/content-service/src/main/java/com/study/fullstack/content/model/ContentModels.java): Hỗ trợ lọc `?level=Fresher|Junior|Middle|Senior`, trả `visibility`, `outcomes`, `lessons` trong `/api/v1/courses` và luôn loại bỏ `COMPANY_PRIVATE`.
+- [`authService.ts`](../frontend/src/services/authService.ts), [`apiClient.ts`](../frontend/src/services/apiClient.ts), [`demoData.ts`](../frontend/src/data/demoData.ts), [`CourseCatalogView.tsx`](../frontend/src/components/CourseCatalogView.tsx), [`App.tsx`](../frontend/src/App.tsx): Đồng bộ `getPreferences`/`savePreferences`, `fetchStudyCourses` và khớp cấp độ `courseMatchesLevel`.
+- [`styles.css`](../frontend/src/styles.css) & [`auth.css`](../frontend/src/components/auth.css): Bổ sung bảng màu `:root[data-theme='light']` (giữ `.right-ide-pane` tối để tô màu cú pháp chuẩn xác).
+- [`docs/DEMO_SEED_GUIDE.md`](./DEMO_SEED_GUIDE.md): Cập nhật thống kê 20 khóa ôn và kịch bản QA.
+
+---
+
 ## [v0.12.0] - 2026-12-11 — Tách Cấu Trúc Frontend Theo `pages/`, `components/layout/`, `components/ide/` & Custom Hooks
 
 ### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #12)

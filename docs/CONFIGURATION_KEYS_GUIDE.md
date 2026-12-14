@@ -16,6 +16,11 @@ Tài liệu này hướng dẫn chi tiết cách lấy và cấu hình toàn b�
 | `SUPABASE_DB_PASSWORD` | `content`, `sandbox`, `progress`, `media` | *(rỗng)* | Mật khẩu database bạn đặt khi tạo project Supabase. |
 | `SUPABASE_STORAGE_ENDPOINT` | `media-service` | `https://your-project.supabase.co/storage/v1` | Endpoint lưu trữ video bài giảng trên Supabase Storage. |
 | `SUPABASE_SERVICE_ROLE_KEY` | `media-service` | *(tùy chọn)* | Secret key dùng để ký Presigned URL tải/phát video từ bucket riêng tư. |
+| `CLOUDINARY_CLOUD_NAME` | `auth-service` | *(bắt buộc để upload ảnh)* | Tên Cloud trên **Cloudinary** nơi lưu trữ ảnh đại diện người dùng (`avatar_url`). |
+| `CLOUDINARY_API_KEY` | `auth-service` | *(bắt buộc cho Signed Upload)* | API Key lấy trong Cloudinary Dashboard → Settings → API Keys. |
+| `CLOUDINARY_API_SECRET` | `auth-service` | *(bắt buộc cho Signed Upload)* | API Secret dùng ký SHA-1 upload/xóa ảnh an toàn từ Backend (không lộ ra Frontend). |
+| `CLOUDINARY_UPLOAD_PRESET` | `auth-service` | *(tùy chọn)* | Tên Unsigned Upload Preset nếu không dùng `CLOUDINARY_API_SECRET`. |
+| `CLOUDINARY_AVATAR_FOLDER` | `auth-service` | `fullstack-study/avatars` | Thư mục chứa ảnh avatar trên Cloudinary Media Library. |
 | `SUPABASE_JWT_SECRET` | `gateway-service` | *(tùy chọn)* | Khóa bí mật để xác thực JWT Token của người dùng từ Supabase Auth. |
 | `EUREKA_SERVER_URL` | Mọi Microservices | `http://localhost:8761/eureka/` | Địa chỉ máy chủ **Netflix Eureka Registry** (`discovery-service`). |
 | `CONFIG_SERVER_URL` | `content`, `sandbox`, `progress`, `media` | `http://localhost:8888` | Địa chỉ máy chủ **Spring Cloud Config Server** (`config-server`). |
@@ -53,6 +58,23 @@ Tài liệu này hướng dẫn chi tiết cách lấy và cấu hình toàn b�
      - `service_role` `secret`: Dùng cho Backend `media-service` (`SUPABASE_SERVICE_ROLE_KEY`). **Tuyệt đối không lộ key này ở phía Frontend.**
    - **JWT Settings $\rightarrow$ JWT Secret:** Dùng cho `SUPABASE_JWT_SECRET` khi bật xác thực JWT trên `gateway-service`.
 2. Để chuẩn bị chỗ chứa Video sau này: Vào mục **Storage** ở menu trái $\rightarrow$ nhấn **New bucket** $\rightarrow$ đặt tên là `course-videos`.
+
+---
+
+## 2B. Hướng Dẫn Cấu Hình Cloudinary CDN Cho Ảnh Đại Diện (User Avatars)
+
+Hệ thống đã chuyển từ lưu chuỗi Base64 trong PostgreSQL sang lưu trữ ảnh trên **Cloudinary CDN** và chỉ lưu đường dẫn `secure_url` (`VARCHAR(500)`) cùng `avatar_public_id` vào bảng `auth.users`:
+
+1. Đăng nhập [Cloudinary Console](https://console.cloudinary.com/) $\rightarrow$ vào **Settings** (bánh răng) $\rightarrow$ **API Keys**.
+2. Sao chép `Cloud Name`, `API Key`, `API Secret` vào file `.env` tại thư mục gốc dự án:
+   ```dotenv
+   CLOUDINARY_CLOUD_NAME=your-cloud-name
+   CLOUDINARY_API_KEY=your-api-key
+   CLOUDINARY_API_SECRET=your-api-secret
+   CLOUDINARY_AVATAR_FOLDER=fullstack-study/avatars
+   ```
+3. *(Tùy chọn Unsigned Mode)* Nếu muốn dùng Upload Preset không cần ký secret, vào **Settings $\rightarrow$ Upload $\rightarrow$ Upload presets** tạo preset chế độ **Unsigned** rồi điền `CLOUDINARY_UPLOAD_PRESET=<preset-name>` (lưu ý xóa ảnh cũ chỉ hoạt động khi có `CLOUDINARY_API_KEY` & `CLOUDINARY_API_SECRET`).
+4. Khi chạy Backend bằng `.\scripts\start-backend-dev.ps1`, script sẽ tự động nạp các biến `CLOUDINARY_*` từ `.env`.
 
 ---
 
