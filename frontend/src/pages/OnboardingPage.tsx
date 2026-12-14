@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { ThemeToggleButton } from '../components/layout/ThemeToggleButton';
 import {
   ONBOARDING_LANGUAGE_OPTIONS,
   ONBOARDING_ROLE_OPTIONS,
@@ -6,11 +7,14 @@ import {
   type LearnerRoleOption,
   type TargetLevelKind,
 } from '../data/demoData';
+import type { ThemeMode } from '../hooks/useTheme';
 
 interface OnboardingPageProps {
   userName: string;
   initialPreferences: LearnerPreferences | null;
   isEditMode: boolean;
+  theme: ThemeMode;
+  onToggleTheme: () => void;
   matchingCourseCount: (draft: LearnerPreferences) => number;
   onComplete: (prefs: LearnerPreferences) => void;
   onCancel?: () => void;
@@ -22,6 +26,8 @@ export function OnboardingPage({
   userName,
   initialPreferences,
   isEditMode,
+  theme,
+  onToggleTheme,
   matchingCourseCount,
   onComplete,
   onCancel,
@@ -86,7 +92,10 @@ export function OnboardingPage({
     <div className="onboarding-shell">
       <div className="onboarding-container">
         <header className="onboarding-header">
-          <div className="studio-wordmark">Fullstack Studio</div>
+          <div className="onboarding-topbar">
+            <div className="studio-wordmark">Fullstack Studio</div>
+            <ThemeToggleButton theme={theme} onToggle={onToggleTheme} />
+          </div>
           <h1 className="page-display-title">
             {isEditMode
               ? 'Cập nhật mục tiêu ôn tập'

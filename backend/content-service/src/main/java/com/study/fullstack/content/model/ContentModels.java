@@ -15,22 +15,29 @@ public final class ContentModels {
             int orderIndex
     ) {}
 
-    public record CourseSummaryDto(
+    public record ExerciseVerificationRuleDto(
+            String label,
+            String type,
+            String pattern,
+            String command
+    ) {}
+
+    public record LessonExerciseDto(
             String id,
-            String trackSlug,
-            String slug,
-            String category,
+            String lessonSlug,
+            int sortOrder,
             String title,
-            String level,
             String summary,
-            String targetRole,
-            String primaryLanguage,
-            String targetCompany,
-            int estimatedHours,
-            String linkedQuestionBankId,
-            List<String> tags,
-            int lessonCount,
-            int orderIndex
+            String executionMode,
+            int judge0LanguageId,
+            String languageLabel,
+            int durationMinutes,
+            List<String> checklist,
+            Map<String, String> starterFiles,
+            List<ExerciseVerificationRuleDto> verificationRules,
+            List<String> linuxCommands,
+            String sampleStdin,
+            String expectedOutput
     ) {}
 
     public record LessonSummaryDto(
@@ -41,14 +48,16 @@ public final class ContentModels {
             int durationMinutes,
             String videoStatus,
             String labEnvironment,
-            int orderIndex
+            int orderIndex,
+            List<LessonExerciseDto> exercises
     ) {}
 
-    public record CourseDetailDto(
+    public record CourseSummaryDto(
             String id,
             String trackSlug,
             String slug,
             String category,
+            String visibility,
             String title,
             String level,
             String summary,
@@ -58,6 +67,28 @@ public final class ContentModels {
             int estimatedHours,
             String linkedQuestionBankId,
             List<String> tags,
+            List<String> outcomes,
+            List<LessonSummaryDto> lessons,
+            int lessonCount,
+            int orderIndex
+    ) {}
+
+    public record CourseDetailDto(
+            String id,
+            String trackSlug,
+            String slug,
+            String category,
+            String visibility,
+            String title,
+            String level,
+            String summary,
+            String targetRole,
+            String primaryLanguage,
+            String targetCompany,
+            int estimatedHours,
+            String linkedQuestionBankId,
+            List<String> tags,
+            List<String> outcomes,
             List<LessonSummaryDto> lessons
     ) {}
 
@@ -83,7 +114,8 @@ public final class ContentModels {
             String labEnvironment,
             List<String> labChecklist,
             Map<String, String> starterFiles,
-            List<QuizQuestionDto> quizzes
+            List<QuizQuestionDto> quizzes,
+            List<LessonExerciseDto> exercises
     ) {}
 
     public record KnowledgeSyncRequest(
@@ -99,4 +131,3 @@ public final class ContentModels {
             String syncedAt
     ) {}
 }
-

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  courseMatchesLevel,
   flattenCourseSteps,
   getUnitExercises,
   matchesLearnerPreferences,
@@ -32,12 +33,12 @@ const CATEGORY_LABELS: Record<StudyCourseCategory, string> = {
 
 function getCourseTargetLabel(course: StudyCourse): string {
   if (course.visibility === 'COMPANY_PUBLIC' && course.targetCompany) {
-    return `${course.targetCompany} · ${course.primaryLanguage}`;
+    return `${course.targetCompany} · ${course.primaryLanguage} · ${course.level}`;
   }
   if (course.category === 'ROLE' && course.targetRole) {
-    return `${CATEGORY_LABELS.ROLE} · ${course.targetRole} · ${course.primaryLanguage}`;
+    return `${CATEGORY_LABELS.ROLE} · ${course.targetRole} · ${course.level}`;
   }
-  return `${CATEGORY_LABELS.LANGUAGE} · ${course.primaryLanguage}`;
+  return `${CATEGORY_LABELS.LANGUAGE} · ${course.primaryLanguage} · ${course.level}`;
 }
 
 export function CourseCatalogView({
@@ -79,7 +80,7 @@ export function CourseCatalogView({
   }, [coreCourses, preferences]);
 
   function matchesSearchAndLevel(course: StudyCourse): boolean {
-    if (levelFilter !== 'ALL' && !course.level.toLowerCase().includes(levelFilter.toLowerCase())) {
+    if (!courseMatchesLevel(course.level, levelFilter)) {
       return false;
     }
     const q = searchQuery.trim().toLowerCase();
@@ -87,6 +88,7 @@ export function CourseCatalogView({
     return (
       course.title.toLowerCase().includes(q) ||
       course.summary.toLowerCase().includes(q) ||
+      course.level.toLowerCase().includes(q) ||
       (course.targetRole ? course.targetRole.toLowerCase().includes(q) : false) ||
       course.primaryLanguage.toLowerCase().includes(q) ||
       (course.targetCompany ? course.targetCompany.toLowerCase().includes(q) : false)

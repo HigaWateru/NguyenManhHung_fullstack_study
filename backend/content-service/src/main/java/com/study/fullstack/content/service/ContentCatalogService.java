@@ -1,8 +1,15 @@
 package com.study.fullstack.content.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.study.fullstack.common.exception.ResourceNotFoundException;
+import com.study.fullstack.content.entity.LessonExerciseEntity;
+import com.study.fullstack.content.entity.StudyCourseEntity;
 import com.study.fullstack.content.model.ContentModels.*;
+import com.study.fullstack.content.repository.LessonExerciseJpaRepository;
+import com.study.fullstack.content.repository.StudyCourseJpaRepository;
 import jakarta.annotation.PostConstruct;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -21,27 +28,69 @@ import java.util.stream.Stream;
 public class ContentCatalogService {
 
     private static final Pattern CODE_BLOCK_PATTERN = Pattern.compile("```(\\w+)?\\R([\\s\\S]*?)```");
+    private static final List<String> LEVEL_LADDER = List.of("fresher", "junior", "middle", "senior");
 
     private final DocxToMarkdownConverter docxConverter;
+    private final StudyCourseJpaRepository studyCourseRepository;
+    private final LessonExerciseJpaRepository lessonExerciseRepository;
+    private final ObjectMapper objectMapper;
+
     private final Map<String, TrackDto> tracks = new LinkedHashMap<>();
     private final Map<String, CourseSummaryDto> courses = new LinkedHashMap<>();
     private final Map<String, List<String>> courseLessonMappings = new LinkedHashMap<>();
     private final Map<String, List<String>> courseFallbackTracks = new LinkedHashMap<>();
     private final Map<String, LessonDetailDto> lessons = new ConcurrentHashMap<>();
+    private final Map<String, List<LessonExerciseDto>> exercisesByLesson = new ConcurrentHashMap<>();
 
     @Value("${study.knowledge-base.local-directory:../knowledge-base}")
     private String localKnowledgeDir;
 
     public ContentCatalogService(DocxToMarkdownConverter docxConverter) {
+        this(docxConverter, null, null, new ObjectMapper());
+    }
+
+    @Autowired
+    public ContentCatalogService(
+            DocxToMarkdownConverter docxConverter,
+            @Autowired(required = false) StudyCourseJpaRepository studyCourseRepository,
+            @Autowired(required = false) LessonExerciseJpaRepository lessonExerciseRepository,
+            ObjectMapper objectMapper
+    ) {
         this.docxConverter = docxConverter;
+        this.studyCourseRepository = studyCourseRepository;
+        this.lessonExerciseRepository = lessonExerciseRepository;
+        this.objectMapper = objectMapper;
     }
 
     @PostConstruct
     public void initializeCatalog() {
         registerSevenKnowledgeBaseTracks();
-        registerMultiAxisStudyCourses();
+        List<StudyCourseSeed> seeds = registerMultiAxisStudyCourses();
+        syncLessonExercisesWithDatabase();
         syncFromKnowledgeBase(null);
+        syncStudyCoursesWithDatabase(seeds);
     }
+
+    private record StudyCourseSeed(
+            String id,
+            String slug,
+            String trackSlug,
+            String category,
+            String visibility,
+            String title,
+            String level,
+            String summary,
+            String targetRole,
+            String primaryLanguage,
+            String targetCompany,
+            int estimatedHours,
+            String linkedBankId,
+            List<String> tags,
+            List<String> outcomes,
+            List<String> lessonSlugs,
+            List<String> fallbackTracks,
+            int orderIndex
+    ) {}
 
     private void registerSevenKnowledgeBaseTracks() {
         record TrackSeed(
@@ -86,6 +135,7 @@ public class ContentCatalogService {
                     slug,
                     slug,
                     "TRACK",
+                    "CORE",
                     s.title(),
                     s.level(),
                     s.desc(),
@@ -95,6 +145,8 @@ public class ContentCatalogService {
                     8,
                     null,
                     s.tags(),
+                    List.of(),
+                    List.of(),
                     0,
                     order
             ));
@@ -102,145 +154,449 @@ public class ContentCatalogService {
         }
     }
 
-    private void registerMultiAxisStudyCourses() {
-        record StudyCourseSeed(
-                String id,
-                String slug,
-                String trackSlug,
-                String category,
-                String title,
-                String level,
-                String summary,
-                String targetRole,
-                String primaryLanguage,
-                String targetCompany,
-                int estimatedHours,
-                String linkedBankId,
-                List<String> tags,
-                List<String> lessonSlugs,
-                List<String> fallbackTracks,
-                int orderIndex
-        ) {}
-
+    private List<StudyCourseSeed> registerMultiAxisStudyCourses() {
         List<StudyCourseSeed> seeds = List.of(
-                // 1. Theo Vị trí (ROLE)
+                // 1. Theo Vị trí (ROLE) — Đủ 4 Cấp độ (Fresher, Junior, Middle, Senior) x 3 Vị trí (12 khóa)
                 new StudyCourseSeed(
-                        "course-role-backend", "role-backend-java", "2-backend", "ROLE",
-                        "Ôn tập Backend Java Engineer (Spring Cloud & JPA)",
-                        "Junior -> Senior",
-                        "Lộ trình chuẩn vị trí Backend Java: JVM Deep Dive, Spring Cloud Microservices, tối ưu JPA/Hibernate N+1 và Locking PostgreSQL.",
-                        "Backend Engineer", "Java 21", null, 14, "bank-vietfin-java",
-                        List.of("Backend Engineer", "Java 21", "Spring Cloud", "JPA/Hibernate"),
-                        List.of("java-core-deep-dive", "spring-boot-microservices", "spring-data-jpa-hibernate", "transactions-isolation-locking"),
+                        "course-role-backend-fresher", "role-backend-fresher", "2-backend", "ROLE", "CORE",
+                        "Nền tảng Backend Java & Spring Boot (Fresher)",
+                        "Fresher",
+                        "Lộ trình cho Fresher Backend: Java Core OOP, Collection, JDBC/Spring Data JPA cơ bản và REST API chuẩn HTTP.",
+                        "Backend Engineer", "Java 21", null, 8, "bank-community-jpa",
+                        List.of("Backend Engineer", "Fresher", "Java 21", "REST API"),
+                        List.of(
+                                "Nắm chắc Heap/Stack, Collections và xử lý ngoại lệ chuẩn Java 21",
+                                "Xây dựng REST API Spring Boot phân tầng Controller-Service-Repository",
+                                "Hiểu Entity Lifecycle cơ bản trong JPA/Hibernate và câu truy vấn SELECT an toàn"
+                        ),
+                        List.of("java-core-deep-dive", "spring-data-jpa-hibernate"),
+                        List.of("2-backend"), 100
+                ),
+                new StudyCourseSeed(
+                        "course-role-backend-junior", "role-backend-junior", "2-backend", "ROLE", "CORE",
+                        "Thực chiến Backend Java, JPA & SQL (Junior)",
+                        "Junior",
+                        "Lộ trình cho Junior Backend: Xử lý lỗi N+1 JPA, Bean Validation RFC 7807, Transaction ACID và Docker hóa dịch vụ.",
+                        "Backend Engineer", "Java 21", null, 11, "bank-vietfin-java",
+                        List.of("Backend Engineer", "Junior", "JPA/Hibernate", "PostgreSQL SQL"),
+                        List.of(
+                                "Khắc phục triệt để N+1 Select với FetchType.LAZY, @BatchSize và LEFT JOIN FETCH",
+                                "Nắm vững ACID Transaction, Isolation Levels và tránh Dirty Read / Lost Update",
+                                "Đóng gói ứng dụng Spring Boot bằng Dockerfile multi-stage gọn nhẹ"
+                        ),
+                        List.of("java-core-deep-dive", "spring-data-jpa-hibernate", "transactions-isolation-locking"),
                         List.of("2-backend", "3-database"), 101
                 ),
                 new StudyCourseSeed(
-                        "course-role-frontend", "role-frontend-react", "1-frontend", "ROLE",
-                        "Ôn tập Frontend React & TypeScript Engineer",
-                        "Fresher -> Middle",
-                        "Trọng tâm phỏng vấn Frontend: Event Loop, TypeScript Generics, React Fiber, AbortController chống Race Condition và tối ưu render.",
-                        "Frontend Engineer", "TypeScript", null, 10, "bank-cloudscale-react",
-                        List.of("Frontend Engineer", "TypeScript", "React Fiber", "Hooks"),
+                        "course-role-backend", "role-backend-java", "2-backend", "ROLE", "CORE",
+                        "Ôn tập Backend Java Engineer (Spring Cloud & JPA)",
+                        "Middle",
+                        "Lộ trình chuẩn vị trí Middle Backend Java: JVM Deep Dive, Spring Cloud Microservices, tối ưu JPA/Hibernate N+1 và Locking PostgreSQL.",
+                        "Backend Engineer", "Java 21", null, 14, "bank-vietfin-java",
+                        List.of("Backend Engineer", "Middle", "Java 21", "Spring Cloud", "JPA/Hibernate"),
+                        List.of(
+                                "Thiết kế Spring Cloud Microservices với Config Server, Eureka, Gateway và OpenFeign FallbackFactory",
+                                "Chẩn đoán N+1 Select Problem bằng @BatchSize, JOIN FETCH và khóa Pessimistic/Optimistic",
+                                "Hiểu sâu JVM Garbage Collector, Thread Pool và Blocking vs Non-blocking I/O"
+                        ),
+                        List.of("java-core-deep-dive", "spring-boot-microservices", "spring-data-jpa-hibernate", "transactions-isolation-locking"),
+                        List.of("2-backend", "3-database"), 102
+                ),
+                new StudyCourseSeed(
+                        "course-role-backend-senior", "role-backend-senior", "4-system-design", "ROLE", "CORE",
+                        "Kiến trúc Backend Distributed Systems (Senior)",
+                        "Senior",
+                        "Trọng tâm phỏng vấn Senior Backend: Transactional Outbox, Saga Pattern, Kafka Partitioning, High-Concurrency Locking và AI Tool Calling.",
+                        "Backend Engineer", "Java 21", null, 16, "bank-private-fintech",
+                        List.of("Backend Engineer", "Senior", "Kafka", "System Design", "High-Concurrency"),
+                        List.of(
+                                "Thiết kế Transactional Outbox + Idempotent Consumer đảm bảo At-least-once delivery trên Kafka",
+                                "Tối ưu truy vấn hàng triệu bản ghi bằng Composite B-Tree Index và EXPLAIN ANALYZE",
+                                "Áp dụng Saga Choreography/Orchestration và tích hợp AI Tool Calling an toàn"
+                        ),
+                        List.of("spring-boot-microservices", "message-broker-kafka-rabbitmq", "index-query-optimization", "microservices-master-guide"),
+                        List.of("2-backend", "3-database", "4-system-design"), 103
+                ),
+                new StudyCourseSeed(
+                        "course-role-frontend-fresher", "role-frontend-fresher", "1-frontend", "ROLE", "CORE",
+                        "Nền tảng Frontend JavaScript & React Hooks (Fresher)",
+                        "Fresher",
+                        "Lộ trình cho Fresher Frontend: ES6+, Closure, Event Loop cơ bản, TypeScript Typing và quản lý State/Effect trong React 18.",
+                        "Frontend Engineer", "TypeScript", null, 8, "bank-cloudscale-react",
+                        List.of("Frontend Engineer", "Fresher", "JavaScript", "React Hooks"),
+                        List.of(
+                                "Phân biệt Stack, Heap, Closure và cơ chế bất đồng bộ Promise/async-await",
+                                "Định nghĩa Interface/Type chặt chẽ với TypeScript thay thế any",
+                                "Viết component React 18 sạch sẽ, tránh stale closure và memory leak trong useEffect"
+                        ),
                         List.of("javascript-typescript", "react-core"),
-                        List.of("1-frontend"), 102
+                        List.of("1-frontend"), 104
                 ),
                 new StudyCourseSeed(
-                        "course-role-fullstack", "role-fullstack-architect", "4-system-design", "ROLE",
-                        "Ôn tập Fullstack Engineer & System Design",
-                        "Middle -> Senior",
-                        "Tổng hợp kiến thức thiết kế hệ thống End-to-End từ React Fiber, API Gateway, Microservices Resilience đến Docker & CI/CD.",
-                        "Fullstack Engineer", "Java 21 / TypeScript", null, 18, "bank-private-fintech",
-                        List.of("Fullstack Engineer", "System Design", "Microservices", "DevOps"),
-                        List.of("react-core", "spring-boot-microservices", "microservices-master-guide", "docker-containerization"),
-                        List.of("1-frontend", "2-backend", "4-system-design", "6-devops"), 103
-                ),
-
-                // 2. Theo Ngôn ngữ / Công nghệ (LANGUAGE)
-                new StudyCourseSeed(
-                        "course-lang-java", "lang-java-spring", "2-backend", "LANGUAGE",
-                        "Chuyên sâu Java 21, JVM & Spring Boot Microservices",
-                        "Intermediate -> Expert",
-                        "Nắm chắc JVM GC, Multithreading, OpenFeign + Resilience4j Circuit Breaker, Spring Data JPA @BatchSize và Message Broker.",
-                        null, "Java 21", null, 12, "bank-community-jpa",
-                        List.of("Java 21", "JVM", "Spring Boot", "Kafka"),
-                        List.of("java-core-deep-dive", "spring-boot-microservices", "spring-data-jpa-hibernate", "message-broker-kafka-rabbitmq"),
-                        List.of("2-backend"), 104
-                ),
-                new StudyCourseSeed(
-                        "course-lang-ts", "lang-typescript-react", "1-frontend", "LANGUAGE",
-                        "Chuyên sâu TypeScript 5 & React 18 Fiber",
-                        "Intermediate -> Advanced",
-                        "Thiết kế Generic BaseRepository<T>, Event Loop Microtask Queue, Fiber Reconciler và custom hook useFetch<T> an toàn concurrency.",
-                        null, "TypeScript", null, 9, "bank-cloudscale-react",
-                        List.of("TypeScript 5", "React 18", "Generics", "AbortController"),
+                        "course-role-frontend-junior", "role-frontend-junior", "1-frontend", "ROLE", "CORE",
+                        "Frontend TypeScript Generics & Concurrency (Junior)",
+                        "Junior",
+                        "Lộ trình cho Junior Frontend: TypeScript Generics/Utility Types, Custom Hook useFetch<T>, AbortController và tối ưu re-render.",
+                        "Frontend Engineer", "TypeScript", null, 10, "bank-cloudscale-react",
+                        List.of("Frontend Engineer", "Junior", "TypeScript", "AbortController"),
+                        List.of(
+                                "Thiết kế BaseRepository<T> và API client với TypeScript Generics, Partial/Omit/Record",
+                                "Xử lý Race Condition khi chuyển tab nhanh bằng AbortController cleanup",
+                                "Áp dụng React.memo, useMemo và useCallback đúng chỗ không lạm dụng"
+                        ),
                         List.of("javascript-typescript", "react-core"),
                         List.of("1-frontend"), 105
                 ),
                 new StudyCourseSeed(
-                        "course-lang-sql", "lang-postgresql-sql", "3-database", "LANGUAGE",
+                        "course-role-frontend", "role-frontend-react", "1-frontend", "ROLE", "CORE",
+                        "Ôn tập Frontend React & TypeScript Engineer (Middle)",
+                        "Middle",
+                        "Trọng tâm phỏng vấn Middle Frontend: Event Loop Microtask/Macrotask, TypeScript Generics, React Fiber, AbortController và Concurrent Rendering.",
+                        "Frontend Engineer", "TypeScript", null, 11, "bank-cloudscale-react",
+                        List.of("Frontend Engineer", "Middle", "TypeScript", "React Fiber", "Hooks"),
+                        List.of(
+                                "Giải thích chính xác luồng thực thi Call Stack, Microtask Queue và Macrotask Queue",
+                                "Cài đặt useFetch<T> hỗ trợ caching, AbortController và Concurrent useTransition",
+                                "Làm chủ kiến trúc React Fiber (Render Phase vs Commit Phase) để tối ưu UI lớn"
+                        ),
+                        List.of("javascript-typescript", "react-core"),
+                        List.of("1-frontend"), 106
+                ),
+                new StudyCourseSeed(
+                        "course-role-frontend-senior", "role-frontend-senior", "1-frontend", "ROLE", "CORE",
+                        "Kiến trúc Frontend Scale, Performance & Design System (Senior)",
+                        "Senior",
+                        "Chuyên sâu Senior Frontend: React Fiber Scheduling, State Architecture, Micro-frontends, Accessibility và bảo mật JWT In-memory.",
+                        "Frontend Engineer", "TypeScript", null, 13, "bank-cloudscale-react",
+                        List.of("Frontend Engineer", "Senior", "React Fiber", "Architecture"),
+                        List.of(
+                                "Thiết kế kiến trúc state phân tách rõ server cache, in-memory auth và UI local state",
+                                "Chẩn đoán nghẽn Rendering, Layout Thrashing và tối ưu bundle splitting",
+                                "Xây dựng Component System đạt chuẩn truy cập WCAG và đồng bộ hợp đồng API chặt chẽ"
+                        ),
+                        List.of("react-core", "javascript-typescript", "docker-containerization"),
+                        List.of("1-frontend", "6-devops"), 107
+                ),
+                new StudyCourseSeed(
+                        "course-role-fullstack-fresher", "role-fullstack-fresher", "2-backend", "ROLE", "CORE",
+                        "Fullstack Starter: React + Spring Boot + SQL (Fresher)",
+                        "Fresher",
+                        "Bước đệm chuẩn bị phỏng vấn Fullstack Fresher: Kết nối React TypeScript với Spring Boot REST API và PostgreSQL.",
+                        "Fullstack Engineer", "Java 21 / TypeScript", null, 10, "bank-community-jpa",
+                        List.of("Fullstack Engineer", "Fresher", "Java 21", "TypeScript"),
+                        List.of(
+                                "Hiểu trọn vẹn vòng đời HTTP Request từ trình duyệt tới Spring Controller và PostgreSQL",
+                                "Triển khai CRUD End-to-End an toàn kiểu dữ liệu giữa TypeScript DTO và Java Record",
+                                "Thực hành bài tập IDE song song cả Frontend và Backend"
+                        ),
+                        List.of("javascript-typescript", "spring-data-jpa-hibernate"),
+                        List.of("1-frontend", "2-backend"), 108
+                ),
+                new StudyCourseSeed(
+                        "course-role-fullstack-junior", "role-fullstack-junior", "2-backend", "ROLE", "CORE",
+                        "Fullstack Developer: JWT Auth, JPA & Docker (Junior)",
+                        "Junior",
+                        "Lộ trình cho Junior Fullstack: Luồng JWT Access/Refresh Cookie, tối ưu JPA Query, React Hooks và đóng gói Docker Compose.",
+                        "Fullstack Engineer", "Java 21 / TypeScript", null, 13, "bank-vietfin-java",
+                        List.of("Fullstack Engineer", "Junior", "JWT", "Docker"),
+                        List.of(
+                                "Thiết kế luồng xác thực JWT In-memory + HttpOnly Refresh Cookie an toàn trước XSS/CSRF",
+                                "Tối ưu truy vấn database tránh N+1 và sử dụng Transaction đúng phạm vi",
+                                "Chạy trọn vẹn môi trường Fullstack qua Docker Compose multi-container"
+                        ),
+                        List.of("react-core", "spring-data-jpa-hibernate", "docker-containerization"),
+                        List.of("1-frontend", "2-backend", "6-devops"), 109
+                ),
+                new StudyCourseSeed(
+                        "course-role-fullstack", "role-fullstack-architect", "4-system-design", "ROLE", "CORE",
+                        "Ôn tập Fullstack Engineer & System Design (Middle)",
+                        "Middle",
+                        "Tổng hợp kiến thức thiết kế hệ thống End-to-End từ React Fiber, API Gateway, Microservices Resilience đến Docker & CI/CD.",
+                        "Fullstack Engineer", "Java 21 / TypeScript", null, 18, "bank-private-fintech",
+                        List.of("Fullstack Engineer", "Middle", "System Design", "Microservices", "DevOps"),
+                        List.of(
+                                "Thiết kế kiến trúc End-to-End từ React Frontend đến API Gateway và Service Registry",
+                                "Xây dựng luồng đồng bộ OpenFeign + Resilience4j Circuit Breaker và Transactional Outbox",
+                                "Triển khai Docker Multi-stage Build và CI/CD pipeline hoàn chỉnh"
+                        ),
+                        List.of("react-core", "spring-boot-microservices", "microservices-master-guide", "docker-containerization"),
+                        List.of("1-frontend", "2-backend", "4-system-design", "6-devops"), 110
+                ),
+                new StudyCourseSeed(
+                        "course-role-fullstack-senior", "role-fullstack-senior", "7-ai-integration", "ROLE", "CORE",
+                        "Fullstack Architect & AI Platform Engineering (Senior)",
+                        "Senior",
+                        "Lộ trình Senior Fullstack: Distributed Systems (CQRS, Saga), High-Throughput DB, AWS CI/CD và tích hợp AI RAG + MCP.",
+                        "Fullstack Engineer", "Java 21 / TypeScript", null, 20, "bank-private-fintech",
+                        List.of("Fullstack Engineer", "Senior", "System Design", "AI Integration", "AWS"),
+                        List.of(
+                                "Hoạch định ranh giới bounded-context, Event-Driven Kafka và Saga/CQRS cho hệ thống lớn",
+                                "Thiết kế kiến trúc RAG pgvector, Tool Calling guardrails và giám sát token Langfuse",
+                                "Tự động hóa CI/CD OIDC deploy không downtime lên AWS"
+                        ),
+                        List.of("microservices-master-guide", "transactions-isolation-locking", "ci-cd-aws-deployment", "ai-integration-foundation"),
+                        List.of("3-database", "4-system-design", "6-devops", "7-ai-integration"), 111
+                ),
+
+                // 2. Theo Ngôn ngữ / Công nghệ (LANGUAGE) — CORE (4 khóa)
+                new StudyCourseSeed(
+                        "course-lang-java", "lang-java-spring", "2-backend", "LANGUAGE", "CORE",
+                        "Chuyên sâu Java 21, JVM & Spring Boot Microservices",
+                        "Junior -> Senior",
+                        "Nắm chắc JVM GC, Multithreading, OpenFeign + Resilience4j Circuit Breaker, Spring Data JPA @BatchSize và Message Broker.",
+                        null, "Java 21", null, 12, "bank-community-jpa",
+                        List.of("Java 21", "JVM", "Spring Boot", "Kafka"),
+                        List.of(
+                                "Quản lý bộ nhớ JVM, Garbage Collector và lập trình đa luồng an toàn với Virtual Threads",
+                                "Vận hành Spring Cloud Config, Eureka Discovery và OpenFeign + Resilience4j",
+                                "Xử lý bất đồng bộ với Kafka/RabbitMQ, Dead Letter Queue và Idempotency"
+                        ),
+                        List.of("java-core-deep-dive", "spring-boot-microservices", "spring-data-jpa-hibernate", "message-broker-kafka-rabbitmq"),
+                        List.of("2-backend"), 112
+                ),
+                new StudyCourseSeed(
+                        "course-lang-ts", "lang-typescript-react", "1-frontend", "LANGUAGE", "CORE",
+                        "Chuyên sâu TypeScript 5 & React 18 Fiber",
+                        "Fresher -> Middle",
+                        "Thiết kế Generic BaseRepository<T>, Event Loop Microtask Queue, Fiber Reconciler và custom hook useFetch<T> an toàn concurrency.",
+                        null, "TypeScript", null, 9, "bank-cloudscale-react",
+                        List.of("TypeScript 5", "React 18", "Generics", "AbortController"),
+                        List.of(
+                                "Thành thạo Generics, Mapped Types, Discriminated Unions và Custom Type Guards",
+                                "Phân tích sâu Event Loop và tránh re-render dư thừa trong cây Component",
+                                "Thực hành kiểm thử logic TypeScript trực tiếp qua Judge0 Sandbox"
+                        ),
+                        List.of("javascript-typescript", "react-core"),
+                        List.of("1-frontend"), 113
+                ),
+                new StudyCourseSeed(
+                        "course-lang-sql", "lang-postgresql-sql", "3-database", "LANGUAGE", "CORE",
                         "Chuyên sâu PostgreSQL Transactions, Locking & Indexing",
-                        "Advanced",
+                        "Middle -> Senior",
                         "Hiểu bản chất MVCC, Isolation Levels, Pessimistic vs Optimistic Locking, B-Tree Index và phân tích EXPLAIN ANALYZE trên Judge0.",
                         null, "PostgreSQL SQL", null, 8, "bank-community-sql",
                         List.of("PostgreSQL", "MVCC", "B-Tree Index", "SQL"),
+                        List.of(
+                                "Phân biệt 4 mức Isolation Levels và chọn cơ chế Locking chống Race Condition",
+                                "Thiết kế Composite Index tối ưu cột chọn lọc cao và tránh Full Table Scan",
+                                "Đọc hiểu EXPLAIN ANALYZE thực tế để giảm độ trễ truy vấn"
+                        ),
                         List.of("transactions-isolation-locking", "index-query-optimization", "spring-data-jpa-hibernate"),
-                        List.of("3-database", "2-backend"), 106
+                        List.of("3-database", "2-backend"), 114
+                ),
+                new StudyCourseSeed(
+                        "course-lang-devops", "lang-devops-cicd", "6-devops", "LANGUAGE", "CORE",
+                        "Chuyên sâu Docker Multi-stage & GitHub Actions CI/CD",
+                        "Junior -> Senior",
+                        "Thực hành tối ưu Dockerfile multi-stage non-root, Docker Compose healthcheck, GitHub Actions pipeline và triển khai AWS Cloud.",
+                        null, "Docker & CI/CD", null, 9, "bank-community-devops",
+                        List.of("Docker", "CI/CD", "GitHub Actions", "AWS"),
+                        List.of(
+                                "Viết Dockerfile multi-stage tối ưu cache layer và chạy container dưới USER non-root",
+                                "Thiết kế GitHub Actions workflow kèm lint, test matrix và OIDC deploy AWS",
+                                "Vận hành hệ thống container trên Linux VM + Nginx Reverse Proxy"
+                        ),
+                        List.of("docker-containerization", "ci-cd-aws-deployment"),
+                        List.of("6-devops"), 115
                 ),
 
-                // 3. Theo Công ty mục tiêu (COMPANY)
+                // 3. Khóa ôn do Doanh nghiệp công khai (COMPANY_PUBLIC)
                 new StudyCourseSeed(
-                        "course-co-vietfin", "company-vietfin-tech", "2-backend", "COMPANY",
+                        "course-co-vietfin", "company-vietfin-tech", "2-backend", "COMPANY", "COMPANY_PUBLIC",
                         "Lộ trình ôn thi VietFin Tech (Backend Microservices)",
                         "Middle",
                         "Ôn sát vòng phỏng vấn VietFin Tech: Service Discovery Eureka, OpenFeign FallbackFactory, Resilience4j và thiết kế thanh toán ổn định.",
                         "Backend Engineer", "Java 21", "VietFin Tech", 10, "bank-vietfin-java",
                         List.of("VietFin Tech", "OpenFeign", "Resilience4j", "Microservices"),
+                        List.of(
+                                "Hiểu kiến trúc thanh toán phân tán và xử lý Circuit Breaker Fallback",
+                                "Đáp ứng tiêu chuẩn đánh giá vòng Public Challenge của VietFin Tech"
+                        ),
                         List.of("spring-boot-microservices", "microservices-master-guide", "spring-data-jpa-hibernate"),
-                        List.of("2-backend", "4-system-design"), 107
+                        List.of("2-backend", "4-system-design"), 201
                 ),
                 new StudyCourseSeed(
-                        "course-co-cloudscale", "company-cloudscale-labs", "1-frontend", "COMPANY",
+                        "course-co-cloudscale", "company-cloudscale-labs", "1-frontend", "COMPANY", "COMPANY_PUBLIC",
                         "Lộ trình ôn thi CloudScale Labs (Frontend React/TS)",
                         "Junior -> Middle",
                         "Chuẩn bị cho thử thách Live Coding của CloudScale Labs: Race Condition với AbortController, TypeScript Strict và tối ưu re-render.",
                         "Frontend Engineer", "TypeScript", "CloudScale Labs", 8, "bank-cloudscale-react",
                         List.of("CloudScale Labs", "React Fiber", "TypeScript", "Caching"),
+                        List.of(
+                                "Xử lý concurrency trên UI Dashboard dữ liệu thời gian thực",
+                                "Hoàn thiện bộ bài tập Live Coding chuẩn CloudScale Labs"
+                        ),
                         List.of("javascript-typescript", "react-core"),
-                        List.of("1-frontend"), 108
+                        List.of("1-frontend"), 202
                 ),
                 new StudyCourseSeed(
-                        "course-co-apexpay", "company-apexpay-securities", "4-system-design", "COMPANY",
+                        "course-co-novacommerce", "company-novacommerce-fresher", "2-backend", "COMPANY", "COMPANY_PUBLIC",
+                        "Lộ trình Fresher Fullstack NovaCommerce (E-Commerce Bootcamp)",
+                        "Fresher -> Junior",
+                        "Khóa ôn tuyển dụng Fresher/Junior của NovaCommerce: Giỏ hàng REST API, quản lý tồn kho SQL Transaction và giao diện React.",
+                        "Fullstack Engineer", "Java 21 / TypeScript", "NovaCommerce", 8, "bank-community-jpa",
+                        List.of("NovaCommerce", "Fresher", "E-Commerce", "Transaction"),
+                        List.of(
+                                "Xử lý trừ tồn kho an toàn không âm bằng Transaction SQL",
+                                "Hoàn thiện API giỏ hàng & checkout kết nối Frontend React"
+                        ),
+                        List.of("javascript-typescript", "transactions-isolation-locking"),
+                        List.of("1-frontend", "3-database"), 203
+                ),
+
+                // 4. Khóa nội bộ (COMPANY_PRIVATE) — Ẩn hoàn toàn khỏi danh mục công khai
+                new StudyCourseSeed(
+                        "course-co-apexpay", "company-apexpay-securities", "4-system-design", "COMPANY", "COMPANY_PRIVATE",
                         "Lộ trình ôn thi ApexPay Securities (Senior Backend High-Concurrency)",
                         "Senior",
                         "Chinh phục vòng sàng lọc Strict Mode của ApexPay: Idempotency Key, Locking giao dịch tài chính, Transactional Outbox và Saga Pattern.",
                         "Senior Backend Engineer", "Java 21", "ApexPay Securities", 14, "bank-private-fintech",
                         List.of("ApexPay Securities", "High-Concurrency", "Idempotency", "Saga"),
+                        List.of(
+                                "Thiết kế Idempotency Key cho hệ thống lệnh chứng khoán",
+                                "Tối ưu Locking giao dịch tài chính chịu tải cao"
+                        ),
                         List.of("transactions-isolation-locking", "microservices-master-guide", "spring-boot-microservices", "message-broker-kafka-rabbitmq"),
-                        List.of("3-database", "4-system-design", "2-backend"), 109
+                        List.of("3-database", "4-system-design", "2-backend"), 204
                 )
         );
 
         for (StudyCourseSeed s : seeds) {
-            courses.put(s.slug(), new CourseSummaryDto(
-                    s.id(),
-                    s.trackSlug(),
-                    s.slug(),
-                    s.category(),
-                    s.title(),
-                    s.level(),
-                    s.summary(),
-                    s.targetRole(),
-                    s.primaryLanguage(),
-                    s.targetCompany(),
-                    s.estimatedHours(),
-                    s.linkedBankId(),
-                    s.tags(),
-                    s.lessonSlugs().size(),
-                    s.orderIndex()
-            ));
+            courses.put(s.slug(), toCourseSummary(s, List.of(), s.lessonSlugs().size()));
             courseLessonMappings.put(s.slug(), s.lessonSlugs());
             courseFallbackTracks.put(s.slug(), s.fallbackTracks());
         }
+        return seeds;
+    }
+
+    private void syncStudyCoursesWithDatabase(List<StudyCourseSeed> seeds) {
+        if (studyCourseRepository == null) {
+            refreshCourseSummariesFromResolvedLessons();
+            return;
+        }
+
+        for (StudyCourseSeed s : seeds) {
+            if (studyCourseRepository.findById(s.id()).isEmpty()) {
+                StudyCourseEntity entity = new StudyCourseEntity();
+                entity.setId(s.id());
+                entity.setSlug(s.slug());
+                entity.setTrackSlug(s.trackSlug());
+                entity.setCategory(s.category());
+                entity.setVisibility(s.visibility());
+                entity.setTitle(s.title());
+                entity.setSummary(s.summary());
+                entity.setTargetRole(s.targetRole());
+                entity.setPrimaryLanguage(s.primaryLanguage());
+                entity.setTargetCompany(s.targetCompany());
+                entity.setLevel(s.level());
+                entity.setEstimatedHours(s.estimatedHours());
+                entity.setLinkedQuestionBankId(s.linkedBankId());
+                entity.setTagsCsv(String.join(",", s.tags()));
+                entity.setOutcomesJson(writeJsonString(s.outcomes()));
+                entity.setLessonSlugsJson(writeJsonString(s.lessonSlugs()));
+                entity.setOrderIndex(s.orderIndex());
+                studyCourseRepository.save(entity);
+            }
+        }
+
+        for (StudyCourseEntity entity : studyCourseRepository.findAllByOrderByOrderIndexAsc()) {
+            List<String> lessonSlugs = readJsonStringList(entity.getLessonSlugsJson());
+            if (!lessonSlugs.isEmpty()) {
+                courseLessonMappings.put(entity.getSlug(), lessonSlugs);
+            }
+            List<String> outcomes = readJsonStringList(entity.getOutcomesJson());
+            List<String> tags = entity.getTagsCsv() != null && !entity.getTagsCsv().isBlank()
+                    ? Arrays.stream(entity.getTagsCsv().split(","))
+                        .map(String::trim)
+                        .filter(t -> !t.isEmpty())
+                        .toList()
+                    : List.of();
+            String trackSlug = entity.getTrackSlug() != null ? entity.getTrackSlug() : "2-backend";
+            CourseSummaryDto temp = new CourseSummaryDto(
+                    entity.getId(),
+                    trackSlug,
+                    entity.getSlug(),
+                    entity.getCategory(),
+                    entity.getVisibility(),
+                    entity.getTitle(),
+                    entity.getLevel(),
+                    entity.getSummary(),
+                    entity.getTargetRole(),
+                    entity.getPrimaryLanguage(),
+                    entity.getTargetCompany(),
+                    entity.getEstimatedHours(),
+                    entity.getLinkedQuestionBankId(),
+                    tags,
+                    outcomes,
+                    List.of(),
+                    lessonSlugs.size(),
+                    entity.getOrderIndex()
+            );
+            courses.put(entity.getSlug(), temp);
+        }
+
+        refreshCourseSummariesFromResolvedLessons();
+    }
+
+    private void refreshCourseSummariesFromResolvedLessons() {
+        for (Map.Entry<String, CourseSummaryDto> entry : new ArrayList<>(courses.entrySet())) {
+            courses.put(entry.getKey(), enrichWithLessons(entry.getValue()));
+        }
+    }
+
+    private CourseSummaryDto enrichWithLessons(CourseSummaryDto base) {
+        List<LessonSummaryDto> lessonSummaries = buildLessonSummaries(base);
+        int count = lessonSummaries.size();
+        if (count == 0 && courseLessonMappings.containsKey(base.slug())) {
+            count = courseLessonMappings.get(base.slug()).size();
+        }
+        return new CourseSummaryDto(
+                base.id(),
+                base.trackSlug(),
+                base.slug(),
+                base.category(),
+                base.visibility(),
+                base.title(),
+                base.level(),
+                base.summary(),
+                base.targetRole(),
+                base.primaryLanguage(),
+                base.targetCompany(),
+                base.estimatedHours(),
+                base.linkedQuestionBankId(),
+                base.tags(),
+                base.outcomes(),
+                lessonSummaries,
+                count,
+                base.orderIndex()
+        );
+    }
+
+    private CourseSummaryDto toCourseSummary(
+            StudyCourseSeed s,
+            List<LessonSummaryDto> lessonSummaries,
+            int lessonCount
+    ) {
+        return new CourseSummaryDto(
+                s.id(),
+                s.trackSlug(),
+                s.slug(),
+                s.category(),
+                s.visibility(),
+                s.title(),
+                s.level(),
+                s.summary(),
+                s.targetRole(),
+                s.primaryLanguage(),
+                s.targetCompany(),
+                s.estimatedHours(),
+                s.linkedBankId(),
+                s.tags(),
+                s.outcomes(),
+                lessonSummaries,
+                lessonCount,
+                s.orderIndex()
+        );
     }
 
     public List<TrackDto> getAllTracks() {
@@ -248,7 +604,7 @@ public class ContentCatalogService {
     }
 
     public List<CourseSummaryDto> getCourses(String trackSlug) {
-        return getCourses(trackSlug, null, null, null, null, null);
+        return getCourses(trackSlug, null, null, null, null, null, null, false);
     }
 
     public List<CourseSummaryDto> getCourses(
@@ -259,43 +615,38 @@ public class ContentCatalogService {
             String company,
             String q
     ) {
+        return getCourses(trackSlug, category, role, language, null, company, q, false);
+    }
+
+    public List<CourseSummaryDto> getCourses(
+            String trackSlug,
+            String category,
+            String role,
+            String language,
+            String level,
+            String company,
+            String q,
+            boolean includeTrackCourses
+    ) {
         String normalizedTrack = normalize(trackSlug);
         String normalizedCategory = normalize(category);
         String normalizedRole = normalize(role);
         String normalizedLanguage = normalize(language);
+        String normalizedLevel = normalize(level);
         String normalizedCompany = normalize(company);
         String normalizedQuery = normalize(q);
 
         return courses.values().stream()
+                .filter(c -> !"COMPANY_PRIVATE".equalsIgnoreCase(c.visibility()))
+                .filter(c -> includeTrackCourses || normalizedCategory != null || !"TRACK".equalsIgnoreCase(c.category()))
                 .filter(c -> normalizedTrack == null || c.trackSlug().equalsIgnoreCase(normalizedTrack))
                 .filter(c -> normalizedCategory == null || c.category().equalsIgnoreCase(normalizedCategory))
                 .filter(c -> normalizedRole == null || containsIgnoreCase(c.targetRole(), normalizedRole))
                 .filter(c -> normalizedLanguage == null || containsIgnoreCase(c.primaryLanguage(), normalizedLanguage))
+                .filter(c -> normalizedLevel == null || matchesLevelFilter(c.level(), normalizedLevel))
                 .filter(c -> normalizedCompany == null || containsIgnoreCase(c.targetCompany(), normalizedCompany))
                 .filter(c -> normalizedQuery == null || matchesCourseQuery(c, normalizedQuery))
-                .map(c -> {
-                    int count = resolveLessonsForCourse(c).size();
-                    if (count == 0 && courseLessonMappings.containsKey(c.slug())) {
-                        count = courseLessonMappings.get(c.slug()).size();
-                    }
-                    return new CourseSummaryDto(
-                            c.id(),
-                            c.trackSlug(),
-                            c.slug(),
-                            c.category(),
-                            c.title(),
-                            c.level(),
-                            c.summary(),
-                            c.targetRole(),
-                            c.primaryLanguage(),
-                            c.targetCompany(),
-                            c.estimatedHours(),
-                            c.linkedQuestionBankId(),
-                            c.tags(),
-                            count,
-                            c.orderIndex()
-                    );
-                })
+                .map(this::enrichWithLessons)
                 .sorted(Comparator.comparingInt(CourseSummaryDto::orderIndex))
                 .toList();
     }
@@ -305,6 +656,29 @@ public class ContentCatalogService {
         if (course == null) {
             throw new ResourceNotFoundException("Course", courseSlug);
         }
+        List<LessonSummaryDto> courseLessons = buildLessonSummaries(course);
+
+        return new CourseDetailDto(
+                course.id(),
+                course.trackSlug(),
+                course.slug(),
+                course.category(),
+                course.visibility(),
+                course.title(),
+                course.level(),
+                course.summary(),
+                course.targetRole(),
+                course.primaryLanguage(),
+                course.targetCompany(),
+                course.estimatedHours(),
+                course.linkedQuestionBankId(),
+                course.tags(),
+                course.outcomes(),
+                courseLessons
+        );
+    }
+
+    private List<LessonSummaryDto> buildLessonSummaries(CourseSummaryDto course) {
         List<LessonDetailDto> resolved = resolveLessonsForCourse(course);
         List<LessonSummaryDto> courseLessons = new ArrayList<>();
         int idx = 1;
@@ -317,26 +691,11 @@ public class ContentCatalogService {
                     l.durationMinutes(),
                     l.videoStatus(),
                     l.labEnvironment(),
-                    idx++
+                    idx++,
+                    getExercisesByLessonSlug(l.slug())
             ));
         }
-
-        return new CourseDetailDto(
-                course.id(),
-                course.trackSlug(),
-                course.slug(),
-                course.category(),
-                course.title(),
-                course.level(),
-                course.summary(),
-                course.targetRole(),
-                course.primaryLanguage(),
-                course.targetCompany(),
-                course.estimatedHours(),
-                course.linkedQuestionBankId(),
-                course.tags(),
-                courseLessons
-        );
+        return courseLessons;
     }
 
     private List<LessonDetailDto> resolveLessonsForCourse(CourseSummaryDto course) {
@@ -365,6 +724,64 @@ public class ContentCatalogService {
                 .toList();
     }
 
+    public static boolean matchesLevelFilter(String courseLevel, String requestedLevel) {
+        if (requestedLevel == null || requestedLevel.isBlank() || "ALL".equalsIgnoreCase(requestedLevel)) {
+            return true;
+        }
+        if (courseLevel == null || courseLevel.isBlank()) {
+            return false;
+        }
+        String courseLower = courseLevel.toLowerCase();
+        String reqLower = requestedLevel.trim().toLowerCase();
+        if ("all levels".equals(courseLower) || courseLower.contains(reqLower)) {
+            return true;
+        }
+        int targetIdx = LEVEL_LADDER.indexOf(reqLower);
+        if (targetIdx < 0) {
+            return false;
+        }
+        if (courseLower.contains("->")) {
+            String[] parts = courseLower.split("->");
+            int startIdx = mapTermToLevelIndex(parts[0].trim(), 0);
+            int endIdx = mapTermToLevelIndex(parts[1].trim(), LEVEL_LADDER.size() - 1);
+            return targetIdx >= Math.min(startIdx, endIdx) && targetIdx <= Math.max(startIdx, endIdx);
+        }
+        if (courseLower.contains("intermediate") && (targetIdx == 1 || targetIdx == 2)) {
+            return true;
+        }
+        if ((courseLower.contains("advanced") || courseLower.contains("expert")) && targetIdx >= 2) {
+            return true;
+        }
+        return false;
+    }
+
+    private static int mapTermToLevelIndex(String term, int fallback) {
+        if (term.contains("fresher")) return 0;
+        if (term.contains("junior")) return 1;
+        if (term.contains("middle") || term.contains("intermediate")) return 2;
+        if (term.contains("senior") || term.contains("advanced") || term.contains("expert")) return 3;
+        return fallback;
+    }
+
+    private String writeJsonString(List<String> values) {
+        try {
+            return objectMapper.writeValueAsString(values != null ? values : List.of());
+        } catch (Exception ex) {
+            return "[]";
+        }
+    }
+
+    private List<String> readJsonStringList(String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            return objectMapper.readValue(json, new TypeReference<>() {});
+        } catch (Exception ex) {
+            return List.of();
+        }
+    }
+
     private static String normalize(String value) {
         if (value == null) return null;
         String trimmed = value.trim();
@@ -382,7 +799,107 @@ public class ContentCatalogService {
                 || containsIgnoreCase(c.targetRole(), lower)
                 || containsIgnoreCase(c.primaryLanguage(), lower)
                 || containsIgnoreCase(c.targetCompany(), lower)
+                || containsIgnoreCase(c.level(), lower)
                 || c.tags().stream().anyMatch(t -> t.toLowerCase().contains(lower));
+    }
+
+    private void syncLessonExercisesWithDatabase() {
+        List<LessonExerciseDto> defaults = LessonExerciseCatalogSeeder.buildDefaultExercises();
+        if (lessonExerciseRepository == null) {
+            cacheExercises(defaults);
+            return;
+        }
+
+        for (LessonExerciseDto ex : defaults) {
+            if (!lessonExerciseRepository.existsById(ex.id())) {
+                LessonExerciseEntity entity = new LessonExerciseEntity();
+                entity.setId(ex.id());
+                entity.setLessonId("les-" + ex.lessonSlug());
+                entity.setLessonSlug(ex.lessonSlug());
+                entity.setSortOrder(ex.sortOrder());
+                entity.setTitle(ex.title());
+                entity.setSummary(ex.summary());
+                entity.setExecutionMode(ex.executionMode());
+                entity.setJudge0LanguageId(ex.judge0LanguageId());
+                entity.setLanguageLabel(ex.languageLabel());
+                entity.setDurationMinutes(ex.durationMinutes());
+                entity.setChecklistJson(writeJsonObject(ex.checklist()));
+                entity.setStarterFilesJson(writeJsonObject(ex.starterFiles()));
+                entity.setVerificationRulesJson(writeJsonObject(ex.verificationRules()));
+                entity.setLinuxCommandsJson(writeJsonObject(ex.linuxCommands()));
+                entity.setSampleStdin(ex.sampleStdin());
+                entity.setExpectedOutput(ex.expectedOutput());
+                lessonExerciseRepository.save(entity);
+            }
+        }
+
+        List<LessonExerciseDto> persisted = lessonExerciseRepository.findAllByOrderByLessonSlugAscSortOrderAsc().stream()
+                .map(this::toExerciseDto)
+                .toList();
+        cacheExercises(persisted.isEmpty() ? defaults : persisted);
+    }
+
+    private void cacheExercises(List<LessonExerciseDto> items) {
+        exercisesByLesson.clear();
+        for (LessonExerciseDto ex : items) {
+            exercisesByLesson
+                    .computeIfAbsent(ex.lessonSlug(), k -> new ArrayList<>())
+                    .add(ex);
+        }
+    }
+
+    private LessonExerciseDto toExerciseDto(LessonExerciseEntity entity) {
+        return new LessonExerciseDto(
+                entity.getId(),
+                entity.getLessonSlug(),
+                entity.getSortOrder(),
+                entity.getTitle(),
+                entity.getSummary(),
+                entity.getExecutionMode(),
+                entity.getJudge0LanguageId(),
+                entity.getLanguageLabel(),
+                entity.getDurationMinutes(),
+                readJsonStringList(entity.getChecklistJson()),
+                readJsonStringMap(entity.getStarterFilesJson()),
+                readVerificationRules(entity.getVerificationRulesJson()),
+                readJsonStringList(entity.getLinuxCommandsJson()),
+                entity.getSampleStdin() != null ? entity.getSampleStdin() : "",
+                entity.getExpectedOutput() != null ? entity.getExpectedOutput() : ""
+        );
+    }
+
+    private String writeJsonObject(Object value) {
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (Exception ex) {
+            return "[]";
+        }
+    }
+
+    private Map<String, String> readJsonStringMap(String json) {
+        if (json == null || json.isBlank()) {
+            return Map.of();
+        }
+        try {
+            return objectMapper.readValue(json, new TypeReference<>() {});
+        } catch (Exception ex) {
+            return Map.of();
+        }
+    }
+
+    private List<ExerciseVerificationRuleDto> readVerificationRules(String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            return objectMapper.readValue(json, new TypeReference<>() {});
+        } catch (Exception ex) {
+            return List.of();
+        }
+    }
+
+    public List<LessonExerciseDto> getExercisesByLessonSlug(String lessonSlug) {
+        return exercisesByLesson.getOrDefault(lessonSlug, List.of());
     }
 
     public LessonDetailDto getLessonBySlug(String lessonSlug) {
@@ -390,7 +907,23 @@ public class ContentCatalogService {
         if (lesson == null) {
             throw new ResourceNotFoundException("Lesson", lessonSlug);
         }
-        return lesson;
+        return new LessonDetailDto(
+                lesson.id(),
+                lesson.courseSlug(),
+                lesson.moduleTitle(),
+                lesson.slug(),
+                lesson.title(),
+                lesson.durationMinutes(),
+                lesson.videoStatus(),
+                lesson.videoUrl(),
+                lesson.sourcePath(),
+                lesson.readingMarkdown(),
+                lesson.labEnvironment(),
+                lesson.labChecklist(),
+                lesson.starterFiles(),
+                lesson.quizzes(),
+                getExercisesByLessonSlug(lesson.slug())
+        );
     }
 
     public KnowledgeSyncResponse syncFromKnowledgeBase(KnowledgeSyncRequest req) {
@@ -425,12 +958,26 @@ public class ContentCatalogService {
                             markdown = docxConverter.convert(in, baseName);
                         }
                     } else {
-                        markdown = Files.readString(file, StandardCharsets.UTF_8);
+                        markdown = Files.readString(file, StandardCharsets.UTF_8)
+                                .replace("\r\n", "\n")
+                                .replace("\r", "\n");
                     }
 
                     String title = extractMarkdownTitle(markdown, baseName);
-                    String env = courseSlug.startsWith("1-frontend") ? "node-ts" : "java-gradle";
-                    Map<String, String> starterFiles = extractCodeDemoFiles(markdown, baseName, env);
+                    List<LessonExerciseDto> lessonExercises = getExercisesByLessonSlug(slug);
+                    String env = courseSlug.startsWith("6-devops")
+                            ? "linux-devops"
+                            : (courseSlug.startsWith("1-frontend") ? "node-ts" : "java-gradle");
+                    Map<String, String> starterFiles = !lessonExercises.isEmpty() && !lessonExercises.get(0).starterFiles().isEmpty()
+                            ? lessonExercises.get(0).starterFiles()
+                            : extractCodeDemoFiles(markdown, baseName, env);
+                    List<String> checklist = !lessonExercises.isEmpty() && !lessonExercises.get(0).checklist().isEmpty()
+                            ? lessonExercises.get(0).checklist()
+                            : List.of(
+                                    "Đọc kỹ từ mức Beginner -> Intermediate -> Advanced -> Expert",
+                                    "Thực hành chạy và chỉnh sửa phần Code Demo trong VSCode Web IDE bên phải",
+                                    "Trả lời bộ câu hỏi kiểm tra ở cuối bài trước khi đánh dấu hoàn thành"
+                            );
 
                     LessonDetailDto lesson = new LessonDetailDto(
                             "les-" + idx++,
@@ -444,11 +991,7 @@ public class ContentCatalogService {
                             "Knowledge Base/" + parentFolder + "/" + fileName,
                             markdown,
                             env,
-                            List.of(
-                                    "Đọc kỹ từ mức Beginner -> Intermediate -> Advanced -> Expert",
-                                    "Thực hành chạy và chỉnh sửa phần Code Demo trong VSCode Web IDE bên phải",
-                                    "Trả lời bộ 10 câu hỏi Interview Questions ở cuối bài trước khi đánh dấu hoàn thành"
-                            ),
+                            checklist,
                             starterFiles,
                             List.of(
                                     new QuizQuestionDto(
@@ -462,12 +1005,41 @@ public class ContentCatalogService {
                                             0,
                                             "Theo hướng dẫn trong Knowledge Base/README.md: luôn đọc sơ đồ kiến trúc, chạy thử Code Demo và dùng Best Practices làm checklist."
                                     )
-                            )
+                            ),
+                            lessonExercises
                     );
                     lessons.put(slug, lesson);
                     imported.add(parentFolder + "/" + fileName);
                 }
             } catch (Exception ignored) {
+            }
+        }
+
+        // Bảo đảm luôn có LessonDetail cho toàn bộ 15 bài học nếu chạy ở môi trường không gắn knowledge-base/
+        for (Map.Entry<String, List<LessonExerciseDto>> entry : exercisesByLesson.entrySet()) {
+            String slug = entry.getKey();
+            if (!lessons.containsKey(slug) && !entry.getValue().isEmpty()) {
+                LessonExerciseDto firstEx = entry.getValue().get(0);
+                String env = "DEVOPS_PTY_SANDBOX".equals(firstEx.executionMode())
+                        ? "linux-devops"
+                        : (slug.contains("react") || slug.contains("javascript") ? "node-ts" : "java-gradle");
+                lessons.put(slug, new LessonDetailDto(
+                        "les-" + slug,
+                        env.equals("linux-devops") ? "6-devops" : (env.equals("node-ts") ? "1-frontend" : "2-backend"),
+                        "Knowledge Base",
+                        slug,
+                        firstEx.title(),
+                        firstEx.durationMinutes(),
+                        "COMING_SOON",
+                        null,
+                        "Knowledge Base/" + slug + ".md",
+                        "# " + firstEx.title() + "\n\n" + firstEx.summary(),
+                        env,
+                        firstEx.checklist(),
+                        firstEx.starterFiles(),
+                        List.of(),
+                        entry.getValue()
+                ));
             }
         }
 
@@ -486,6 +1058,7 @@ public class ContentCatalogService {
         }
         candidates.add(Path.of("knowledge-base"));
         candidates.add(Path.of("../knowledge-base"));
+        candidates.add(Path.of("../../knowledge-base"));
         for (Path p : candidates) {
             if (Files.exists(p) && Files.isDirectory(p)) {
                 return p;

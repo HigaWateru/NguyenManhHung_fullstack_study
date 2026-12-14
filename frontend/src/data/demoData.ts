@@ -1,4 +1,4 @@
-import type { FlashcardDto } from '../types/api';
+import type { ExerciseVerificationRuleDto, FlashcardDto } from '../types/api';
 
 export interface Judge0LanguageOption {
   id: number;
@@ -9,7 +9,8 @@ export interface Judge0LanguageOption {
 
 export interface Judge0RunReport {
   statusId: number;
-  statusLabel: 'Accepted' | 'Compilation Error' | 'Wrong Answer';
+  statusLabel: 'Accepted' | 'Compilation Error' | 'Wrong Answer' | string;
+  engineMode?: string;
   timeMs: number;
   memoryKb: number;
   stdout: string;
@@ -41,8 +42,13 @@ export interface StudyCourseExerciseItem {
   durationMinutes: number;
   languageLabel: string;
   judge0LanguageId: number;
+  executionMode?: 'JUDGE0_EXECUTION' | 'DEVOPS_PTY_SANDBOX' | string;
   checklist?: string[];
   starterFilesOverride?: Record<string, string>;
+  verificationRules?: ExerciseVerificationRuleDto[];
+  linuxCommands?: string[];
+  sampleStdin?: string;
+  expectedOutput?: string;
 }
 
 export interface StudyCourseLessonItem {
@@ -229,11 +235,50 @@ export const ONBOARDING_LANGUAGE_OPTIONS: Array<{
   },
 ];
 
+const LEVEL_LADDER = ['fresher', 'junior', 'middle', 'senior'];
+
+function mapTermToLevelIndex(term: string, fallback: number): number {
+  if (term.includes('fresher')) return 0;
+  if (term.includes('junior')) return 1;
+  if (term.includes('middle') || term.includes('intermediate')) return 2;
+  if (term.includes('senior') || term.includes('advanced') || term.includes('expert')) return 3;
+  return fallback;
+}
+
+export function courseMatchesLevel(courseLevel: string, targetLevel: string): boolean {
+  if (!targetLevel || targetLevel.toUpperCase() === 'ALL') return true;
+  if (!courseLevel) return false;
+  const courseLower = courseLevel.toLowerCase();
+  const reqLower = targetLevel.trim().toLowerCase();
+  if (courseLower === 'all levels' || courseLower.includes(reqLower)) {
+    return true;
+  }
+  const targetIdx = LEVEL_LADDER.indexOf(reqLower);
+  if (targetIdx < 0) return false;
+
+  if (courseLower.includes('->')) {
+    const [startTerm, endTerm] = courseLower.split('->');
+    const startIdx = mapTermToLevelIndex(startTerm.trim(), 0);
+    const endIdx = mapTermToLevelIndex(endTerm.trim(), LEVEL_LADDER.length - 1);
+    return targetIdx >= Math.min(startIdx, endIdx) && targetIdx <= Math.max(startIdx, endIdx);
+  }
+  if (courseLower.includes('intermediate') && (targetIdx === 1 || targetIdx === 2)) {
+    return true;
+  }
+  if ((courseLower.includes('advanced') || courseLower.includes('expert')) && targetIdx >= 2) {
+    return true;
+  }
+  return false;
+}
+
 export function matchesLearnerPreferences(
   course: StudyCourse,
   preferences: LearnerPreferences | null
 ): boolean {
   if (!preferences) return true;
+  if (!courseMatchesLevel(course.level, preferences.targetLevel)) {
+    return false;
+  }
   if (course.targetRole && course.targetRole === preferences.targetRole) {
     return true;
   }
@@ -300,6 +345,100 @@ export function flattenCourseSteps(course: StudyCourse): CourseStepNode[] {
 
 export const STUDY_COURSES: StudyCourse[] = [
   {
+    id: 'course-role-backend-fresher',
+    slug: 'role-backend-fresher',
+    category: 'ROLE',
+    visibility: 'CORE',
+    title: 'Nền tảng Backend Java & Spring Boot (Fresher)',
+    summary:
+      'Lộ trình cho Fresher Backend: Java Core OOP, Collection, JDBC/Spring Data JPA cơ bản và REST API chuẩn HTTP.',
+    targetRole: 'Backend Engineer',
+    primaryLanguage: 'Java 21',
+    targetCompany: null,
+    level: 'Fresher',
+    estimatedHours: 8,
+    linkedQuestionBankId: 'bank-community-jpa',
+    outcomes: [
+      'Nắm chắc Heap/Stack, Collections và xử lý ngoại lệ chuẩn Java 21.',
+      'Xây dựng REST API Spring Boot phân tầng Controller-Service-Repository.',
+      'Hiểu Entity Lifecycle cơ bản trong JPA/Hibernate và truy vấn SELECT an toàn.',
+    ],
+    lessons: [
+      {
+        id: 'rbf-1',
+        chapterTitle: 'Chương 1: Java Core & Collections',
+        title: 'JVM Memory, OOP & HashMap / ConcurrentHashMap',
+        lessonSlug: 'java-core-deep-dive',
+        durationMinutes: 35,
+        languageLabel: 'Java 21',
+        judge0LanguageId: 91,
+        summary: 'Làm chủ kiểu dữ liệu, Garbage Collector cơ bản và Collections.',
+      },
+      {
+        id: 'rbf-2',
+        chapterTitle: 'Chương 2: Spring Data JPA Cơ bản',
+        title: 'Entity Lifecycle & CRUD Repository chuẩn RESTful',
+        lessonSlug: 'spring-data-jpa-hibernate',
+        durationMinutes: 35,
+        languageLabel: 'Java 21',
+        judge0LanguageId: 91,
+        summary: 'Hiểu @Entity, @Id, Lazy Fetching và cách viết Repository sạch.',
+      },
+    ],
+  },
+  {
+    id: 'course-role-backend-junior',
+    slug: 'role-backend-junior',
+    category: 'ROLE',
+    visibility: 'CORE',
+    title: 'Thực chiến Backend Java, JPA & SQL (Junior)',
+    summary:
+      'Lộ trình cho Junior Backend: Xử lý lỗi N+1 JPA, Bean Validation RFC 7807, Transaction ACID và Docker hóa dịch vụ.',
+    targetRole: 'Backend Engineer',
+    primaryLanguage: 'Java 21',
+    targetCompany: null,
+    level: 'Junior',
+    estimatedHours: 11,
+    linkedQuestionBankId: 'bank-vietfin-java',
+    outcomes: [
+      'Khắc phục triệt để N+1 Select với FetchType.LAZY, @BatchSize và LEFT JOIN FETCH.',
+      'Nắm vững ACID Transaction, Isolation Levels và tránh Dirty Read / Lost Update.',
+      'Đóng gói ứng dụng Spring Boot bằng Dockerfile multi-stage gọn nhẹ.',
+    ],
+    lessons: [
+      {
+        id: 'rbj-1',
+        chapterTitle: 'Chương 1: JVM & Concurrency',
+        title: 'Thread Safety & ExecutorService thực chiến',
+        lessonSlug: 'java-core-deep-dive',
+        durationMinutes: 40,
+        languageLabel: 'Java 21',
+        judge0LanguageId: 91,
+        summary: 'Xử lý tác vụ song song an toàn không race condition.',
+      },
+      {
+        id: 'rbj-2',
+        chapterTitle: 'Chương 2: Tối ưu JPA & Transaction',
+        title: 'Giải quyết N+1 Select & Transaction PostgreSQL',
+        lessonSlug: 'spring-data-jpa-hibernate',
+        durationMinutes: 40,
+        languageLabel: 'Java 21',
+        judge0LanguageId: 91,
+        summary: 'Sử dụng @DynamicUpdate, @BatchSize và khóa giao dịch SQL.',
+      },
+      {
+        id: 'rbj-3',
+        chapterTitle: 'Chương 3: ACID Transaction',
+        title: 'Isolation Levels & SELECT FOR UPDATE',
+        lessonSlug: 'transactions-isolation-locking',
+        durationMinutes: 35,
+        languageLabel: 'PostgreSQL SQL',
+        judge0LanguageId: 82,
+        summary: 'Ngăn trừ trùng số dư ví điện tử khi nhiều request tới cùng lúc.',
+      },
+    ],
+  },
+  {
     id: 'course-role-backend',
     slug: 'role-backend-java',
     category: 'ROLE',
@@ -310,7 +449,7 @@ export const STUDY_COURSES: StudyCourse[] = [
     targetRole: 'Backend Engineer',
     primaryLanguage: 'Java 21',
     targetCompany: null,
-    level: 'Junior -> Senior',
+    level: 'Middle',
     estimatedHours: 14,
     linkedQuestionBankId: 'bank-vietfin-java',
     outcomes: [
@@ -418,14 +557,14 @@ export const STUDY_COURSES: StudyCourse[] = [
     slug: 'role-frontend-react',
     category: 'ROLE',
     visibility: 'CORE',
-    title: 'Ôn tập Frontend React & TypeScript Engineer',
+    title: 'Ôn tập Frontend React & TypeScript Engineer (Middle)',
     summary:
       'Trọng tâm phỏng vấn Frontend: Event Loop, TypeScript Generics, React Fiber Reconciler, AbortController chống Race Condition và tối ưu render.',
     targetRole: 'Frontend Engineer',
     primaryLanguage: 'TypeScript',
     targetCompany: null,
-    level: 'Fresher -> Middle',
-    estimatedHours: 10,
+    level: 'Middle',
+    estimatedHours: 11,
     linkedQuestionBankId: 'bank-cloudscale-react',
     outcomes: [
       'Phân tích chính xác thứ tự chạy Call Stack, Microtask Queue và Macrotask trong JavaScript.',
@@ -548,7 +687,7 @@ export const STUDY_COURSES: StudyCourse[] = [
     targetRole: 'Fullstack Engineer',
     primaryLanguage: 'Java 21 / TypeScript',
     targetCompany: null,
-    level: 'Middle -> Senior',
+    level: 'Middle',
     estimatedHours: 18,
     linkedQuestionBankId: 'bank-private-fintech',
     outcomes: [
@@ -590,6 +729,320 @@ export const STUDY_COURSES: StudyCourse[] = [
     ],
   },
   {
+    id: 'course-role-backend-senior',
+    slug: 'role-backend-senior',
+    category: 'ROLE',
+    visibility: 'CORE',
+    title: 'Kiến trúc Backend Distributed Systems (Senior)',
+    summary:
+      'Trọng tâm phỏng vấn Senior Backend: Transactional Outbox, Saga Pattern, Kafka Partitioning, High-Concurrency Locking và AI Tool Calling.',
+    targetRole: 'Backend Engineer',
+    primaryLanguage: 'Java 21',
+    targetCompany: null,
+    level: 'Senior',
+    estimatedHours: 16,
+    linkedQuestionBankId: 'bank-private-fintech',
+    outcomes: [
+      'Thiết kế Transactional Outbox + Idempotent Consumer đảm bảo At-least-once delivery trên Kafka.',
+      'Tối ưu truy vấn hàng triệu bản ghi bằng Composite B-Tree Index và EXPLAIN ANALYZE.',
+      'Áp dụng Saga Choreography/Orchestration và tích hợp AI Tool Calling an toàn.',
+    ],
+    lessons: [
+      {
+        id: 'rbs-1',
+        chapterTitle: 'Chương 1: Messaging & Outbox Pattern',
+        title: 'Kafka Partition Ordering & Transactional Outbox',
+        lessonSlug: 'message-broker-kafka-rabbitmq',
+        durationMinutes: 45,
+        languageLabel: 'Java 21',
+        judge0LanguageId: 91,
+        summary: 'Ngăn mất sự kiện Dual-Write giữa Database và Message Broker.',
+      },
+      {
+        id: 'rbs-2',
+        chapterTitle: 'Chương 2: Index & High Throughput DB',
+        title: 'Composite B-Tree Index & EXPLAIN ANALYZE',
+        lessonSlug: 'index-query-optimization',
+        durationMinutes: 40,
+        languageLabel: 'PostgreSQL SQL',
+        judge0LanguageId: 82,
+        summary: 'Tối ưu truy vấn lịch sử và báo cáo trên bảng hàng triệu dòng.',
+      },
+      {
+        id: 'rbs-3',
+        chapterTitle: 'Chương 3: Saga & Distributed Resilience',
+        title: 'Saga Pattern, Circuit Breaker & Bulkhead Isolation',
+        lessonSlug: 'microservices-master-guide',
+        durationMinutes: 45,
+        languageLabel: 'Java 21',
+        judge0LanguageId: 91,
+        summary: 'Thiết kế luồng bù trừ phân tán và kiểm soát lỗi dây chuyền.',
+      },
+    ],
+  },
+  {
+    id: 'course-role-frontend-fresher',
+    slug: 'role-frontend-fresher',
+    category: 'ROLE',
+    visibility: 'CORE',
+    title: 'Nền tảng Frontend JavaScript & React Hooks (Fresher)',
+    summary:
+      'Lộ trình cho Fresher Frontend: ES6+, Closure, Event Loop cơ bản, TypeScript Typing và quản lý State/Effect trong React 18.',
+    targetRole: 'Frontend Engineer',
+    primaryLanguage: 'TypeScript',
+    targetCompany: null,
+    level: 'Fresher',
+    estimatedHours: 8,
+    linkedQuestionBankId: 'bank-cloudscale-react',
+    outcomes: [
+      'Phân biệt Stack, Heap, Closure và cơ chế bất đồng bộ Promise/async-await.',
+      'Định nghĩa Interface/Type chặt chẽ với TypeScript thay thế any.',
+      'Viết component React 18 sạch sẽ, tránh stale closure trong useEffect.',
+    ],
+    lessons: [
+      {
+        id: 'rff-1',
+        chapterTitle: 'Chương 1: JS ES6+ & TypeScript Cơ bản',
+        title: 'Closure, Promise & TypeScript Interface',
+        lessonSlug: 'javascript-typescript',
+        durationMinutes: 35,
+        languageLabel: 'TypeScript',
+        judge0LanguageId: 94,
+        summary: 'Nền tảng JavaScript và kiểu tĩnh TypeScript cho Fresher.',
+      },
+      {
+        id: 'rff-2',
+        chapterTitle: 'Chương 2: React Hooks Cơ bản',
+        title: 'useState, useEffect & Cleanup Function',
+        lessonSlug: 'react-core',
+        durationMinutes: 35,
+        languageLabel: 'TypeScript',
+        judge0LanguageId: 94,
+        summary: 'Hiểu vòng đời render và quản lý state chuẩn trong React 18.',
+      },
+    ],
+  },
+  {
+    id: 'course-role-frontend-junior',
+    slug: 'role-frontend-junior',
+    category: 'ROLE',
+    visibility: 'CORE',
+    title: 'Frontend TypeScript Generics & Concurrency (Junior)',
+    summary:
+      'Lộ trình cho Junior Frontend: TypeScript Generics/Utility Types, Custom Hook useFetch<T>, AbortController và tối ưu re-render.',
+    targetRole: 'Frontend Engineer',
+    primaryLanguage: 'TypeScript',
+    targetCompany: null,
+    level: 'Junior',
+    estimatedHours: 10,
+    linkedQuestionBankId: 'bank-cloudscale-react',
+    outcomes: [
+      'Thiết kế BaseRepository<T> và API client với TypeScript Generics, Partial/Omit/Record.',
+      'Xử lý Race Condition khi chuyển tab nhanh bằng AbortController cleanup.',
+      'Áp dụng React.memo, useMemo và useCallback đúng chỗ không lạm dụng.',
+    ],
+    lessons: [
+      {
+        id: 'rfj-1',
+        chapterTitle: 'Chương 1: TypeScript Generics thực chiến',
+        title: 'BaseRepository<T> & Utility Types nâng cao',
+        lessonSlug: 'javascript-typescript',
+        durationMinutes: 40,
+        languageLabel: 'TypeScript',
+        judge0LanguageId: 94,
+        summary: 'Viết SDK gọi REST API chuẩn type-safe cho ứng dụng lớn.',
+      },
+      {
+        id: 'rfj-2',
+        chapterTitle: 'Chương 2: Concurrency Hooks',
+        title: 'useFetch<T> kết hợp AbortController & Cache',
+        lessonSlug: 'react-core',
+        durationMinutes: 40,
+        languageLabel: 'TypeScript',
+        judge0LanguageId: 94,
+        summary: 'Chống memory leak và ghi đè dữ liệu khi fetch bất đồng bộ.',
+      },
+    ],
+  },
+  {
+    id: 'course-role-frontend-senior',
+    slug: 'role-frontend-senior',
+    category: 'ROLE',
+    visibility: 'CORE',
+    title: 'Kiến trúc Frontend Scale, Performance & Design System (Senior)',
+    summary:
+      'Chuyên sâu Senior Frontend: React Fiber Scheduling, State Architecture, Micro-frontends, Accessibility và bảo mật JWT In-memory.',
+    targetRole: 'Frontend Engineer',
+    primaryLanguage: 'TypeScript',
+    targetCompany: null,
+    level: 'Senior',
+    estimatedHours: 13,
+    linkedQuestionBankId: 'bank-cloudscale-react',
+    outcomes: [
+      'Thiết kế kiến trúc state phân tách rõ server cache, in-memory auth và UI local state.',
+      'Chẩn đoán nghẽn Rendering, Layout Thrashing và tối ưu bundle splitting.',
+      'Xây dựng Component System đạt chuẩn truy cập WCAG.',
+    ],
+    lessons: [
+      {
+        id: 'rfs-1',
+        chapterTitle: 'Chương 1: React Fiber Scheduling',
+        title: 'Render Phase vs Commit Phase & Concurrent Transitions',
+        lessonSlug: 'react-core',
+        durationMinutes: 45,
+        languageLabel: 'TypeScript',
+        judge0LanguageId: 94,
+        summary: 'Kiểm soát độ mượt UI 60fps trên Workspace IDE nhiều dòng.',
+      },
+      {
+        id: 'rfs-2',
+        chapterTitle: 'Chương 2: Type-safe SDK & Security',
+        title: 'Conditional Types, Discriminated Unions & XSS Defense',
+        lessonSlug: 'javascript-typescript',
+        durationMinutes: 40,
+        languageLabel: 'TypeScript',
+        judge0LanguageId: 94,
+        summary: 'Bảo vệ Access Token in-memory và chuẩn hóa API Error RFC 7807.',
+      },
+    ],
+  },
+  {
+    id: 'course-role-fullstack-fresher',
+    slug: 'role-fullstack-fresher',
+    category: 'ROLE',
+    visibility: 'CORE',
+    title: 'Fullstack Starter: React + Spring Boot + SQL (Fresher)',
+    summary:
+      'Bước đệm chuẩn bị phỏng vấn Fullstack Fresher: Kết nối React TypeScript với Spring Boot REST API và PostgreSQL.',
+    targetRole: 'Fullstack Engineer',
+    primaryLanguage: 'Java 21 / TypeScript',
+    targetCompany: null,
+    level: 'Fresher',
+    estimatedHours: 10,
+    linkedQuestionBankId: 'bank-community-jpa',
+    outcomes: [
+      'Hiểu trọn vẹn vòng đời HTTP Request từ trình duyệt tới Spring Controller và PostgreSQL.',
+      'Triển khai CRUD End-to-End an toàn kiểu dữ liệu giữa TypeScript DTO và Java Record.',
+      'Thực hành bài tập IDE song song cả Frontend và Backend.',
+    ],
+    lessons: [
+      {
+        id: 'rfsf-1',
+        chapterTitle: 'Chương 1: Frontend TypeScript & Fetch',
+        title: 'TypeScript DTO & Event Loop cơ bản',
+        lessonSlug: 'javascript-typescript',
+        durationMinutes: 35,
+        languageLabel: 'TypeScript',
+        judge0LanguageId: 94,
+        summary: 'Khớp cấu trúc JSON giữa trình duyệt và Backend REST API.',
+      },
+      {
+        id: 'rfsf-2',
+        chapterTitle: 'Chương 2: Backend Spring Boot & JPA',
+        title: 'REST Controller, Service & Spring Data JPA',
+        lessonSlug: 'spring-data-jpa-hibernate',
+        durationMinutes: 40,
+        languageLabel: 'Java 21',
+        judge0LanguageId: 91,
+        summary: 'Xây dựng API CRUD chuẩn mực cho ứng dụng Fullstack đầu tay.',
+      },
+    ],
+  },
+  {
+    id: 'course-role-fullstack-junior',
+    slug: 'role-fullstack-junior',
+    category: 'ROLE',
+    visibility: 'CORE',
+    title: 'Fullstack Developer: JWT Auth, JPA & Docker (Junior)',
+    summary:
+      'Lộ trình cho Junior Fullstack: Luồng JWT Access/Refresh Cookie, tối ưu JPA Query, React Hooks và đóng gói Docker Compose.',
+    targetRole: 'Fullstack Engineer',
+    primaryLanguage: 'Java 21 / TypeScript',
+    targetCompany: null,
+    level: 'Junior',
+    estimatedHours: 13,
+    linkedQuestionBankId: 'bank-vietfin-java',
+    outcomes: [
+      'Thiết kế luồng xác thực JWT In-memory + HttpOnly Refresh Cookie an toàn trước XSS/CSRF.',
+      'Tối ưu truy vấn database tránh N+1 và sử dụng Transaction đúng phạm vi.',
+      'Chạy trọn vẹn môi trường Fullstack qua Docker Compose multi-container.',
+    ],
+    lessons: [
+      {
+        id: 'rfsj-1',
+        chapterTitle: 'Chương 1: React Hooks & Auth Flow',
+        title: 'AbortController & Silent Refresh Token Client',
+        lessonSlug: 'react-core',
+        durationMinutes: 40,
+        languageLabel: 'TypeScript',
+        judge0LanguageId: 94,
+        summary: 'Giữ phiên đăng nhập an toàn mà không lưu JWT vào localStorage.',
+      },
+      {
+        id: 'rfsj-2',
+        chapterTitle: 'Chương 2: Persistence & Docker Compose',
+        title: 'JOIN FETCH & Container hóa Spring Boot + Postgres',
+        lessonSlug: 'docker-containerization',
+        durationMinutes: 40,
+        languageLabel: 'JavaScript (Node 24)',
+        judge0LanguageId: 93,
+        summary: 'Chạy toàn bộ stack local ổn định với healthcheck.',
+      },
+    ],
+  },
+  {
+    id: 'course-role-fullstack-senior',
+    slug: 'role-fullstack-senior',
+    category: 'ROLE',
+    visibility: 'CORE',
+    title: 'Fullstack Architect & AI Platform Engineering (Senior)',
+    summary:
+      'Lộ trình Senior Fullstack: Distributed Systems (CQRS, Saga), High-Throughput DB, AWS CI/CD và tích hợp AI RAG + MCP.',
+    targetRole: 'Fullstack Engineer',
+    primaryLanguage: 'Java 21 / TypeScript',
+    targetCompany: null,
+    level: 'Senior',
+    estimatedHours: 20,
+    linkedQuestionBankId: 'bank-private-fintech',
+    outcomes: [
+      'Hoạch định ranh giới bounded-context, Event-Driven Kafka và Saga/CQRS cho hệ thống lớn.',
+      'Thiết kế kiến trúc RAG pgvector, Tool Calling guardrails và giám sát token Langfuse.',
+      'Tự động hóa CI/CD OIDC deploy không downtime lên AWS.',
+    ],
+    lessons: [
+      {
+        id: 'rfss-1',
+        chapterTitle: 'Chương 1: Distributed Architecture',
+        title: 'Saga Pattern, Transactional Outbox & CQRS',
+        lessonSlug: 'microservices-master-guide',
+        durationMinutes: 45,
+        languageLabel: 'Java 21',
+        judge0LanguageId: 91,
+        summary: 'Thiết kế kiến trúc nhất quán cuối cùng ở quy mô lớn.',
+      },
+      {
+        id: 'rfss-2',
+        chapterTitle: 'Chương 2: AI Engineering & Guardrails',
+        title: 'RAG pgvector, Tool Calling & Prompt Injection Defense',
+        lessonSlug: 'ai-integration-foundation',
+        durationMinutes: 45,
+        languageLabel: 'Java 21',
+        judge0LanguageId: 91,
+        summary: 'Tích hợp LLM an toàn vào sản phẩm thực tế.',
+      },
+      {
+        id: 'rfss-3',
+        chapterTitle: 'Chương 3: CI/CD Cloud Deployment',
+        title: 'GitHub Actions OIDC & Zero-Downtime ECS',
+        lessonSlug: 'ci-cd-aws-deployment',
+        durationMinutes: 40,
+        languageLabel: 'JavaScript (Node 24)',
+        judge0LanguageId: 93,
+        summary: 'Triển khai tự động an toàn không lưu AWS static keys.',
+      },
+    ],
+  },
+  {
     id: 'course-lang-java',
     slug: 'lang-java-spring',
     category: 'LANGUAGE',
@@ -600,7 +1053,7 @@ export const STUDY_COURSES: StudyCourse[] = [
     targetRole: null,
     primaryLanguage: 'Java 21',
     targetCompany: null,
-    level: 'Intermediate -> Expert',
+    level: 'Junior -> Senior',
     estimatedHours: 12,
     linkedQuestionBankId: 'bank-community-jpa',
     outcomes: [
@@ -669,7 +1122,7 @@ export const STUDY_COURSES: StudyCourse[] = [
     targetRole: null,
     primaryLanguage: 'TypeScript',
     targetCompany: null,
-    level: 'Intermediate -> Advanced',
+    level: 'Fresher -> Middle',
     estimatedHours: 9,
     linkedQuestionBankId: 'bank-cloudscale-react',
     outcomes: [
@@ -711,7 +1164,7 @@ export const STUDY_COURSES: StudyCourse[] = [
     targetRole: null,
     primaryLanguage: 'PostgreSQL SQL',
     targetCompany: null,
-    level: 'Advanced',
+    level: 'Middle -> Senior',
     estimatedHours: 8,
     linkedQuestionBankId: 'bank-community-sql',
     outcomes: [
@@ -932,6 +1385,47 @@ export const STUDY_COURSES: StudyCourse[] = [
         languageLabel: 'TypeScript',
         judge0LanguageId: 94,
         summary: 'Giải thích cơ chế ưu tiên tác vụ cập nhật giao diện trong Fiber.',
+      },
+    ],
+  },
+  {
+    id: 'course-co-novacommerce',
+    slug: 'company-novacommerce-fresher',
+    category: 'COMPANY',
+    visibility: 'COMPANY_PUBLIC',
+    title: 'Lộ trình Fresher Fullstack NovaCommerce (E-Commerce Bootcamp)',
+    summary:
+      'Khóa ôn tuyển dụng Fresher/Junior của NovaCommerce: Giỏ hàng REST API, quản lý tồn kho SQL Transaction và giao diện React.',
+    targetRole: 'Fullstack Engineer',
+    primaryLanguage: 'Java 21 / TypeScript',
+    targetCompany: 'NovaCommerce',
+    level: 'Fresher -> Junior',
+    estimatedHours: 8,
+    linkedQuestionBankId: 'bank-community-jpa',
+    outcomes: [
+      'Xử lý trừ tồn kho an toàn không âm bằng Transaction SQL.',
+      'Hoàn thiện API giỏ hàng & checkout kết nối Frontend React.',
+    ],
+    lessons: [
+      {
+        id: 'cnc-1',
+        chapterTitle: 'Chặng 1: Giao diện Giỏ hàng TypeScript',
+        title: 'Quản lý State Giỏ hàng & Typed Fetch API',
+        lessonSlug: 'javascript-typescript',
+        durationMinutes: 35,
+        languageLabel: 'TypeScript',
+        judge0LanguageId: 94,
+        summary: 'Đảm bảo đồng bộ giỏ hàng không sai lệch kiểu dữ liệu.',
+      },
+      {
+        id: 'cnc-2',
+        chapterTitle: 'Chặng 2: Transaction Trừ Tồn Kho An Toàn',
+        title: 'SELECT FOR UPDATE chống Race Condition khi Checkout',
+        lessonSlug: 'transactions-isolation-locking',
+        durationMinutes: 40,
+        languageLabel: 'PostgreSQL SQL',
+        judge0LanguageId: 82,
+        summary: 'Bài tập kiểm tra năng lực SQL Transaction của NovaCommerce.',
       },
     ],
   },

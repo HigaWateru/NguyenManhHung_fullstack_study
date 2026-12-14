@@ -50,10 +50,14 @@ public class ContentRestController {
             @RequestParam(required = false) String category,
             @RequestParam(required = false) String role,
             @RequestParam(required = false) String language,
+            @RequestParam(required = false) String level,
             @RequestParam(required = false) String company,
-            @RequestParam(required = false) String q
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false, defaultValue = "false") boolean includeTrackCourses
     ) {
-        return ResponseEntity.ok(catalogService.getCourses(trackSlug, category, role, language, company, q));
+        return ResponseEntity.ok(
+                catalogService.getCourses(trackSlug, category, role, language, level, company, q, includeTrackCourses)
+        );
     }
 
     @GetMapping("/courses/{courseSlug}")
@@ -64,6 +68,11 @@ public class ContentRestController {
     @GetMapping("/lessons/{lessonSlug}")
     public ResponseEntity<LessonDetailDto> getLessonBySlug(@PathVariable String lessonSlug) {
         return ResponseEntity.ok(catalogService.getLessonBySlug(lessonSlug));
+    }
+
+    @GetMapping("/lessons/{lessonSlug}/exercises")
+    public ResponseEntity<List<LessonExerciseDto>> getExercisesByLesson(@PathVariable String lessonSlug) {
+        return ResponseEntity.ok(catalogService.getExercisesByLessonSlug(lessonSlug));
     }
 
     @PostMapping("/knowledge-sync")
