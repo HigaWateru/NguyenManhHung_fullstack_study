@@ -1,33 +1,4 @@
-export type AuthRole = 'ROLE_LEARNER' | 'ROLE_RECRUITER' | 'ROLE_ADMIN';
-
-export type AuthProviderKind = 'LOCAL' | 'GOOGLE' | 'GITHUB';
-
-export interface AuthUser {
-  id: string;
-  email: string;
-  fullName: string;
-  avatarUrl?: string | null;
-  headline?: string | null;
-  bio?: string | null;
-  companyName?: string | null;
-  roles: AuthRole[];
-  providers: AuthProviderKind[];
-}
-
-export interface AuthTokenResponse {
-  accessToken: string;
-  tokenType: 'Bearer';
-  expiresInSeconds: number;
-  user: AuthUser;
-}
-
-export interface ProblemDetailError {
-  type?: string;
-  title: string;
-  status: number;
-  detail: string;
-  instance?: string;
-}
+import type { AuthProviderKind, AuthRole } from '../../types/auth';
 
 export type UserAccountStatus = 'ACTIVE' | 'LOCKED' | 'DISABLED';
 
@@ -62,10 +33,35 @@ export interface AdminCompanyRecord {
   reviewedReason?: string;
 }
 
+export type HiringProfileApprovalStatus = 'DRAFT' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED';
+
+export type TargetLevel = 'Fresher' | 'Junior' | 'Middle' | 'Senior';
+
+export interface AdminHiringProfileRecord {
+  id: string;
+  companyId: string;
+  companyName: string;
+  positionTitle: string;
+  targetLevel: TargetLevel;
+  minPassScore: number;
+  weights: {
+    fundamentals: number;
+    systemDesign: number;
+    coding: number;
+    problemSolving: number;
+    communication: number;
+  };
+  mustHaveSkills: string[];
+  niceToHaveSkills: string[];
+  approvalStatus: HiringProfileApprovalStatus;
+  submittedByEmail: string;
+  submittedAt: string;
+  reviewedReason?: string;
+}
+
 export type CoursePublishStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
 export type CourseVisibility = 'CORE' | 'COMPANY_PUBLIC' | 'COMPANY_PRIVATE';
 export type CourseCategory = 'ROLE' | 'LANGUAGE' | 'COMPANY';
-export type TargetLevel = 'Fresher' | 'Junior' | 'Middle' | 'Senior';
 
 export interface CourseCurriculumItem {
   lessonId: string;
@@ -137,7 +133,13 @@ export interface AdminAuditLogRecord {
   actorEmail: string;
   actorName: string;
   action: string;
-  targetType: 'USER' | 'COMPANY' | 'COURSE' | 'LESSON' | 'KNOWLEDGE_SYNC';
+  targetType:
+    | 'USER'
+    | 'COMPANY'
+    | 'HIRING_PROFILE'
+    | 'COURSE'
+    | 'LESSON'
+    | 'KNOWLEDGE_SYNC';
   targetLabel: string;
   reason: string;
   beforeSnapshot: Record<string, unknown>;

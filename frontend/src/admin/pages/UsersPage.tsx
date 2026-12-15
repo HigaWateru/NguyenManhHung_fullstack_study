@@ -1,9 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import type {
-  AdminUserRecord,
-  AuthRole,
-  UserAccountStatus,
-} from '../types/admin';
+import type { AuthRole } from '../../types/auth';
+import type { AdminUserRecord, UserAccountStatus } from '../types/admin';
 
 interface UsersPageProps {
   currentAdminEmail: string;
@@ -22,9 +19,9 @@ interface UsersPageProps {
 }
 
 const ROLE_LABELS: Record<AuthRole, string> = {
-  ROLE_LEARNER: 'Người học (LEARNER)',
-  ROLE_RECRUITER: 'Tuyển dụng (RECRUITER)',
-  ROLE_ADMIN: 'Quản trị (ADMIN)',
+  ROLE_LEARNER: 'Người học',
+  ROLE_RECRUITER: 'Nhà tuyển dụng',
+  ROLE_ADMIN: 'Quản trị viên',
 };
 
 const STATUS_LABELS: Record<UserAccountStatus, string> = {
@@ -125,9 +122,9 @@ export function UsersPage({
           aria-label="Lọc theo vai trò"
         >
           <option value="ALL">Tất cả vai trò</option>
-          <option value="ROLE_ADMIN">ROLE_ADMIN</option>
-          <option value="ROLE_RECRUITER">ROLE_RECRUITER</option>
-          <option value="ROLE_LEARNER">ROLE_LEARNER</option>
+          <option value="ROLE_ADMIN">Quản trị viên</option>
+          <option value="ROLE_RECRUITER">Nhà tuyển dụng</option>
+          <option value="ROLE_LEARNER">Người học</option>
         </select>
         <select
           className="toolbar-select"
@@ -136,16 +133,16 @@ export function UsersPage({
           aria-label="Lọc theo trạng thái"
         >
           <option value="ALL">Tất cả trạng thái</option>
-          <option value="ACTIVE">Hoạt động (ACTIVE)</option>
-          <option value="LOCKED">Tạm khóa (LOCKED)</option>
-          <option value="DISABLED">Vô hiệu hóa (DISABLED)</option>
+          <option value="ACTIVE">Hoạt động</option>
+          <option value="LOCKED">Tạm khóa</option>
+          <option value="DISABLED">Vô hiệu hóa</option>
         </select>
       </div>
 
       <div className="inline-alert is-info">
-        Quy tắc bảo vệ hệ thống (FR-26): Không thể tự hạ quyền hoặc khóa chính mình (
-        <strong>{currentAdminEmail}</strong>), và luôn phải giữ ít nhất 1 tài khoản{' '}
-        <code>ROLE_ADMIN</code> đang hoạt động.
+        Không thể tự hạ quyền hoặc khóa tài khoản đang đăng nhập (
+        <strong>{currentAdminEmail}</strong>), và hệ thống luôn phải duy trì ít nhất 1 Quản trị
+        viên đang hoạt động.
       </div>
 
       <div className={editingUser ? 'split-with-drawer' : ''}>
@@ -275,7 +272,7 @@ export function UsersPage({
 
               <div className="field-group">
                 <label htmlFor="edit-user-role" className="field-label">
-                  Vai trò RBAC
+                  Vai trò tài khoản
                 </label>
                 <select
                   id="edit-user-role"
@@ -283,9 +280,9 @@ export function UsersPage({
                   value={draftRole}
                   onChange={(e) => setDraftRole(e.target.value as AuthRole)}
                 >
-                  <option value="ROLE_LEARNER">ROLE_LEARNER (Người học / Ứng viên)</option>
-                  <option value="ROLE_RECRUITER">ROLE_RECRUITER (Nhà tuyển dụng)</option>
-                  <option value="ROLE_ADMIN">ROLE_ADMIN (Quản trị viên)</option>
+                  <option value="ROLE_LEARNER">Người học</option>
+                  <option value="ROLE_RECRUITER">Nhà tuyển dụng</option>
+                  <option value="ROLE_ADMIN">Quản trị viên</option>
                 </select>
               </div>
 
@@ -299,15 +296,15 @@ export function UsersPage({
                   value={draftStatus}
                   onChange={(e) => setDraftStatus(e.target.value as UserAccountStatus)}
                 >
-                  <option value="ACTIVE">ACTIVE (Cho phép đăng nhập)</option>
-                  <option value="LOCKED">LOCKED (Tạm khóa bảo mật)</option>
-                  <option value="DISABLED">DISABLED (Ngưng hoạt động vĩnh viễn)</option>
+                  <option value="ACTIVE">Hoạt động</option>
+                  <option value="LOCKED">Tạm khóa</option>
+                  <option value="DISABLED">Vô hiệu hóa</option>
                 </select>
               </div>
 
               <div className="field-group">
                 <label htmlFor="edit-user-reason" className="field-label">
-                  Lý do bắt buộc (ghi Audit Log)
+                  Lý do thay đổi
                 </label>
                 <textarea
                   id="edit-user-reason"
@@ -315,13 +312,13 @@ export function UsersPage({
                   rows={3}
                   value={reasonInput}
                   onChange={(e) => setReasonInput(e.target.value)}
-                  placeholder="Ví dụ: Xác minh danh tính xong, mở khóa tài khoản cho người học."
+                  placeholder="Ví dụ: Xác minh danh tính xong, mở khóa tài khoản."
                 />
               </div>
 
               <div className="drawer-actions">
                 <button type="submit" className="btn-primary">
-                  Lưu thay đổi & Ghi Audit Log
+                  Lưu thay đổi
                 </button>
               </div>
             </form>

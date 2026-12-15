@@ -9,10 +9,9 @@ knowledge-base/
 *.key
 
 # Build & Dependencies
+**/node_modules/
 frontend/node_modules/
 frontend/dist/
-admin-frontend/node_modules/
-admin-frontend/dist/
 backend/.gradle/
 backend/build/
 backend/**/build/

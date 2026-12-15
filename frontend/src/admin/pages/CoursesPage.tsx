@@ -17,9 +17,21 @@ interface CoursesPageProps {
 }
 
 const PUBLISH_LABELS: Record<CoursePublishStatus, string> = {
-  PUBLISHED: 'Đã xuất bản (PUBLISHED)',
-  DRAFT: 'Bản nháp (DRAFT)',
-  ARCHIVED: 'Lưu trữ (ARCHIVED)',
+  PUBLISHED: 'Đã xuất bản',
+  DRAFT: 'Bản nháp',
+  ARCHIVED: 'Lưu trữ',
+};
+
+const CATEGORY_LABELS: Record<CourseCategory, string> = {
+  ROLE: 'Theo vị trí',
+  LANGUAGE: 'Theo ngôn ngữ',
+  COMPANY: 'Doanh nghiệp',
+};
+
+const VISIBILITY_LABELS: Record<CourseVisibility, string> = {
+  CORE: 'Cốt lõi',
+  COMPANY_PUBLIC: 'Công khai',
+  COMPANY_PRIVATE: 'Nội bộ',
 };
 
 function createEmptyCourse(): AdminCourseRecord {
@@ -155,9 +167,9 @@ export function CoursesPage({
           aria-label="Lọc theo trạng thái xuất bản"
         >
           <option value="ALL">Mọi trạng thái</option>
-          <option value="PUBLISHED">PUBLISHED</option>
-          <option value="DRAFT">DRAFT</option>
-          <option value="ARCHIVED">ARCHIVED</option>
+          <option value="PUBLISHED">Đã xuất bản</option>
+          <option value="DRAFT">Bản nháp</option>
+          <option value="ARCHIVED">Lưu trữ</option>
         </select>
         <select
           className="toolbar-select"
@@ -166,16 +178,16 @@ export function CoursesPage({
           aria-label="Lọc theo phân loại"
         >
           <option value="ALL">Mọi phân loại</option>
-          <option value="ROLE">Theo Vị trí (ROLE)</option>
-          <option value="LANGUAGE">Theo Ngôn ngữ (LANGUAGE)</option>
-          <option value="COMPANY">Từ Doanh nghiệp (COMPANY)</option>
+          <option value="ROLE">Theo Vị trí</option>
+          <option value="LANGUAGE">Theo Ngôn ngữ</option>
+          <option value="COMPANY">Từ Doanh nghiệp</option>
         </select>
         <button type="button" className="btn-primary-sm" onClick={startCreate}>
           + Tạo khóa ôn mới
         </button>
       </div>
 
-      <div className={editingCourse ? 'split-with-drawer' : ''}>
+      <div className={editingCourse ? 'split-with-drawer has-wide-drawer' : ''}>
         <section className="panel-card table-card">
           <div className="table-scroll">
             <table className="admin-table">
@@ -198,7 +210,7 @@ export function CoursesPage({
                     </td>
                     <td>
                       <div className="cell-primary">
-                        {course.category} · {course.visibility}
+                        {CATEGORY_LABELS[course.category]} · {VISIBILITY_LABELS[course.visibility]}
                       </div>
                       <div className="cell-secondary">
                         {course.targetCompany
@@ -260,7 +272,7 @@ export function CoursesPage({
         </section>
 
         {editingCourse && (
-          <aside className="panel-card drawer-card drawer-wide">
+          <aside className="panel-card drawer-card">
             <div className="panel-header">
               <div>
                 <h2 className="panel-title">
@@ -328,7 +340,7 @@ export function CoursesPage({
               <div className="two-col-fields">
                 <div className="field-group">
                   <label className="field-label" htmlFor="course-visibility">
-                    Quyền hiển thị (Visibility)
+                    Phạm vi hiển thị
                   </label>
                   <select
                     id="course-visibility"
@@ -341,9 +353,9 @@ export function CoursesPage({
                       })
                     }
                   >
-                    <option value="CORE">CORE (Hệ thống chính)</option>
-                    <option value="COMPANY_PUBLIC">COMPANY_PUBLIC (Doanh nghiệp công khai)</option>
-                    <option value="COMPANY_PRIVATE">COMPANY_PRIVATE (Ẩn khỏi Learner)</option>
+                    <option value="CORE">Khóa hệ thống chính</option>
+                    <option value="COMPANY_PUBLIC">Doanh nghiệp công khai</option>
+                    <option value="COMPANY_PRIVATE">Nội bộ (ẩn khỏi Người học)</option>
                   </select>
                 </div>
 
@@ -386,9 +398,9 @@ export function CoursesPage({
                       })
                     }
                   >
-                    <option value="ROLE">ROLE (Theo Vị trí)</option>
-                    <option value="LANGUAGE">LANGUAGE (Theo Ngôn ngữ)</option>
-                    <option value="COMPANY">COMPANY (Doanh nghiệp)</option>
+                    <option value="ROLE">Theo Vị trí</option>
+                    <option value="LANGUAGE">Theo Ngôn ngữ</option>
+                    <option value="COMPANY">Doanh nghiệp</option>
                   </select>
                 </div>
 
@@ -407,9 +419,9 @@ export function CoursesPage({
                       })
                     }
                   >
-                    <option value="DRAFT">DRAFT (Nháp)</option>
-                    <option value="PUBLISHED">PUBLISHED (Công khai)</option>
-                    <option value="ARCHIVED">ARCHIVED (Lưu trữ)</option>
+                    <option value="DRAFT">Bản nháp</option>
+                    <option value="PUBLISHED">Đã xuất bản</option>
+                    <option value="ARCHIVED">Lưu trữ</option>
                   </select>
                 </div>
               </div>
@@ -428,7 +440,7 @@ export function CoursesPage({
               </div>
 
               <div className="field-group">
-                <div className="field-label">Sắp xếp Giáo trình (course_lessons)</div>
+                <div className="field-label">Sắp xếp Giáo trình</div>
                 <div className="curriculum-list">
                   {editingCourse.curriculum.map((unit, idx) => (
                     <div key={unit.lessonId} className="curriculum-item-row">
@@ -550,7 +562,7 @@ export function CoursesPage({
 
               <div className="drawer-actions">
                 <button type="submit" className="btn-primary">
-                  {isCreatingNew ? 'Tạo khóa ôn & Ghi Audit Log' : 'Lưu khóa ôn & Giáo trình'}
+                  {isCreatingNew ? 'Tạo khóa ôn' : 'Lưu khóa ôn & Giáo trình'}
                 </button>
               </div>
             </form>

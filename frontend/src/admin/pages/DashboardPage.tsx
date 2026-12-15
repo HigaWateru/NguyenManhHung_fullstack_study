@@ -3,6 +3,7 @@ import type {
   AdminAuditLogRecord,
   AdminCompanyRecord,
   AdminCourseRecord,
+  AdminHiringProfileRecord,
   AdminLessonRecord,
   AdminSectionId,
   AdminUserRecord,
@@ -11,6 +12,7 @@ import type {
 interface DashboardPageProps {
   users: AdminUserRecord[];
   companies: AdminCompanyRecord[];
+  hiringProfiles: AdminHiringProfileRecord[];
   courses: AdminCourseRecord[];
   lessons: AdminLessonRecord[];
   auditLogs: AdminAuditLogRecord[];
@@ -20,6 +22,7 @@ interface DashboardPageProps {
 export function DashboardPage({
   users,
   companies,
+  hiringProfiles,
   courses,
   lessons,
   auditLogs,
@@ -28,6 +31,9 @@ export function DashboardPage({
   const activeUsers = users.filter((u) => u.status === 'ACTIVE').length;
   const lockedUsers = users.filter((u) => u.status !== 'ACTIVE').length;
   const pendingCompanies = companies.filter((c) => c.verificationStatus === 'PENDING').length;
+  const pendingHiringProfiles = hiringProfiles.filter(
+    (hp) => hp.approvalStatus === 'PENDING_REVIEW'
+  ).length;
   const publishedCourses = courses.filter((c) => c.publishStatus === 'PUBLISHED').length;
   const draftCourses = courses.filter((c) => c.publishStatus === 'DRAFT').length;
   const kbSyncLessons = lessons.filter((l) => l.contentSource === 'KB_SYNC').length;
@@ -40,59 +46,43 @@ export function DashboardPage({
           <div className="kpi-label">Tài khoản hệ thống</div>
           <div className="kpi-value">{users.length}</div>
           <div className="kpi-meta">
-            {activeUsers} đang hoạt động · {lockedUsers} khóa / vô hiệu hóa
+            {activeUsers} hoạt động · {lockedUsers} tạm khóa / vô hiệu hóa
           </div>
-          <button
-            type="button"
-            className="kpi-link-btn"
-            onClick={() => onNavigate('users')}
-          >
-            Quản lý Tài khoản & RBAC
+          <button type="button" className="kpi-link-btn" onClick={() => onNavigate('users')}>
+            Quản lý Tài khoản
           </button>
         </article>
 
         <article className="kpi-card">
-          <div className="kpi-label">Doanh nghiệp chờ xác minh</div>
-          <div className="kpi-value">{pendingCompanies}</div>
+          <div className="kpi-label">Chờ phê duyệt</div>
+          <div className="kpi-value">{pendingCompanies + pendingHiringProfiles}</div>
           <div className="kpi-meta">
-            Tổng {companies.length} tổ chức đã đăng ký cổng tuyển dụng
+            {pendingCompanies} công ty · {pendingHiringProfiles} bộ tiêu chí tuyển dụng
           </div>
-          <button
-            type="button"
-            className="kpi-link-btn"
-            onClick={() => onNavigate('companies')}
-          >
-            Mở hàng đợi Doanh nghiệp
+          <button type="button" className="kpi-link-btn" onClick={() => onNavigate('companies')}>
+            Mở hàng đợi Kiểm duyệt
           </button>
         </article>
 
         <article className="kpi-card">
-          <div className="kpi-label">Khóa ôn tập CMS</div>
+          <div className="kpi-label">Khóa ôn tập</div>
           <div className="kpi-value">{publishedCourses}</div>
           <div className="kpi-meta">
-            Đang xuất bản · {draftCourses} bản nháp (DRAFT)
+            Đang xuất bản · {draftCourses} bản nháp
           </div>
-          <button
-            type="button"
-            className="kpi-link-btn"
-            onClick={() => onNavigate('courses')}
-          >
-            Quản lý Khóa ôn & Giáo trình
+          <button type="button" className="kpi-link-btn" onClick={() => onNavigate('courses')}>
+            Quản lý Khóa ôn tập
           </button>
         </article>
 
         <article className="kpi-card">
-          <div className="kpi-label">Bài học Hybrid KB / CMS</div>
+          <div className="kpi-label">Bài học & Học liệu</div>
           <div className="kpi-value">{lessons.length}</div>
           <div className="kpi-meta">
-            {kbSyncLessons} KB_SYNC · {adminManagedLessons} ADMIN_MANAGED
+            {kbSyncLessons} đồng bộ KB · {adminManagedLessons} chỉnh sửa CMS
           </div>
-          <button
-            type="button"
-            className="kpi-link-btn"
-            onClick={() => onNavigate('studio')}
-          >
-            Mở Trình Biên soạn Nội dung
+          <button type="button" className="kpi-link-btn" onClick={() => onNavigate('studio')}>
+            Mở Trình Biên soạn
           </button>
         </article>
       </div>
@@ -103,7 +93,7 @@ export function DashboardPage({
             <div>
               <h2 className="panel-title">Tác vụ cần xử lý nhanh</h2>
               <p className="panel-subtitle">
-                Tổng hợp trạng thái bảo mật, kiểm duyệt doanh nghiệp và đồng bộ tri thức gốc.
+                Tổng hợp hồ sơ chờ duyệt, bảo mật tài khoản và đồng bộ học liệu.
               </p>
             </div>
           </div>
@@ -112,11 +102,10 @@ export function DashboardPage({
             <div className="quick-queue-row">
               <div>
                 <div className="quick-queue-title">
-                  Hồ sơ doanh nghiệp chờ duyệt ({pendingCompanies})
+                  Hồ sơ & Tiêu chí chờ duyệt ({pendingCompanies + pendingHiringProfiles})
                 </div>
                 <div className="quick-queue-desc">
-                  Xác minh tên miền email trước khi cho phép phát hành Private Invite hoặc Public
-                  Challenge.
+                  Xác minh doanh nghiệp và duyệt bộ tiêu chí tuyển dụng mới.
                 </div>
               </div>
               <button
@@ -131,17 +120,13 @@ export function DashboardPage({
             <div className="quick-queue-row">
               <div>
                 <div className="quick-queue-title">
-                  Tài khoản đang bị khóa ({lockedUsers})
+                  Tài khoản bị hạn chế ({lockedUsers})
                 </div>
                 <div className="quick-queue-desc">
-                  Kiểm tra ngưỡng brute-force và mở khóa khi có yêu cầu hợp lệ.
+                  Kiểm tra và mở khóa tài khoản khi có yêu cầu hợp lệ.
                 </div>
               </div>
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => onNavigate('users')}
-              >
+              <button type="button" className="btn-secondary" onClick={() => onNavigate('users')}>
                 Xem danh sách
               </button>
             </div>
@@ -149,19 +134,14 @@ export function DashboardPage({
             <div className="quick-queue-row">
               <div>
                 <div className="quick-queue-title">
-                  Bảo vệ nội dung ADMIN_MANAGED ({adminManagedLessons} bài)
+                  Bài học đã chỉnh sửa trên CMS ({adminManagedLessons} bài)
                 </div>
                 <div className="quick-queue-desc">
-                  Khi đồng bộ Knowledge Base, các bài học đã chỉnh sửa trên Web CMS sẽ không bị ghi
-                  đè.
+                  Nội dung biên soạn thủ công được giữ nguyên khi đồng bộ lại từ Knowledge Base.
                 </div>
               </div>
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => onNavigate('audit')}
-              >
-                Chạy thử Sync KB
+              <button type="button" className="btn-secondary" onClick={() => onNavigate('audit')}>
+                Đồng bộ KB
               </button>
             </div>
           </div>
@@ -170,9 +150,9 @@ export function DashboardPage({
         <section className="panel-card">
           <div className="panel-header">
             <div>
-              <h2 className="panel-title">Hoạt động kiểm toán gần đây</h2>
+              <h2 className="panel-title">Hoạt động gần đây</h2>
               <p className="panel-subtitle">
-                Ghi nhận append-only kèm snapshot trước và sau khi thay đổi.
+                Lịch sử thao tác quản trị kèm dữ liệu trước và sau khi thay đổi.
               </p>
             </div>
             <button type="button" className="btn-ghost" onClick={() => onNavigate('audit')}>

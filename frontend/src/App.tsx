@@ -1,7 +1,15 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import React, {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from 'react';
 import './components/auth.css';
 import { LAB_CHECK_RULES } from './components/ide/types';
-import { AdminHandoffView } from './components/layout/AdminHandoffView';
 import { StudioNavbar, type WorkspaceView } from './components/layout/StudioNavbar';
 import type { ReadingLevelFilter } from './components/LessonReadingView';
 import type { ProfileSectionTab } from './components/ProfileSettingsView';
@@ -45,10 +53,10 @@ import type {
   TrackDto,
 } from './types/api';
 
+const AdminConsoleApp = lazy(() => import('./admin/AdminConsoleApp'));
+const RecruiterPortalApp = lazy(() => import('./recruiter/RecruiterPortalApp'));
+
 const DEFAULT_COMPLETED_STEPS = ['course-role-backend:rb-1:reading'];
-const ADMIN_CONSOLE_URL = (
-  import.meta.env.VITE_ADMIN_CONSOLE_URL || 'http://localhost:5174'
-).replace(/\/$/, '');
 
 function getOnboardingStorageKey(userId: string | undefined, mode: string | null): string {
   const scope = userId || (mode === 'GUEST' ? 'guest' : 'anonymous');
@@ -92,11 +100,9 @@ export function App() {
   const [activeView, setActiveView] = useState<WorkspaceView>('courses');
   const [profileSection, setProfileSection] = useState<ProfileSectionTab>('info');
   const [levelFilter, setLevelFilter] = useState<ReadingLevelFilter>('Tất cả');
-  const [allowAdminInLearnerUi, setAllowAdminInLearnerUi] = useState<boolean>(false);
-  const [adminHandoffStatus, setAdminHandoffStatus] = useState<'idle' | 'probing' | 'unreachable'>(
-    'idle'
-  );
+  const [allowStaffInLearnerUi, setAllowStaffInLearnerUi] = useState<boolean>(false);
   const isAdminUser = Boolean(user?.roles?.includes('ROLE_ADMIN'));
+  const isRecruiterUser = Boolean(user?.roles?.includes('ROLE_RECRUITER'));
 
   // Onboarding & Study Course Player state
   const [studyCourses, setStudyCourses] = useState<StudyCourse[]>(STUDY_COURSES);
@@ -208,58 +214,18 @@ export function App() {
     })();
   }, [selectedCourse, loadLesson]);
 
-  const probeAndRedirectAdmin = useCallback(async (signal?: AbortSignal) => {
-    setAdminHandoffStatus('probing');
-    const timeoutController = new AbortController();
-    const abortFromParent = () => timeoutController.abort();
-    if (signal) {
-      if (signal.aborted) {
-        timeoutController.abort();
-      } else {
-        signal.addEventListener('abort', abortFromParent, { once: true });
-      }
-    }
-    const timer = window.setTimeout(() => timeoutController.abort(), 1200);
-    try {
-      await fetch(ADMIN_CONSOLE_URL, {
-        mode: 'no-cors',
-        cache: 'no-store',
-        signal: timeoutController.signal,
-      });
-      if (!signal?.aborted) {
-        window.location.assign(ADMIN_CONSOLE_URL);
-      }
-    } catch {
-      if (!signal?.aborted) {
-        setAdminHandoffStatus('unreachable');
-      }
-    } finally {
-      window.clearTimeout(timer);
-      if (signal) {
-        signal.removeEventListener('abort', abortFromParent);
-      }
-    }
-  }, []);
-
   useEffect(() => {
     if (!user) {
-      setAllowAdminInLearnerUi(false);
-      setAdminHandoffStatus('idle');
+      setAllowStaffInLearnerUi(false);
     }
   }, [user]);
 
   useEffect(() => {
-    if (isInitializing || !isAdminUser || allowAdminInLearnerUi) {
-      return;
-    }
-    const controller = new AbortController();
-    void probeAndRedirectAdmin(controller.signal);
-    return () => controller.abort();
-  }, [isInitializing, isAdminUser, allowAdminInLearnerUi, probeAndRedirectAdmin]);
-
-  useEffect(() => {
     let cancelled = false;
-    if ((!user && authMode !== 'GUEST') || (isAdminUser && !allowAdminInLearnerUi)) {
+    if (
+      (!user && authMode !== 'GUEST') ||
+      ((isAdminUser || isRecruiterUser) && !allowStaffInLearnerUi)
+    ) {
       setPreferences(null);
       setIsLoadingPreferences(false);
       setIsEditingOnboarding(false);
@@ -536,18 +502,31 @@ export function App() {
     return <AuthPage theme={theme} onToggleTheme={toggleTheme} />;
   }
 
-  if (isAdminUser && !allowAdminInLearnerUi) {
+  if (isAdminUser && !allowStaffInLearnerUi && user) {
     return (
-      <AdminHandoffView
-        user={user!}
-        adminConsoleUrl={ADMIN_CONSOLE_URL}
-        status={adminHandoffStatus === 'unreachable' ? 'unreachable' : 'probing'}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        onRetryRedirect={() => void probeAndRedirectAdmin()}
-        onStayInLearnerMode={() => setAllowAdminInLearnerUi(true)}
-        onLogout={() => void logout()}
-      />
+      <Suspense fallback={<div className="auth-loading-shell">Đang tải Cổng Quản trị...</div>}>
+        <AdminConsoleApp
+          user={user}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          onSwitchToLearnerMode={() => setAllowStaffInLearnerUi(true)}
+          onLogout={() => void logout()}
+        />
+      </Suspense>
+    );
+  }
+
+  if (isRecruiterUser && !allowStaffInLearnerUi && user) {
+    return (
+      <Suspense fallback={<div className="auth-loading-shell">Đang tải Cổng Tuyển dụng...</div>}>
+        <RecruiterPortalApp
+          user={user}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          onSwitchToLearnerMode={() => setAllowStaffInLearnerUi(true)}
+          onLogout={() => void logout()}
+        />
+      </Suspense>
     );
   }
 
@@ -600,6 +579,19 @@ export function App() {
           setProfileSection('security');
           setActiveView('profile');
         }}
+        staffPortalShortcut={
+          isAdminUser
+            ? {
+                label: 'Quay lại Cổng Quản trị',
+                onOpen: () => setAllowStaffInLearnerUi(false),
+              }
+            : isRecruiterUser
+              ? {
+                  label: 'Quay lại Cổng Tuyển dụng',
+                  onOpen: () => setAllowStaffInLearnerUi(false),
+                }
+              : undefined
+        }
         onLogout={() => void logout()}
       />
 

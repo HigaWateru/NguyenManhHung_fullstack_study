@@ -1,5 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { MarkdownRenderer } from '../components/MarkdownRenderer';
+import { MarkdownRenderer } from '../../components/reading/MarkdownRenderer';
+import {
+  filterMarkdownByLevel,
+  parseMarkdownBlocks,
+  type ReadingDifficultyFilter,
+} from '../../utils/markdownParser';
 import type {
   AdminExerciseRecord,
   AdminLessonRecord,
@@ -7,11 +12,6 @@ import type {
   ExecutionEngine,
   VideoStatus,
 } from '../types/admin';
-import {
-  filterMarkdownByLevel,
-  parseMarkdownBlocks,
-  type ReadingDifficultyFilter,
-} from '../utils/markdownParser';
 
 interface ContentStudioPageProps {
   lessons: AdminLessonRecord[];
@@ -22,10 +22,10 @@ interface ContentStudioPageProps {
 type StudioTab = 'reading' | 'exercises' | 'quizzes';
 
 const JUDGE0_LANGUAGES = [
-  { id: 62, label: 'Java 21 (Judge0 62)' },
-  { id: 74, label: 'TypeScript 5 (Judge0 74)' },
-  { id: 63, label: 'JavaScript Node (Judge0 63)' },
-  { id: 82, label: 'PostgreSQL SQL (Judge0 82)' },
+  { id: 62, label: 'Java 21 (Judge0 OpenJDK)' },
+  { id: 74, label: 'TypeScript (tsc + Node)' },
+  { id: 63, label: 'JavaScript (Node.js)' },
+  { id: 82, label: 'PostgreSQL / SQL' },
 ];
 
 const PREVIEW_LEVELS: ReadingDifficultyFilter[] = [
@@ -213,7 +213,7 @@ export function ContentStudioPage({
                       item.contentSource === 'ADMIN_MANAGED' ? 'is-accent' : 'is-neutral'
                     }`}
                   >
-                    {item.contentSource}
+                    {item.contentSource === 'ADMIN_MANAGED' ? 'Chỉnh sửa CMS' : 'Đồng bộ KB'}
                   </span>
                   <span className="cell-secondary">{item.trackLabel}</span>
                 </div>
@@ -234,14 +234,14 @@ export function ContentStudioPage({
                   draft.contentSource === 'ADMIN_MANAGED' ? 'is-accent' : 'is-info'
                 }`}
               >
-                Nguồn: {draft.contentSource}
+                Nguồn: {draft.contentSource === 'ADMIN_MANAGED' ? 'Chỉnh sửa CMS' : 'Đồng bộ KB'}
               </span>
               <span className="cell-secondary mono-text">{draft.sourceFilePath}</span>
             </div>
             <p className="panel-subtitle">
               {draft.contentSource === 'ADMIN_MANAGED'
-                ? 'Bài học đang được bảo vệ ở chế độ ADMIN_MANAGED (KB Sync sẽ bỏ qua không ghi đè).'
-                : 'Bài học đang đồng bộ trực tiếp từ Knowledge Base (chỉnh sửa sẽ chuyển sang ADMIN_MANAGED).'}
+                ? 'Bài học đã chỉnh sửa trên CMS và sẽ không bị ghi đè khi đồng bộ từ Knowledge Base.'
+                : 'Bài học đang đồng bộ từ Knowledge Base; lưu thay đổi sẽ giữ bản chỉnh sửa riêng.'}
             </p>
           </div>
 
@@ -252,11 +252,11 @@ export function ContentStudioPage({
                 className="btn-secondary-sm"
                 onClick={() => setConfirmResetOpen((prev) => !prev)}
               >
-                Khôi phục từ KB
+                Khôi phục bản gốc
               </button>
             )}
             <button type="button" className="btn-primary-sm" onClick={handleSaveCurrentLesson}>
-              Lưu bài học (ADMIN_MANAGED)
+              Lưu bài học
             </button>
           </div>
         </div>
@@ -264,8 +264,7 @@ export function ContentStudioPage({
         {confirmResetOpen && (
           <div className="inline-alert is-warning studio-reset-confirm">
             <span>
-              Xác nhận khôi phục <code>{draft.slug}</code> về nguyên bản từ{' '}
-              <code>{draft.sourceFilePath}</code>? Các chỉnh sửa Markdown thủ công sẽ bị thay thế.
+              Khôi phục <code>{draft.slug}</code> về nguyên bản từ <code>{draft.sourceFilePath}</code>?
             </span>
             <div className="row-actions">
               <button
@@ -276,7 +275,7 @@ export function ContentStudioPage({
                   setConfirmResetOpen(false);
                 }}
               >
-                Xác nhận Reset về KB_SYNC
+                Xác nhận khôi phục
               </button>
               <button
                 type="button"
@@ -339,8 +338,8 @@ export function ContentStudioPage({
                     setDraft({ ...draft, videoStatus: e.target.value as VideoStatus })
                   }
                 >
-                  <option value="COMING_SOON">COMING_SOON (Đang chờ gắn video)</option>
-                  <option value="READY">READY (Hiển thị trình phát video)</option>
+                  <option value="COMING_SOON">Chờ gắn video</option>
+                  <option value="READY">Sẵn sàng phát video</option>
                 </select>
               </div>
               <div className="field-group">
@@ -453,10 +452,10 @@ export function ContentStudioPage({
                       }
                     >
                       <option value="JUDGE0_EXECUTION">
-                        JUDGE0_EXECUTION (Java / TS / JS / SQL)
+                        Trình biên dịch Code (Java / TS / JS / SQL)
                       </option>
                       <option value="DEVOPS_PTY_SANDBOX">
-                        DEVOPS_PTY_SANDBOX (xterm.js + Sysbox Container)
+                        Terminal thực hành Linux & Docker
                       </option>
                     </select>
                   </div>

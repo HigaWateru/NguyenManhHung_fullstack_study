@@ -352,6 +352,47 @@ export function AuthPage({ theme, onToggleTheme }: AuthPageProps) {
             </button>
           </form>
 
+          {tabMode === 'login' && (
+            <div className="auth-demo-quickfill">
+              <div className="auth-demo-label">Điền nhanh tài khoản trải nghiệm</div>
+              <div className="auth-demo-grid">
+                <button
+                  type="button"
+                  className="auth-demo-chip"
+                  onClick={() => {
+                    setEmail('learner@fullstack.local');
+                    setPassword('Study@2026');
+                    setLocalError(null);
+                  }}
+                >
+                  Người học
+                </button>
+                <button
+                  type="button"
+                  className="auth-demo-chip"
+                  onClick={() => {
+                    setEmail('hr@vietfin.vn');
+                    setPassword('Recruiter@2026');
+                    setLocalError(null);
+                  }}
+                >
+                  Nhà tuyển dụng
+                </button>
+                <button
+                  type="button"
+                  className="auth-demo-chip"
+                  onClick={() => {
+                    setEmail('admin@fullstack.local');
+                    setPassword('Admin@2026');
+                    setLocalError(null);
+                  }}
+                >
+                  Quản trị viên
+                </button>
+              </div>
+            </div>
+          )}
+
           <details className="auth-spec-disclosure">
             <summary className="auth-spec-summary">
               <span>Cách phiên JWT và OAuth2 hoạt động</span>

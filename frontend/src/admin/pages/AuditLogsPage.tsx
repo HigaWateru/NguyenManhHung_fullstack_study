@@ -36,7 +36,7 @@ export function AuditLogsPage({
   function handleRunSimulatedSync() {
     const result = onSimulateKbSync();
     setSyncReport(
-      `Đã đồng bộ ${result.updatedCount} bài nguồn KB_SYNC từ thư mục knowledge-base/. Đã bỏ qua và bảo toàn ${result.skippedCount} bài đang gắn nhãn ADMIN_MANAGED.`
+      `Đã đồng bộ ${result.updatedCount} bài từ Knowledge Base và giữ nguyên ${result.skippedCount} bài đã chỉnh sửa trên CMS.`
     );
   }
 
@@ -44,15 +44,15 @@ export function AuditLogsPage({
     <div className="admin-section-stack">
       <section className="panel-card kb-sync-banner">
         <div>
-          <h2 className="panel-title">Kiểm thử Đồng bộ Knowledge Base (Hybrid Sync Guard)</h2>
+          <h2 className="panel-title">Đồng bộ Học liệu Knowledge Base</h2>
           <p className="panel-subtitle">
-            Hiện có <strong>{kbSyncCount}</strong> bài <code>KB_SYNC</code> và{' '}
-            <strong>{adminManagedCount}</strong> bài <code>ADMIN_MANAGED</code>. Khi chạy{' '}
-            <code>POST /api/v1/knowledge-sync</code>, các chỉnh sửa của Admin sẽ không bị ghi đè.
+            Hiện có <strong>{kbSyncCount}</strong> bài đồng bộ tự động và{' '}
+            <strong>{adminManagedCount}</strong> bài đã chỉnh sửa trên CMS (không bị ghi đè khi
+            đồng bộ).
           </p>
         </div>
         <button type="button" className="btn-primary-sm" onClick={handleRunSimulatedSync}>
-          Chạy đồng bộ Knowledge Base (Mô phỏng)
+          Đồng bộ Knowledge Base
         </button>
       </section>
 
@@ -73,11 +73,12 @@ export function AuditLogsPage({
           aria-label="Lọc theo loại đối tượng"
         >
           <option value="ALL">Tất cả đối tượng</option>
-          <option value="USER">Tài khoản (USER)</option>
-          <option value="COMPANY">Doanh nghiệp (COMPANY)</option>
-          <option value="COURSE">Khóa ôn (COURSE)</option>
-          <option value="LESSON">Bài học (LESSON)</option>
-          <option value="KNOWLEDGE_SYNC">Đồng bộ KB (KNOWLEDGE_SYNC)</option>
+          <option value="USER">Tài khoản</option>
+          <option value="COMPANY">Doanh nghiệp</option>
+          <option value="HIRING_PROFILE">Tiêu chí tuyển dụng</option>
+          <option value="COURSE">Khóa ôn tập</option>
+          <option value="LESSON">Bài học</option>
+          <option value="KNOWLEDGE_SYNC">Đồng bộ học liệu</option>
         </select>
       </div>
 

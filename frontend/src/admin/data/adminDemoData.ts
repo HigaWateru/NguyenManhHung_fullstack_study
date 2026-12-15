@@ -2,6 +2,7 @@ import type {
   AdminAuditLogRecord,
   AdminCompanyRecord,
   AdminCourseRecord,
+  AdminHiringProfileRecord,
   AdminLessonRecord,
   AdminUserRecord,
 } from '../types/admin';
@@ -141,6 +142,70 @@ export const INITIAL_ADMIN_COMPANIES: AdminCompanyRecord[] = [
     publicCourseCount: 1,
     questionBankCount: 0,
     submittedAt: '2026-12-12',
+  },
+];
+
+export const INITIAL_HIRING_PROFILES: AdminHiringProfileRecord[] = [
+  {
+    id: 'hp-vietfin-backend-junior',
+    companyId: 'comp-vietfin',
+    companyName: 'VietFin Tech',
+    positionTitle: 'Backend Java Core Payment',
+    targetLevel: 'Junior',
+    minPassScore: 70,
+    weights: {
+      fundamentals: 25,
+      systemDesign: 20,
+      coding: 30,
+      problemSolving: 15,
+      communication: 10,
+    },
+    mustHaveSkills: ['Java 21', 'Spring Boot 3', 'PostgreSQL Transaction', 'RESTful API'],
+    niceToHaveSkills: ['Resilience4j', 'Kafka', 'Redis Lock'],
+    approvalStatus: 'PENDING_REVIEW',
+    submittedByEmail: 'hr@vietfin.vn',
+    submittedAt: '2026-12-14 09:20',
+  },
+  {
+    id: 'hp-cloudscale-fullstack-middle',
+    companyId: 'comp-cloudscale',
+    companyName: 'CloudScale Labs',
+    positionTitle: 'Fullstack Cloud Engineer',
+    targetLevel: 'Middle',
+    minPassScore: 76,
+    weights: {
+      fundamentals: 15,
+      systemDesign: 25,
+      coding: 25,
+      problemSolving: 20,
+      communication: 15,
+    },
+    mustHaveSkills: ['TypeScript', 'React 18', 'Spring Cloud', 'Docker Multi-stage'],
+    niceToHaveSkills: ['OpenFeign', 'GitHub Actions'],
+    approvalStatus: 'APPROVED',
+    submittedByEmail: 'talent@cloudscale.io',
+    submittedAt: '2026-12-10 14:15',
+    reviewedReason: 'Trọng số cân bằng và danh sách kỹ năng bắt buộc phù hợp thực tế tuyển dụng.',
+  },
+  {
+    id: 'hp-apexpay-backend-senior',
+    companyId: 'comp-apexpay',
+    companyName: 'ApexPay Securities',
+    positionTitle: 'High-Frequency Trading Backend',
+    targetLevel: 'Senior',
+    minPassScore: 82,
+    weights: {
+      fundamentals: 15,
+      systemDesign: 35,
+      coding: 25,
+      problemSolving: 15,
+      communication: 10,
+    },
+    mustHaveSkills: ['Java Concurrency', 'PostgreSQL Locking', 'Latency Optimization'],
+    niceToHaveSkills: ['Netty', 'LMAX Disruptor'],
+    approvalStatus: 'PENDING_REVIEW',
+    submittedByEmail: 'hr@apexpay.vn',
+    submittedAt: '2026-12-13 17:40',
   },
 ];
 
@@ -509,9 +574,7 @@ export const INITIAL_ADMIN_COURSES: AdminCourseRecord[] = [
     level: 'Middle',
     estimatedHours: 10,
     publishStatus: 'PUBLISHED',
-    outcomes: [
-      'Áp dụng Idempotency Key và Optimistic Locking cho thanh toán',
-    ],
+    outcomes: ['Áp dụng Idempotency Key và Optimistic Locking cho thanh toán'],
     curriculum: [
       {
         lessonId: 'lesson-jpa-nplus1',
