@@ -189,4 +189,141 @@ class SandboxJudge0AndLinuxTerminalTest {
         assertThat(tsRun.statusId()).isEqualTo(3);
         assertThat(tsRun.stdout()).contains("Items: 3").contains("count");
     }
+
+    @Test
+    void executesMultiRowInsertAndTransactionsInIsolatedSqlSandbox() {
+        SandboxSessionDto multiRowSession = workspaceService.createSession(new CreateSandboxRequest(
+                "transactions-isolation-locking",
+                "java-gradle",
+                Map.of("queries/wallet_transfer.sql", """
+                        CREATE TEMP TABLE wallets (id INT PRIMARY KEY, balance INT NOT NULL);
+                        INSERT INTO wallets
+                        VALUES
+                          (1, 100000),
+                          (2, 100000);
+
+                        SELECT * FROM wallets;
+                        """),
+                "ex-sql-lock-1",
+                "JUDGE0_EXECUTION"
+        ));
+
+        Judge0RunResponse multiRowRun = workspaceService.runJudge0(multiRowSession.sandboxId(), new Judge0RunRequest(
+                "ex-sql-lock-1",
+                "queries/wallet_transfer.sql",
+                82,
+                "",
+                multiRowSession.files(),
+                List.of(),
+                List.of(),
+                "id | balance\n1  | 550000"
+        ));
+
+        assertThat(multiRowRun.statusId()).isEqualTo(3);
+        assertThat(multiRowRun.engineMode()).isEqualTo("SQL_SANDBOX_PG");
+        assertThat(multiRowRun.stdout())
+                .contains("1  | 100000")
+                .contains("2  | 100000")
+                .contains("(2 rows)")
+                .doesNotContain("550000");
+
+        SandboxSessionDto txSession = workspaceService.createSession(new CreateSandboxRequest(
+                "transactions-isolation-locking",
+                "java-gradle",
+                Map.of("queries/wallet_transfer.sql", """
+                        CREATE TEMP TABLE wallets (id INT PRIMARY KEY, balance INT NOT NULL);
+                        INSERT INTO wallets VALUES (1, 500000), (2, 200000);
+
+                        BEGIN;
+                        SELECT balance FROM wallets WHERE id = 1 FOR UPDATE;
+                        UPDATE wallets
+                        SET balance = balance - 150000
+                        WHERE id = 1 AND balance >= 150000;
+                        COMMIT;
+
+                        SELECT id, balance FROM wallets ORDER BY id;
+                        """),
+                "ex-sql-lock-1",
+                "JUDGE0_EXECUTION"
+        ));
+
+        Judge0RunResponse txRun = workspaceService.runJudge0(txSession.sandboxId(), new Judge0RunRequest(
+                "ex-sql-lock-1",
+                "queries/wallet_transfer.sql",
+                82,
+                "",
+                txSession.files(),
+                List.of("Bao khối BEGIN ... COMMIT", "Khóa dòng SELECT ... FOR UPDATE", "Kiểm tra điều kiện số dư"),
+                List.of(
+                        new VerificationRulePayload("Bao khối BEGIN ... COMMIT", "CONTAINS_ALL", "BEGIN&&COMMIT", null),
+                        new VerificationRulePayload("Khóa dòng SELECT ... FOR UPDATE", "CONTAINS_ALL", "FOR UPDATE", null),
+                        new VerificationRulePayload("Kiểm tra điều kiện số dư balance >=", "CONTAINS_ALL", "balance >=", null)
+                ),
+                ""
+        ));
+
+        assertThat(txRun.statusId()).isEqualTo(3);
+        assertThat(txRun.stdout())
+                .contains("1  | 350000")
+                .contains("2  | 200000")
+                .contains("(2 rows)");
+        assertThat(txRun.submission()).isNotNull();
+        assertThat(txRun.submission().allPassed()).isTrue();
+        assertThat(txRun.submission().score()).isEqualTo(100);
+    }
+
+    @Test
+    void handlesSqlRollbackExplainErrorsAndSecurityGuardrails() {
+        SandboxSessionDto rollbackSession = workspaceService.createSession(new CreateSandboxRequest(
+                "index-query-optimization",
+                "java-gradle",
+                Map.of("queries/test.sql", """
+                        CREATE TEMP TABLE items (id INT PRIMARY KEY, name VARCHAR(50));
+                        INSERT INTO items VALUES (1, 'keep');
+                        BEGIN;
+                        INSERT INTO items VALUES (2, 'discard');
+                        ROLLBACK;
+                        SELECT id, name FROM items;
+
+                        CREATE INDEX idx_items_name ON items (name DESC);
+                        EXPLAIN SELECT id, name FROM items WHERE name = 'keep';
+                        """),
+                null,
+                "JUDGE0_EXECUTION"
+        ));
+
+        Judge0RunResponse rollbackRun = workspaceService.runJudge0(rollbackSession.sandboxId(), new Judge0RunRequest(
+                null, "queries/test.sql", 82, "", rollbackSession.files(), List.of(), List.of(), ""
+        ));
+        assertThat(rollbackRun.statusId()).isEqualTo(3);
+        assertThat(rollbackRun.stdout())
+                .contains("1  | keep")
+                .contains("(1 row)")
+                .doesNotContain("discard");
+
+        SandboxSessionDto badSqlSession = workspaceService.createSession(new CreateSandboxRequest(
+                "transactions-isolation-locking",
+                "java-gradle",
+                Map.of("queries/bad.sql", "SELECT * FROM non_existent_table;"),
+                null,
+                "JUDGE0_EXECUTION"
+        ));
+        Judge0RunResponse badSqlRun = workspaceService.runJudge0(badSqlSession.sandboxId(), new Judge0RunRequest(
+                null, "queries/bad.sql", 82, "", badSqlSession.files(), List.of(), List.of(), ""
+        ));
+        assertThat(badSqlRun.statusId()).isEqualTo(6);
+        assertThat(badSqlRun.stderr()).isNotBlank();
+
+        SandboxSessionDto blockedSqlSession = workspaceService.createSession(new CreateSandboxRequest(
+                "transactions-isolation-locking",
+                "java-gradle",
+                Map.of("queries/sec.sql", "SELECT * FROM FILE_READ('/etc/passwd');"),
+                null,
+                "JUDGE0_EXECUTION"
+        ));
+        Judge0RunResponse blockedSqlRun = workspaceService.runJudge0(blockedSqlSession.sandboxId(), new Judge0RunRequest(
+                null, "queries/sec.sql", 82, "", blockedSqlSession.files(), List.of(), List.of(), ""
+        ));
+        assertThat(blockedSqlRun.statusId()).isEqualTo(6);
+    }
 }

@@ -33,6 +33,7 @@ public class Judge0ExecutionService {
     private final ObjectMapper objectMapper;
     private final ProgressServiceClient progressServiceClient;
     private final SandboxExecutionJpaRepository executionRepository;
+    private final SqlSandboxExecutor sqlSandboxExecutor;
     private final HttpClient httpClient;
 
     @Value("${app.judge0.base-url:http://localhost:2358}")
@@ -47,15 +48,25 @@ public class Judge0ExecutionService {
     @Value("${app.judge0.memory-limit-kb:256000}")
     private int memoryLimitKb = 256000;
 
+    public Judge0ExecutionService(
+            ObjectMapper objectMapper,
+            ProgressServiceClient progressServiceClient,
+            SandboxExecutionJpaRepository executionRepository
+    ) {
+        this(objectMapper, progressServiceClient, executionRepository, new SqlSandboxExecutor());
+    }
+
     @Autowired
     public Judge0ExecutionService(
             ObjectMapper objectMapper,
             ProgressServiceClient progressServiceClient,
-            @Autowired(required = false) SandboxExecutionJpaRepository executionRepository
+            @Autowired(required = false) SandboxExecutionJpaRepository executionRepository,
+            @Autowired(required = false) SqlSandboxExecutor sqlSandboxExecutor
     ) {
         this.objectMapper = objectMapper;
         this.progressServiceClient = progressServiceClient;
         this.executionRepository = executionRepository;
+        this.sqlSandboxExecutor = sqlSandboxExecutor != null ? sqlSandboxExecutor : new SqlSandboxExecutor();
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofMillis(1200))
                 .build();
@@ -113,6 +124,16 @@ public class Judge0ExecutionService {
             stdout = remoteResult.stdout();
             stderr = remoteResult.stderr();
             compileOutput = remoteResult.compileOutput();
+        } else if (requestedLangId == 82) {
+            engineMode = "SQL_SANDBOX_PG";
+            SqlSandboxExecutor.SqlExecutionResult sqlResult = sqlSandboxExecutor.execute(sourceCode);
+            statusId = sqlResult.statusId();
+            statusLabel = sqlResult.statusLabel();
+            timeMs = sqlResult.timeMs();
+            memoryKb = sqlResult.memoryKb();
+            stdout = sqlResult.stdout();
+            stderr = sqlResult.stderr();
+            compileOutput = sqlResult.compileOutput();
         } else {
             engineMode = "JUDGE0_FALLBACK";
             FallbackCompileResult localResult = evaluateLocalCompilation(allCode, sourceCode, requestedLangId, request.expectedOutput());
@@ -495,23 +516,16 @@ public class Judge0ExecutionService {
         }
 
         if (langId == 82) {
-            boolean hasSqlKeyword = Pattern.compile("\\b(SELECT|CREATE|BEGIN|INSERT|UPDATE|EXPLAIN)\\b", Pattern.CASE_INSENSITIVE)
-                    .matcher(allCode).find();
-            if (!hasSqlKeyword) {
-                return new FallbackCompileResult(
-                        6,
-                        "Compilation Error",
-                        15,
-                        14200,
-                        "",
-                        "ERROR: syntax error in SQL script",
-                        "PostgreSQL parser requires a valid SQL statement (SELECT, CREATE, BEGIN, EXPLAIN)."
-                );
-            }
-            String sqlOut = expectedOutput != null && !expectedOutput.isBlank()
-                    ? expectedOutput
-                    : "QUERY EXECUTED SUCCESSFULLY (PostgreSQL Sandbox)";
-            return new FallbackCompileResult(3, "Accepted", 88, 28672, sqlOut, "", "");
+            SqlSandboxExecutor.SqlExecutionResult sqlResult = sqlSandboxExecutor.execute(activeSource);
+            return new FallbackCompileResult(
+                    sqlResult.statusId(),
+                    sqlResult.statusLabel(),
+                    sqlResult.timeMs(),
+                    sqlResult.memoryKb(),
+                    sqlResult.stdout(),
+                    sqlResult.stderr(),
+                    sqlResult.compileOutput()
+            );
         }
 
         if (langId == 94 || langId == 74 || langId == 93 || langId == 63) {
