@@ -15,7 +15,7 @@ Bộ dữ liệu kiểm thử được đồng bộ thống nhất giữa **Post
 | **`ROLE_RECRUITER`** | `hr@vietfin.vn` | `Recruiter@2026` | Thuộc `VietFin Tech` (`VERIFIED`) | Kiểm thử Cổng Nhà tuyển dụng, soạn bộ đề mới & cập nhật vòng HR |
 | **`ROLE_ADMIN`** | `admin@fullstack.local` | `Admin@2026` | Quản trị hệ thống | Kiểm thử quyền đồng bộ Knowledge Base & duyệt công ty `PENDING` (`NovaCommerce`) |
 
-> **Lưu ý chế độ Frontend Demo:** Khi `VITE_USE_BACKEND_AUTH=false` (mặc định), trạng thái Onboarding được lưu theo tài khoản trong `localStorage` (`fs_learner_onboarding_v1_<userId>`). Nếu muốn kiểm thử lại Onboarding cho cùng tài khoản vừa dùng, bạn có thể nhấn **`Đổi mục tiêu`** trên trang `Khóa ôn` hoặc xóa key tương ứng trong `Application -> Local Storage`.
+> **Lưu ý chế độ Frontend Demo (`http://localhost:5173`):** Trên trang đăng nhập [`AuthPage.tsx`](../frontend/src/pages/AuthPage.tsx) có sẵn 3 nút điền nhanh (`Người học`, `Nhà tuyển dụng`, `Quản trị viên`) để chuyển đổi nhanh giữa 3 giao diện ngay trên cổng `5173`. Khi `VITE_USE_BACKEND_AUTH=false` (mặc định), trạng thái Onboarding được lưu theo tài khoản trong `localStorage` (`fs_learner_onboarding_v1_<userId>`). Nếu muốn kiểm thử lại Onboarding cho cùng tài khoản vừa dùng, bạn có thể nhấn **`Đổi mục tiêu`** trên trang `Khóa ôn` hoặc xóa key tương ứng trong `Application -> Local Storage`.
 
 ### B. Mã mời Phỏng vấn Riêng tư (`PRIVATE_INVITE`)
 
@@ -69,4 +69,6 @@ Mở **Supabase Dashboard -> SQL Editor**, dán toàn bộ nội dung file [`sup
 5. **Chạy Code & Auto-Grader trên Web IDE:** Tại bài tập Web IDE, bấm **`Chạy Judge0 và chấm bài`** -> kiểm tra log Console `Accepted (4/4 test cases)`, Checklist đổi dấu xanh và Sidebar tự động đánh dấu `✓` cho bài tập đó.
 6. **Điều hướng Bottom Bar:** Dùng nút `← Bài trước` / `Bài tiếp theo →` dưới đáy màn hình và nút `Ẩn/Mở danh sách bài` để kiểm tra phản hồi bố cục.
 7. **Phỏng vấn AI Live Coding & Đẩy Scorecard:** Vào `Ngân hàng đề`, nhập mã `INV-FINTECH-2026` hoặc `INV-VIETFIN-SENIOR` -> bấm **`Nhờ AI chấm code IDE`** -> bấm **`Kết thúc và chấm điểm`** -> kiểm tra Structured Scorecard, mở bài học KB từ mục Knowledge Gaps và bấm **`Đẩy câu yếu sang Flashcards SM-2`**.
-8. **Recruiter Portal & Tiến độ:** Chuyển sang `Cổng Nhà tuyển dụng` trong `Ngân hàng đề` để đổi trạng thái ứng viên (`Mời vòng Tech Lead`) và tạo 1 bộ đề mới; sau đó vào tab `Tiến độ` lật thử các Flashcards SM-2 và chấm độ nhớ (`Tốt` / `Dễ`).
+8. **Recruiter Portal & Admin Console trên cổng `:5173`:**
+   - Đăng nhập bằng `hr@vietfin.vn` / `Recruiter@2026` (hoặc bấm nút **Nhà tuyển dụng**) -> kiểm tra **Recruiter Portal (`frontend/src/recruiter/`)**: điều chỉnh trọng số 5 trục `FR-18B` (tổng 100%) gửi duyệt Admin, tạo bộ đề `PRIVATE_INVITE`, phát hành mã mời `INV-*`, xem Rubric/Code Snapshot ứng viên và lưu trạng thái HR (`INTERVIEW_NEXT`).
+   - Đăng nhập bằng `admin@fullstack.local` / `Admin@2026` (hoặc bấm nút **Quản trị viên**) -> kiểm tra **Admin Console (`frontend/src/admin/`)**: phân quyền/khóa user, duyệt doanh nghiệp & duyệt tiêu chí `FR-18B` tại trang `Duyệt Doanh nghiệp & FR-18B`, chỉnh sửa khóa ôn/bài học và kiểm tra `AuditLogsPage`. Cả 2 vai trò đều có nút **`Xem giao diện Người học`** dưới rail trái và mục quay lại trong `LeftNavDrawer`.

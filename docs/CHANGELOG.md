@@ -4,6 +4,73 @@ Tài liệu này theo dõi toàn bộ lịch sử thay đổi thiết kế và m
 
 ---
 
+## [v0.22.0] - 2026-12-15 — Hợp Nhất Cổng Admin Về Port `5173` & Demo UI Vai Trò Nhà Tuyển Dụng (`ROLE_RECRUITER`)
+
+### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #24)
+- Việc chạy hai máy chủ Vite tách rời (`frontend/` `:5173` và `admin-frontend/` `:5174`) làm phức tạp trải nghiệm dev local và kịch bản demo.
+- Hợp nhất toàn bộ 3 vai trò (`ROLE_LEARNER`, `ROLE_RECRUITER`, `ROLE_ADMIN`) vào **một SPA duy nhất tại `frontend/` (`:5173`)**, dùng `React.lazy` + `Suspense` để tách chunk và giữ giao diện Operations Control Plane tách biệt hoàn toàn với không gian học tập mà không cần cross-origin cookie handoff.
+- Đồng thời xây dựng **Cổng Nhà tuyển dụng tương tác (`frontend/src/recruiter/`)** chuyên biệt cho `ROLE_RECRUITER` kèm luồng tạo tiêu chí `FR-18B` gửi Admin duyệt, tuân thủ nghiêm ranh giới riêng tư `OWNER_ONLY` và cô lập dữ liệu `PRIVATE_INVITE`.
+
+### ✨ Các thành phần thêm mới & cập nhật (Added / Changed / Removed)
+1. **Hợp nhất Cổng Quản trị về `:5173` (`frontend/src/admin/`) & Dọn `:5174`:**
+   - Di dời toàn bộ Cổng Quản trị vào [`AdminConsoleApp.tsx`](../frontend/src/admin/AdminConsoleApp.tsx), [`AdminShell.tsx`](../frontend/src/admin/components/AdminShell.tsx) và 6 trang (`DashboardPage`, `UsersPage`, `CompaniesPage` tách riêng **2 tab nút bấm trên header** gồm *Xác minh Doanh nghiệp* và *Tiêu chí Tuyển dụng*, `CoursesPage`, `ContentStudioPage` tái sử dụng [`MarkdownRenderer.tsx`](../frontend/src/components/reading/MarkdownRenderer.tsx), `AuditLogsPage`).
+   - Cô lập toàn bộ CSS control-plane trong [`opsConsole.css`](../frontend/src/styles/opsConsole.css) dưới selector `.ops-scope` để tránh xung đột với Workspace của Người học.
+   - Làm sạch toàn bộ văn bản hiển thị trên Admin, Recruiter và `AuthPage.tsx`: loại bỏ mã nội bộ (`ROLE_*`, `FR-*`, `RBAC`, tên bảng/enum thô) và rút gọn mô tả súc tích.
+   - Xóa `AdminHandoffView.tsx`, loại bỏ `VITE_ADMIN_CONSOLE_URL` khỏi [`.env.example`](../.env.example) / [`frontend/.env.example`](../frontend/.env.example) và gỡ thư mục mã nguồn `admin-frontend/`.
+2. **Demo UI Cổng Nhà tuyển dụng ([`RecruiterPortalApp.tsx`](../frontend/src/recruiter/RecruiterPortalApp.tsx)):**
+   - Tạo 5 trang tương tác cho `ROLE_RECRUITER` tại `frontend/src/recruiter/`: `RecruiterDashboardPage`, `CompanyProfileHiringPage` (cấu hình 5 trọng số `FR-18B` tổng `100%` gửi Admin duyệt `PENDING_REVIEW`), `RecruiterBanksPage` (ẩn `expectedKeyPoints` & `hiddenTestCases`), `RecruiterInvitesPage` (phát hành/thu hồi `INV-*`) và `RecruiterCandidatesPage` (Rubric 5 trục, Judge0 stats, Code Snapshot, Integrity Signals phi trừng phạt, Transcript & đánh giá HR).
+3. **Điều hướng Vai trò & Điền nhanh Demo trên `:5173`:**
+   - Cập nhật [`App.tsx`](../frontend/src/App.tsx) phân tuyến theo `ROLE_ADMIN` / `ROLE_RECRUITER` (bỏ qua Onboarding, hỗ trợ chuyển qua lại chế độ *Xem giao diện Người học* qua [`StudioNavbar.tsx`](../frontend/src/components/layout/StudioNavbar.tsx) & [`LeftNavDrawer.tsx`](../frontend/src/components/layout/LeftNavDrawer.tsx)).
+   - Bổ sung 3 nút điền nhanh tài khoản Demo (`Người học`, `Nhà tuyển dụng`, `Quản trị viên`) ở chế độ đăng nhập trong [`AuthPage.tsx`](../frontend/src/pages/AuthPage.tsx).
+4. **Đồng bộ Tài liệu:** Cập nhật [`AGENTS.md`](../AGENTS.md), [`docs/SRS.md`](./SRS.md) (`v2.11.0`), [`docs/PROJECT_PLAN.md`](./PROJECT_PLAN.md), [`docs/DEMO_SEED_GUIDE.md`](./DEMO_SEED_GUIDE.md) và [`docs/README.md`](./README.md).
+
+---
+
+## [v0.21.1] - 2026-12-15 — Đặc Tả Chức Năng Đánh Giá Level Thực Tế & Mức Độ Phù Hợp Công Ty (`FR-18B` / SRS `v2.10.0`)
+
+### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #23)
+- Bổ sung năng lực định vị bản thân sau phỏng vấn AI cho người học: trả lời trực tiếp 2 câu hỏi *"Trình độ thực tế của tôi đang ở Level nào so với mục tiêu?"* và *"Tôi phù hợp với mô hình / công ty nào nhất và cần học bù gì?"*.
+- Định vị rõ đây là công cụ **tự rèn luyện & đánh giá cá nhân (`OWNER_ONLY`)** — không phải nền tảng công khai hay tìm kiếm ứng viên cho doanh nghiệp.
+
+### ✨ Nội dung bổ sung vào tài liệu đặc tả & quy ước
+1. **[`docs/SRS.md`](./SRS.md) (`v2.10.0`) — Thêm mục `FR-18B` & Mở rộng Schema/API:**
+   - **Hai tầng dữ liệu (`1c`) & Ước lượng thực tế (`2b`):** Đánh giá tức thời trên Scorecard ngay sau phiên phỏng vấn + tổng hợp tích lũy (`user_career_readiness`) theo thời gian tại `ProgressPage`, ước lượng `estimated_level` (`Fresher`..`Senior`), `level_confidence` và `level_gaps`.
+   - **So khớp 2 tầng (`3c`) + Chấm Hybrid (`4a`):** Tính `% Fit` định lượng phía Backend qua trọng số 5 trục Rubric × Judge0 × Tech Stack/Level cho cả **4 nhóm mô hình công ty** và **Hồ sơ Tiêu chí Công ty (`company_hiring_profiles`)**; LLM chỉ sinh lời giải thích bám chứng cứ thực tế.
+   - **Riêng tư & Cô lập `PRIVATE_INVITE`:** Chỉ hiển thị cho chính chủ tài khoản (`GET /api/v1/users/me/career-fit`); không public cho Recruiter; loại trừ toàn bộ bộ đề `PRIVATE_INVITE` khỏi tập gợi ý và tắt phần gợi ý công ty khác khi đang làm đề `PRIVATE_INVITE`.
+   - **Quy trình Duyệt (`Recruiter` tạo → `Admin` duyệt) & 3 Điểm hiển thị UI (`6b`):** `POST/PUT /api/v1/recruiter/hiring-profiles` → `PATCH /api/v1/admin/hiring-profiles/{id}/review` (ghi `admin_audit_logs`); hiển thị trên Scorecard, `ProgressPage` và gợi ý Khóa ôn bù lỗ hổng.
+2. **[`docs/PROJECT_PLAN.md`](./PROJECT_PLAN.md), [`docs/README.md`](./README.md), [`AGENTS.md`](../AGENTS.md):**
+   - Cập nhật quy ước bảo mật/cô lập dữ liệu `FR-18B`, bổ sung checklist công việc vào Phân hệ 5, 6, 8 và lộ trình Giai đoạn 3–4.
+
+---
+
+## [v0.21.0] - 2026-12-15 — Chuyển Điều Hướng Header Sang Left Overlay Drawer Kiểu GitHub
+
+### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #22)
+- Thanh điều hướng giữa header (`.studio-nav-tabs`) chiếm bề ngang khi dùng chung với phòng học Web IDE / chế độ responsive.
+- Chuyển toàn bộ mục điều hướng sang ngăn kéo trái dạng **overlay slide-over** theo phong cách GitHub (`LeftNavDrawer.tsx`), mặc định ẩn, chỉ mở khi bấm nút menu góc trên trái, không đẩy bố cục trang và làm mờ nền phía sau (`backdrop-filter: blur(4px)`).
+
+### ✨ Các thành phần thêm mới & cập nhật (Added / Changed)
+- Tạo [`LeftNavDrawer.tsx`](../frontend/src/components/layout/LeftNavDrawer.tsx) render qua `createPortal(..., document.body)`, hỗ trợ đóng bằng nút `×`, phím `Esc`, click vùng nền mờ và khóa cuộn trang khi mở.
+- Cập nhật [`StudioNavbar.tsx`](../frontend/src/components/layout/StudioNavbar.tsx) thay dải tab giữa header bằng nút trigger ☰ góc trên trái + tên trang hiện tại; giữ bộ chuyển Sáng/Tối và menu tài khoản ở góc phải.
+- Bổ sung CSS overlay & responsive trong [`styles.css`](../frontend/src/styles.css) đảm bảo `0` `transition: all` và tôn trọng `prefers-reduced-motion`.
+
+---
+
+## [v0.20.1] - 2026-12-14 — Thực Thi Thật Truy Vấn SQL Trong Bộ Nhớ Cô Lập (`SQL_SANDBOX_PG`)
+
+### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #21)
+- Trước đây, khi chưa có Judge0 CE (`:2358`), nhánh fallback cho ngôn ngữ SQL (`languageId = 82`) trong `Judge0ExecutionService` chỉ kiểm tra từ khóa rồi trả về chuỗi mẫu cố định (`expectedOutput`), khiến các thao tác thực tế như `INSERT` nhiều bản ghi hoặc thay đổi dữ liệu trong bảng tạm không phản ánh đúng kết quả truy vấn `SELECT`.
+
+### ✨ Các thành phần thêm mới & nâng cấp (Added / Changed)
+1. **Isolated Ephemeral In-Memory SQL Executor ([`SqlSandboxExecutor.java`](../backend/sandbox-service/src/main/java/com/study/fullstack/sandbox/service/SqlSandboxExecutor.java)):**
+   - Mở database H2 `MODE=PostgreSQL` riêng biệt theo từng lượt chạy (`DB_CLOSE_DELAY=0`), tách chuỗi câu lệnh theo dấu `;` an toàn với chuỗi/comment, hỗ trợ `BEGIN` / `COMMIT` / `ROLLBACK`, `CREATE TEMP TABLE`, `INSERT` nhiều dòng, `SELECT ... FOR UPDATE`, `CREATE INDEX` và `EXPLAIN`.
+   - Trả về bảng kết quả thực tế định dạng chuẩn `psql` (`col | ...`, `(N rows)`), đồng thời chặn các hàm đọc/ghi tệp hoặc escape Java (`FILE_READ`, `CSVREAD`, `CREATE ALIAS`, `CALL`), giới hạn `queryTimeout <= 3s`, `maxRows <= 200`, tối đa `50` câu lệnh.
+2. **Tích hợp & Kiểm thử (`Judge0ExecutionService.java`, `SandboxJudge0AndLinuxTerminalTest.java`):**
+   - Đấu nối [`Judge0ExecutionService.java`](../backend/sandbox-service/src/main/java/com/study/fullstack/sandbox/service/Judge0ExecutionService.java) sử dụng `SqlSandboxExecutor` (`SQL_SANDBOX_PG`) cho `languageId = 82` khi chạy cục bộ/fallback.
+   - Bổ sung unit test xác nhận multi-row `INSERT`, transaction `BEGIN ... FOR UPDATE ... COMMIT`, `ROLLBACK`, `EXPLAIN`, lỗi SQL thực và guardrail bảo mật.
+
+---
+
 ## [v0.20.0] - 2026-12-14 — Nâng Cấp Trình Soạn Thảo Web IDE Lên Monaco Editor Chuẩn Thư Viện
 
 ### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #20)
@@ -84,11 +151,11 @@ Tài liệu này theo dõi toàn bộ lịch sử thay đổi thiết kế và m
 - Cho phép bản demo `admin-frontend/` chạy độc lập trên `:5174`, **kết nối thật với Backend ở luồng Xác thực (`refresh` / `login` / `logout`)** và mô phỏng đầy đủ 6 phân hệ quản trị bằng Interactive Demo State trước khi triển khai các endpoint `/api/v1/admin/**` ở Backend.
 
 ### ✨ Các tính năng và thành phần thêm mới (Added)
-1. **Cổng Quản trị Độc lập ([`admin-frontend/`](../admin-frontend/)) — Operations Control Plane (Port `5174`):**
+1. **Cổng Quản trị Độc lập (`admin-frontend/`) — Operations Control Plane (Port `5174`):**
    - Bố cục thanh điều hướng trái cố định (`Left Rail` 248px) + Top Bar hỗ trợ Sáng/Tối (`Architectural Mineral`), hoàn toàn tách biệt với giao diện học tập của Learner (`frontend/`).
-   - **Real Auth Client & Strict Guard ([`adminAuthService.ts`](../admin-frontend/src/services/adminAuthService.ts), [`AdminAccessGuard.tsx`](../admin-frontend/src/components/AdminAccessGuard.tsx)):** Khởi tạo phiên bằng `POST /api/v1/auth/refresh` (`HttpOnly` Cookie từ `:5173`), chặn truy cập ngoài `ROLE_ADMIN` bằng màn hình `403`, và đăng xuất qua `POST /api/v1/auth/logout` quay lại `:5173`.
+   - **Real Auth Client & Strict Guard (`adminAuthService.ts`, `AdminAccessGuard.tsx`):** Khởi tạo phiên bằng `POST /api/v1/auth/refresh` (`HttpOnly` Cookie từ `:5173`), chặn truy cập ngoài `ROLE_ADMIN` bằng màn hình `403`, và đăng xuất qua `POST /api/v1/auth/logout` quay lại `:5173`.
    - **6 Phân hệ Demo tương tác đầy đủ:** Tổng quan KPI, Tài khoản & Phân quyền RBAC (chống tự hạ quyền / khóa Admin cuối + lý do bắt buộc), Duyệt Doanh nghiệp, CMS Khóa ôn & Giáo trình, Trình Biên soạn Nội dung Hybrid `KB_SYNC` / `ADMIN_MANAGED` (Split Markdown Live Preview, Video URL, Web IDE `starterFiles` + Checklist Builder, Quiz Builder), và Nhật ký Kiểm toán (`before_snapshot` / `after_snapshot` + mô phỏng KB Sync).
-2. **Màn hình Chuyển hướng Admin tại Learner SPA ([`AdminHandoffView.tsx`](../frontend/src/components/layout/AdminHandoffView.tsx)):**
+2. **Màn hình Chuyển hướng Admin tại Learner SPA (`AdminHandoffView.tsx`):**
    - Khi `ROLE_ADMIN` đăng nhập tại `:5173`, `frontend/` bỏ qua Onboarding và kiểm tra cổng `:5174`; nếu `:5174` đang chạy sẽ tự động redirect, nếu chưa bật sẽ hiển thị hướng dẫn khởi chạy kèm tùy chọn thử lại hoặc vào tạm giao diện Người học.
 
 ### 🔄 Các thành phần được sửa đổi (Changed)

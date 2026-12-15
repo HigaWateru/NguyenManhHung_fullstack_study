@@ -3,10 +3,10 @@
 | Thuộc tính | Nội dung |
 | :--- | :--- |
 | **Tên dự án** | **Fullstack Study, Lab IDE & AI Mock Interview Platform** |
-| **Phiên bản tài liệu** | `2.9.3` (Chuyển lưu trữ ảnh đại diện từ Base64 sang **Cloudinary CDN** qua `POST /api/v1/users/me/avatar` & `DELETE /api/v1/users/me/avatar`; cập nhật `auth.users.avatar_url VARCHAR(500)` + `avatar_public_id VARCHAR(255)`) |
-| **Ngày cập nhật** | 2026-12-12 |
-| **Mục tiêu cốt lõi** | Nền tảng toàn diện phục vụ **Ôn tập lý thuyết (`knowledge-base/`)**, **Biên dịch & Thực hành Code trên Web IDE (Judge0)**, **Lab DevOps Terminal tương tác (`xterm.js` + Docker/Sysbox)**, **Phỏng vấn kỹ thuật với AI**, **Ngân hàng Đề Phỏng vấn / AI Screening** kết nối ứng viên với doanh nghiệp, và **Cổng Quản trị Hệ thống Độc lập (`admin-frontend/`)**, bảo mật bằng **JWT + OAuth2 (Google / GitHub)**. |
-| **Kiến trúc & Công nghệ** | `frontend/` (`:5173`, Learner/Recruiter SPA) & `admin-frontend/` (`:5174`, Standalone Admin Console): React 18 + TypeScript + Vite + **`xterm.js`** · Backend: Java 21 + Spring Boot 3.3 + Spring Security 6 (JWT RS256 + OAuth2) + Spring Cloud (Eureka, Config, Gateway, OpenFeign, Resilience4j) + Spring AI + Gradle Multi-Project · **Judge0 CE (Docker `isolate`)** + **DevOps PTY Runner (`docker-java` / `Sysbox` / `hadolint` / `actionlint` / `act`)** · Supabase PostgreSQL (`6 Schemas` + `pgvector`) & Supabase Storage. |
+| **Phiên bản tài liệu** | `2.11.0` (Hợp nhất Cổng Quản trị `frontend/src/admin/` và Cổng Nhà tuyển dụng `frontend/src/recruiter/` vào cùng một SPA `frontend/` trên Port `5173` qua `React.lazy`, loại bỏ cổng riêng `:5174`, bổ sung luồng duyệt tiêu chí `FR-18B` giữa Recruiter & Admin) |
+| **Ngày cập nhật** | 2026-12-15 |
+| **Mục tiêu cốt lõi** | Nền tảng toàn diện phục vụ **Ôn tập lý thuyết (`knowledge-base/`)**, **Biên dịch & Thực hành Code trên Web IDE (Judge0)**, **Lab DevOps Terminal tương tác (`xterm.js` + Docker/Sysbox)**, **Phỏng vấn kỹ thuật với AI**, **Ngân hàng Đề Phỏng vấn / AI Screening (`ROLE_RECRUITER`)**, và **Cổng Quản trị Hệ thống (`ROLE_ADMIN`)** trên cùng cổng `5173`, bảo mật bằng **JWT + OAuth2 (Google / GitHub)**. |
+| **Kiến trúc & Công nghệ** | `frontend/` (`:5173`, Unified SPA cho 3 vai trò `ROLE_LEARNER` / `ROLE_RECRUITER` / `ROLE_ADMIN` với `React.lazy` & CSS `.ops-scope`): React 18 + TypeScript + Vite + **`xterm.js`** · Backend: Java 21 + Spring Boot 3.3 + Spring Security 6 (JWT RS256 + OAuth2) + Spring Cloud (Eureka, Config, Gateway, OpenFeign, Resilience4j) + Spring AI + Gradle Multi-Project · **Judge0 CE (Docker `isolate`)** + **DevOps PTY Runner (`docker-java` / `Sysbox` / `hadolint` / `actionlint` / `act`)** · Supabase PostgreSQL (`6 Schemas` + `pgvector`) & Supabase Storage. |
 | **Nguồn tri thức gốc** | Thư mục nội bộ [`knowledge-base/`](../knowledge-base/) (đồng bộ từ [`HigaWateru/docx-readme-onlyread/Knowledge Base`](https://github.com/HigaWateru/docx-readme-onlyread/tree/main/Knowledge%20Base)). |
 
 ---
@@ -24,13 +24,13 @@ Hệ thống hợp nhất trọn vẹn hành trình từ **Tự học → Thực
 | **1. Xác thực, Hồ sơ Cá nhân & Onboarding (`JWT + OAuth2 + User Profile`)** | Đăng ký/đăng nhập Email + Mật khẩu (**JWT RS256 + Refresh Token Rotation** trong `HttpOnly` Cookie) kết hợp **OAuth2 (Google, GitHub)** tự động liên kết tài khoản; **Onboarding lần đầu đăng nhập** chọn Vị trí, Ngôn ngữ & Cấp độ; **Quản lý Hồ sơ Cá nhân (`FR-02C`)** qua menu Avatar (chỉnh sửa họ tên, ảnh đại diện, chức danh, giới thiệu, GitHub/LinkedIn, đổi mật khẩu — không hiển thị token kỹ thuật ra UI); phân quyền RBAC 3 vai trò (`ROLE_LEARNER`, `ROLE_RECRUITER`, `ROLE_ADMIN`). |
 | **2. Khóa ôn tập Cá nhân hóa, Phòng học Syllabus & Tri thức (`Study Courses & Knowledge Base`)** | Tổ chức học liệu từ `knowledge-base/` (Single Source of Truth, 15 tài liệu gốc / 7 chuyên đề) thành các **Khóa ôn (`Study Courses`)** lọc theo **2 trục cốt lõi (`ROLE` & `LANGUAGE`)** cá nhân hóa theo Onboarding; khóa ôn Doanh nghiệp chỉ xuất hiện khi công ty chủ động công khai (`COMPANY_PUBLIC`). Giao diện học áp dụng mô hình **Course Player**: Sidebar danh sách Bài ôn có thể đóng/mở; mỗi Bài ôn gồm **trang Bài đọc + đầu chờ Video** và **các trang Bài tập Web IDE + Judge0** độc lập, kèm thanh điều hướng dính dưới đáy (`Bài trước` / `Bài tiếp theo`) và nút **Thi thử AI cuối khóa**. |
 | **3. Web IDE (Judge0) & Lab DevOps Terminal (`Lab IDE, Judge0 & DevOps PTY`)** | Không gian làm việc chia đôi kéo giãn lề (`Draggable Splitters`), File Explorer đa file, Code Editor tô màu Dark+ và **2 engine thực thi tách biệt theo bài học**: **(a) Judge0 Engine** (biên dịch theo lượt, chấm test thật, đo `ms`/`KB` + Output Console cho **Java, TypeScript, JS, SQL** — *không* phải shell tương tác) và **(b) DevOps Interactive PTY Terminal** (`xterm.js` over WebSocket + container Linux/`Sysbox` + `hadolint`/`actionlint`/`act`) cho bài **Linux, Docker, Nginx, CI/CD**. |
-| **4. Phỏng vấn Kỹ thuật với AI (`AI Mock Interview + Live Coding`)** | **AI Interviewer** ứng dụng RAG (`pgvector`) trên `knowledge-base/`: hỗ trợ phỏng vấn Lý thuyết, System Design, Behavioral/Agile và **Live Coding Interview** — AI đọc code Web IDE, gọi **Judge0** chạy test thật qua `@Tool`, phân tích lỗi/hiệu năng, xuất Rubric Scorecard và đẩy câu yếu sang Flashcards. |
+| **4. Phỏng vấn Kỹ thuật với AI (`AI Mock Interview + Live Coding + Level/Company Fit`)** | **AI Interviewer** ứng dụng RAG (`pgvector`) trên `knowledge-base/`: hỗ trợ phỏng vấn Lý thuyết, System Design, Behavioral/Agile và **Live Coding Interview** — AI đọc code Web IDE, gọi **Judge0** chạy test thật qua `@Tool`, xuất Rubric Scorecard, **ước lượng Level thực tế (`Estimated Level`) & mức độ phù hợp mô hình/công ty (chỉ hiển thị riêng cho cá nhân người học tự rèn luyện, không public)**, và đẩy câu yếu sang Flashcards. |
 | **5. Ngân hàng Đề Phỏng vấn & AI Screening (`Question Bank`)** | Hệ sinh thái bộ đề phỏng vấn vận hành theo **3 kênh thực tế** (*Private Invite B2B Screening*, *Public Hiring Challenge*, *Community Curated Packs*): doanh nghiệp/cộng đồng tạo bộ đề kèm Rubric & Hidden Test Cases riêng, AI tự động phỏng vấn + chấm điểm và trả báo cáo sàng lọc ứng viên về Dashboard của Nhà tuyển dụng. |
 
 ### 1.3. Đối tượng Sử dụng & Phân quyền (User Personas & Roles)
 - **Người học / Ứng viên (`ROLE_LEARNER`):** Đăng ký/đăng nhập bằng Email hoặc Google/GitHub; học lý thuyết KB, thực hành Web IDE/Judge0, lưu ghi chú, ôn Flashcards, luyện phỏng vấn AI tự do, làm đề `PUBLIC_CHALLENGE` / `COMMUNITY_PACK`, hoặc làm bài sàng lọc `PRIVATE_INVITE` khi nhận link mời từ doanh nghiệp.
-- **Nhà tuyển dụng / Doanh nghiệp (`ROLE_RECRUITER`):** Đăng ký tài khoản doanh nghiệp (cần `ROLE_ADMIN` xác minh để chống giả mạo); tạo & quản lý Ngân hàng Đề thi (chế độ Riêng tư `PRIVATE_INVITE` hoặc Thử thách công khai `PUBLIC_CHALLENGE`), định nghĩa Rubric chấm điểm & Hidden Test Cases Judge0, phát hành link mời ứng viên và xem báo cáo sàng lọc (Scorecard + Transcript + Code + Integrity Log).
-- **Quản trị Hệ thống (`ROLE_ADMIN`):** Đăng nhập qua **trang Đăng nhập dùng chung (`frontend/`, Port `5173`)**; sau khi xác thực JWT `RS256`, hệ thống bỏ qua Onboarding người học và tự động chuyển hướng sang **Cổng Quản trị Độc lập (`admin-frontend/`, Port `5174`)** thông qua trao đổi `HttpOnly` Refresh Cookie ngầm (không truyền token trên URL) để quản lý danh sách tài khoản, phân quyền RBAC (`LEARNER`/`RECRUITER`/`ADMIN`), khóa/mở khóa/ép đăng xuất và tra cứu `admin_audit_logs`; tạo/sửa/xuất bản Khóa ôn tập, giáo trình (`course_lessons`), Bài đọc Markdown + Video + Bài tập Web IDE + Quiz; xác minh doanh nghiệp (`PENDING → VERIFIED`), kiểm duyệt đề cộng đồng (`PENDING_REVIEW → PUBLISHED`) và điều phối đồng bộ `knowledge-base/` / `pgvector`.
+- **Nhà tuyển dụng / Doanh nghiệp (`ROLE_RECRUITER`):** Đăng ký tài khoản doanh nghiệp (cần `ROLE_ADMIN` xác minh để chống giả mạo); đăng nhập tại **trang Đăng nhập dùng chung (`frontend/`, Port `5173`)** để vào thẳng **Recruiter Portal (`frontend/src/recruiter/`)** quản lý hồ sơ công ty & tiêu chí `FR-18B` (gửi Admin duyệt), tạo Ngân hàng Đề (`PRIVATE_INVITE` / `PUBLIC_CHALLENGE`), phát hành mã mời và xem báo cáo sàng lọc ứng viên (Rubric + Transcript + Code Snapshot + Judge0 + Integrity Log). Hỗ trợ nút chuyển xem giao diện Người học khi cần.
+- **Quản trị Hệ thống (`ROLE_ADMIN`):** Đăng nhập qua **trang Đăng nhập dùng chung (`frontend/`, Port `5173`)**; sau khi xác thực JWT `RS256`, hệ thống bỏ qua Onboarding người học và tải lười (`React.lazy`) **Cổng Quản trị (`frontend/src/admin/`)** ngay trên cổng `5173` để quản lý danh sách tài khoản, phân quyền RBAC (`LEARNER`/`RECRUITER`/`ADMIN`), khóa/mở khóa/ép đăng xuất và tra cứu `admin_audit_logs`; tạo/sửa/xuất bản Khóa ôn tập, giáo trình (`course_lessons`), Bài đọc Markdown + Video + Bài tập Web IDE + Quiz; xác minh doanh nghiệp (`PENDING → VERIFIED`), **duyệt tiêu chí `FR-18B` (`PENDING_REVIEW → APPROVED`)**, kiểm duyệt đề cộng đồng và điều phối đồng bộ `knowledge-base/` / `pgvector`.
 
 ### 1.4. Định nghĩa & Thuật ngữ (Glossary)
 | Thuật ngữ | Giải thích |
@@ -45,9 +45,12 @@ Hệ thống hợp nhất trọn vẹn hành trình từ **Tự học → Thực
 | **Question Bank / Interview Pack** | Một bộ đề phỏng vấn hoàn chỉnh gồm tập câu hỏi (Lý thuyết / Live Coding / System Design), đáp án chuẩn ẩn, bộ test Judge0 và bảng Rubric chấm điểm riêng. |
 | **AI Screening** | Quy trình dùng AI Interviewer + Judge0 phỏng vấn và chấm điểm vòng sơ loại thay cho buổi phỏng vấn đầu tiên của HR/Tech Lead. |
 | **RFC 7807 (`ProblemDetail`)** | Chuẩn định dạng JSON thống nhất cho mọi phản hồi lỗi từ RESTful API. |
-| **Admin Console (`admin-frontend/`)** | Ứng dụng React + TypeScript + Vite độc lập trên cổng `5174`, tách rời shell với `frontend/` (`:5173`), bắt buộc JWT mang `ROLE_ADMIN` ở cả Gateway lẫn UI Guard. |
+| **Admin Console & Recruiter Portal (`frontend/src/admin/` & `frontend/src/recruiter/`)** | Hai giao diện Operations Control Plane tải lười (`React.lazy`) bên trong SPA `frontend/` (`:5173`), cô lập CSS qua `.ops-scope`, bắt buộc JWT mang `ROLE_ADMIN` hoặc `ROLE_RECRUITER` ở cả API Gateway lẫn tầng Controller/Service. |
 | **Hybrid Content Source (`KB_SYNC` \| `ADMIN_MANAGED`)** | Cơ chế nguồn kép cho Bài học & Bài tập: bản ghi do Admin chỉnh sửa trực tiếp trên Web CMS tự chuyển sang `ADMIN_MANAGED` để `POST /api/v1/knowledge-sync` không ghi đè mất nội dung cho đến khi Admin bấm Reset về KB. |
-| **Admin Audit Log (`admin_audit_logs`)** | Bảng nhật ký chỉ ghi thêm (append-only) lưu toàn bộ thao tác nhạy cảm của Admin (đổi vai trò, khóa tài khoản, duyệt doanh nghiệp, xuất bản khóa học) kèm `before_snapshot`, `after_snapshot`, `reason` và IP. |
+| **Admin Audit Log (`admin_audit_logs`)** | Bảng nhật ký chỉ ghi thêm (append-only) lưu toàn bộ thao tác nhạy cảm của Admin (đổi vai trò, khóa tài khoản, duyệt doanh nghiệp, xuất bản khóa học, duyệt tiêu chí tuyển dụng công ty) kèm `before_snapshot`, `after_snapshot`, `reason` và IP. |
+| **Estimated Level & Readiness** | Cấp độ thực tế ước lượng của ứng viên (`Fresher` \| `Junior` \| `Middle` \| `Senior`) kèm độ tin cậy (`0–100%`) và khoảng cách kỹ năng (`Level Gap`) so với mục tiêu, phục vụ tự rèn luyện cá nhân. |
+| **Company Hiring Profile** | Hồ sơ tiêu chí tuyển dụng công khai do Doanh nghiệp (`ROLE_RECRUITER`) khai báo (mô hình công ty, tech stack, trọng số 5 trục Rubric, ngưỡng điểm theo từng level) và bắt buộc qua `ROLE_ADMIN` phê duyệt trước khi đưa vào thuật toán gợi ý cho người học. |
+| **Hybrid Fit Scoring** | Cơ chế tính `% Fit` minh bạch bằng công thức định lượng phía Backend (`Deterministic Formula`) kết hợp AI (`LLM`) sinh lời giải thích bám chứng cứ thực tế trong phiên phỏng vấn. |
 
 ---
 
@@ -58,19 +61,11 @@ Hệ thống áp dụng kiến trúc **Microservices với Spring Cloud + Netfli
 
 ```mermaid
 flowchart TB
-    subgraph Client["Frontend SPA (React 18 + TypeScript + Vite - Port 5173)"]
-        AuthUI["Login / Register + Onboarding\n(Email/OAuth2 -> Chọn Vị trí & Ngôn ngữ)"]
-        Reader["Course Player & Reading\n(Sidebar Bài ôn + Bài đọc chờ Video + Quiz/Notes)"]
-        BankUI["Question Bank & Recruiter Portal\n(Public Challenges / Private Invite / HR Dashboard)"]
-        InterviewUI["AI Mock Interview UI\n(SSE / Live Coding / Scorecard)"]
-        WebIDE["Dedicated Exercise IDE Page\n(Đề bài + Web IDE + Judge0 Console / xterm.js PTY)"]
-    end
-
-    subgraph AdminClient["Admin Console SPA (admin-frontend/ - React 18 + TS + Vite - Port 5174)"]
-        AdminAuth["Silent Refresh Handoff (từ :5173) & Strict ROLE_ADMIN Guard"]
-        UserRbacUI["Account, RBAC & Company Verify\n(Users Table / Lock / Force Logout)"]
-        CourseCmsUI["Hybrid Course & Content CMS\n(Course Builder + Split Markdown + IDE/Quiz Editor)"]
-        AuditModerationUI["Audit Log & Moderation Queue\n(admin_audit_logs / Community Banks)"]
+    subgraph Client["Unified Frontend SPA (frontend/ - React 18 + TypeScript + Vite - Port 5173)"]
+        AuthUI["Shared Auth Entry (Login / Register + OAuth2)\nPhân tuyến theo Role & Bỏ qua Onboarding cho Staff"]
+        Reader["Learner Workspace\n(Courses + Course Player + Web IDE/PTY + AI Interview + Banks)"]
+        RecruiterClient["Recruiter Portal (Lazy: frontend/src/recruiter/)\n(Company + FR-18B Criteria + Question Banks + Invites + Candidates)"]
+        AdminClient["Admin Console (Lazy: frontend/src/admin/)\n(Users/RBAC + Company/FR-18B Verify + Hybrid CMS + Audit Logs)"]
     end
 
     subgraph CloudInfra["Spring Cloud Control Plane"]
@@ -101,9 +96,10 @@ flowchart TB
         Storage["Supabase Storage\nBucket: course-videos"]
     end
 
-    Client <-->|"HTTP REST / SSE / WebSocket (PTY) + JWT / HttpOnly Cookie"| Gateway
-    AuthUI -.->|"ROLE_ADMIN Redirect (:5174)\nHttpOnly Refresh Cookie (Zero Token in URL)"| AdminAuth
-    AdminClient <-->|"HTTPS REST + JWT RS256 (ROLE_ADMIN) + HttpOnly Cookie"| Gateway
+    Client <-->|"HTTP REST / SSE / WebSocket (PTY) + JWT RS256 / HttpOnly Cookie"| Gateway
+    AuthUI -->|"ROLE_LEARNER"| Reader
+    AuthUI -.->|"ROLE_RECRUITER (Skip Onboarding)"| RecruiterClient
+    AuthUI -.->|"ROLE_ADMIN (Skip Onboarding)"| AdminClient
     Gateway -->|"lb://AUTH-SERVICE"| Auth
     Gateway -->|"lb://CONTENT-SERVICE"| Content
     Gateway -->|"lb://SANDBOX-SERVICE"| Sandbox
@@ -253,6 +249,40 @@ Vì **Judge0 CE chỉ chạy biên dịch theo từng lượt (`one-shot/batch`)
 - **`FR-16` *(P0)*:** Hội thoại đa lượt **SSE Streaming**, **Follow-up Probing** (hỏi xoáy sâu) và **Adaptive Difficulty** (độ khó động), kèm nút `💡 Hint`, `🔍 Nhờ AI Review Code`, `⏭️ Câu tiếp`, `🛑 Kết thúc & Chấm điểm`.
 - **`FR-17` *(P0)*:** AI Live Coding Interviewer tích hợp Web IDE & Judge0 qua Server-side `@Tool` (`read_workspace_files`, `execute_code_with_judge0`, `retrieve_kb_context`, giới hạn `maxToolSteps = 5`), đánh giá kết quả biên dịch/test thật (Public + Hidden Tests), gợi ý debug hoặc chất vấn Big-O.
 - **`FR-18` *(P0)*:** **Structured Rubric Scorecard** (JSON Schema → Java `record` + validation): điểm tổng `0–100`, xếp loại (`Strong Hire` / `Hire` / `Lean Hire` / `Needs Improvement`), điểm 5 tiêu chí Rubric, phân tích từng câu, danh sách **Knowledge Gaps** trỏ thẳng về bài đọc KB và nút **1-Click tạo Flashcards SM-2**.
+- **`FR-18B` — Đánh giá Level Thực tế & Mức độ Phù hợp Công ty (`Personal Level & Company Fit Assessment`) *(P1)*:**
+  - **Định vị & Mục tiêu:** Đây là công cụ **luyện tập và tự đánh giá năng lực dành riêng cho cá nhân người học** dựa trên kết quả phỏng vấn thực tế — **không** phải công cụ sàng lọc hay bảng xếp hạng công khai cho doanh nghiệp tìm ứng viên.
+  - **Hai tầng dữ liệu đầu vào (`1c` — Tức thời + Tích lũy):**
+    1. *Đánh giá tức thời theo phiên:* Tính ngay khi kết thúc phiên phỏng vấn (`POST /api/v1/interviews/sessions/{id}/finish`) từ transcript hội thoại, điểm 5 trục Rubric, kết quả chạy Public/Hidden Test trên Judge0 và độ khó thực tế của các câu follow-up.
+    2. *Hồ sơ năng lực tích lũy cá nhân (`user_career_readiness`):* Tổng hợp có trọng số thời gian (ưu tiên các phiên phỏng vấn gần nhất) kết hợp điểm thực hành Web IDE & Skill Radar 7 chuyên đề tại `progress-service` để duy trì bức tranh năng lực ổn định theo thời gian.
+  - **Ước lượng Level Thực tế (`2b` — `Estimated Level` + `Confidence` + `Level Gaps`):**
+    - Dù ứng viên chọn đầu vào là level nào (VD: `Middle`), hệ thống luôn ước lượng lại **`estimated_level`** trên thang 4 bậc (`Fresher` | `Junior` | `Middle` | `Senior`), kèm **`level_confidence` (`0–100%`)** và trạng thái so với mục tiêu (*Vượt mức*, *Đạt chuẩn*, *Cận chuẩn*, *Cần bổ sung*).
+    - Chỉ rõ **`level_gaps`** trên từng trục kỹ năng (VD: *"Coding đạt chuẩn Middle (82%), nhưng System Design & Concurrency mới ở mức Junior (58%)"*) và các điểm cần hoàn thiện để lên được level mục tiêu.
+  - **So khớp Công ty Hai tầng (`3c` — Nhóm Mô hình + Công ty Đã Duyệt):**
+    1. *Tầng 1 — Nhóm mô hình công ty (Archetype Fit):* Luôn tính độ khớp với 4 nhóm tiêu chuẩn kỹ thuật: **Fintech / High-Concurrency Product**, **Enterprise / Microservices**, **Startup / Fullstack Agile**, **Outsourcing / Fast Delivery** (hoạt động ngay cả khi chưa có doanh nghiệp ngoài đăng ký).
+    2. *Tầng 2 — Hồ sơ Tiêu chí Công ty Công khai (`company_hiring_profiles`):* Khớp với các doanh nghiệp thật có hồ sơ tiêu chí thỏa đồng thời **`approval_status = 'APPROVED'`** và **`is_public = true`**, gợi ý Top vị trí/công ty phù hợp nhất kèm điểm `% Fit` và liên kết làm thử đề `PUBLIC_CHALLENGE` (nếu có).
+  - **Cơ chế Chấm điểm Hybrid (`4a` — Công thức Định lượng + AI Giải thích):**
+    - *Tầng Định lượng Backend (Deterministic):* Tính điểm `% Fit` (`0–100`) và phân tầng (`Strong Fit` >= 80% | `Potential Fit` 65–79% | `Need Preparation` < 65%) hoàn toàn trên Java Backend bằng tổng trọng số giữa 5 trục Rubric, tỷ lệ pass Judge0, độ khớp Tech Stack (Java/TS/SQL/DevOps) và ngưỡng điểm yêu cầu của từng Level; **không** giao cho LLM tự bịa con số `% Fit`.
+    - *Tầng Giải thích AI (Evidence-based Explanation):* LLM nhận kết quả điểm định lượng + các dẫn chứng trong phiên phỏng vấn để sinh phần giải thích cụ thể: *Vì sao đạt Level này*, *Điểm khớp nổi bật với mô hình/công ty*, *Rủi ro phỏng vấn thật*, và *Bước ôn tập tiếp theo*.
+  - **Quy tắc Quyền riêng tư & Cô lập Bộ đề Riêng tư (Bắt buộc):**
+    1. **Riêng tư tuyệt đối (`OWNER_ONLY`):** Kết quả `estimated_level`, `level_confidence`, `archetype_fits` và `company_fits` **chỉ thuộc về chủ sở hữu tài khoản** (`X-User-Id == user_id`), **tuyệt đối không** public lên hồ sơ công khai và **không** có API nào để Nhà tuyển dụng (`ROLE_RECRUITER`) tìm kiếm hoặc xem đánh giá cá nhân của ứng viên trong Talent Pool.
+    2. **Cấm gợi ý & cách ly `PRIVATE_INVITE`:** Mọi bộ đề riêng tư (`visibility = 'PRIVATE_INVITE'`) và khóa ôn nội bộ (`COMPANY_PRIVATE`) **bị loại trừ hoàn toàn** khỏi dữ liệu đầu vào để gợi ý công ty cho ứng viên khác. Đặc biệt, khi ứng viên đang thực hiện hoặc xem kết quả của một phiên **`PRIVATE_INVITE`**, tính năng *"Gợi ý công ty phù hợp"* sẽ bị tắt/ẩn hoàn toàn cho phiên đó (tránh gợi ý sang công ty đối thủ hoặc lộ cấu trúc đề nội bộ).
+  - **Quản trị Tiêu chí & 3 Điểm Hiển thị UI (`6a` + `6b`):**
+    - *Quản trị:* `ROLE_RECRUITER` (đã xác minh doanh nghiệp) tạo và gửi duyệt hồ sơ tiêu chí công ty (`DRAFT → PENDING_REVIEW`) trong `frontend/src/recruiter/`; `ROLE_ADMIN` kiểm duyệt (`APPROVED` / `REJECTED`) trên `frontend/src/admin/` và ghi `auth.admin_audit_logs`.
+    - *Hiển thị UI cho Người học:* (1) Khối **Đánh giá Level & Phù hợp Công ty** ngay trên Scorecard cuối phiên (`InterviewPanel`); (2) Bảng **Career Readiness** tích lũy tại trang Tiến độ (`ProgressPage`); (3) Nút gợi ý chuyển thẳng tới **Khóa ôn / Bài học KB / Đề `PUBLIC_CHALLENGE`** bù đắp đúng lỗ hổng kỹ năng.
+  - **Acceptance Criteria:**
+    ```gherkin
+    Scenario: Kết thúc phiên phỏng vấn AI tự do và nhận đánh giá Level thực tế + Gợi ý Công ty riêng tư
+      Given Ứng viên chọn cấp độ mục tiêu "Middle" và hoàn thành phiên phỏng vấn AI kết hợp Live Coding Judge0
+      When Hệ thống gọi POST /api/v1/interviews/sessions/{id}/finish
+      Then Backend tính deterministic estimated_level (VD: "Junior", confidence 81%) cùng bảng % Fit theo 4 mô hình công ty và Top company_hiring_profiles đã APPROVED
+      And Kết quả chỉ trả về cho chính user sở hữu (OWNER_ONLY), không xuất hiện trên bất kỳ API nào của ROLE_RECRUITER
+      And Hiển thị đồng thời trên Scorecard, trang Tiến độ (tích lũy) kèm liên kết Khóa ôn bù đắp lỗ hổng
+
+    Scenario: Phiên làm đề PRIVATE_INVITE bị tắt gợi ý công ty và đề PRIVATE_INVITE không lọt vào tập gợi ý chung
+      Given Công ty A có bộ đề PRIVATE_INVITE và một hồ sơ tiêu chí nội bộ
+      When Ứng viên làm bài trong phiên PRIVATE_INVITE của Công ty A
+      Then Hệ thống không gợi ý danh sách các công ty khác ở Scorecard và cũng không đưa dữ liệu đề PRIVATE_INVITE vào thuật toán gợi ý công ty của các ứng viên khác
+    ```
 - **`FR-19` *(P2)*:** Lịch sử phiên phỏng vấn & chế độ **Voice Mode (STT/TTS)**.
 
 ---
@@ -347,7 +377,7 @@ flowchart LR
 
 ##### `FR-23` — Bảng điều khiển Tuyển dụng (Recruiter Candidate Dashboard) & Quy trình Kiểm duyệt Đề Cộng đồng *(P1)*
 - **Recruiter Dashboard:** Cho phép `ROLE_RECRUITER` lọc ứng viên theo từng Bộ đề, sắp xếp theo điểm tổng / điểm Coding Judge0 / trạng thái (`APPLIED`, `SHORTLISTED`, `NEXT_ROUND`, `REJECTED`), xem lại toàn bộ hội thoại Transcript, mã nguồn cuối cùng, thời gian/bộ nhớ Judge0, Integrity Signals và ghi chú đánh giá nội bộ của HR/Tech Lead.
-- **Moderation Queue (`ROLE_ADMIN`):** Giao diện duyệt yêu cầu xác minh công ty (`companies.verification_status`) và duyệt đề đóng góp từ cộng đồng (`COMMUNITY_PACK`) trước khi xuất bản công khai, kèm nút gắn cờ/ẩn đề vi phạm.
+- **Moderation Queue (`ROLE_ADMIN`):** Giao diện duyệt yêu cầu xác minh công ty (`companies.verification_status`), **duyệt Hồ sơ Tiêu chí Tuyển dụng (`company_hiring_profiles`: `PENDING_REVIEW → APPROVED | REJECTED`) cho chức năng gợi ý `FR-18B`**, và duyệt đề đóng góp từ cộng đồng (`COMMUNITY_PACK`) trước khi xuất bản công khai, kèm nút gắn cờ/ẩn đề vi phạm.
 
 ---
 
@@ -358,23 +388,19 @@ flowchart LR
 
 ---
 
-### Module H: Cổng Quản trị Hệ thống (Admin Console — `admin-frontend/` — Port `5174`)
+### Module H: Cổng Quản trị (`frontend/src/admin/`) & Cổng Nhà tuyển dụng (`frontend/src/recruiter/` — Port `5173`)
 
-- **Kiến trúc tách rời & Đăng nhập Dùng chung (`frontend/` `:5173` → `admin-frontend/` `:5174`):**
-  - Cổng Admin chạy như một SPA React 18 + TypeScript + Vite độc lập trên cổng `5174` với giao diện Operations Control Plane tách biệt hoàn toàn khỏi ứng dụng học tập (`frontend/` `:5173`), giao tiếp chung qua **API Gateway (`:8080`)**, dùng chung bảng màu **Architectural Mineral (Sáng/Tối)**.
-  - **Luồng Đăng nhập Dùng chung & Handoff Bảo mật (Zero Token in URL):**
-    1. Toàn bộ người dùng (`ROLE_LEARNER`, `ROLE_RECRUITER`, `ROLE_ADMIN`) đều đăng nhập tại **cùng một trang Đăng nhập (`frontend/` `:5173`)**. `auth-service` cấp JWT `RS256` và đặt Refresh Token trong cookie `HttpOnly; SameSite=Lax; Path=/api/v1/auth` (`fs_refresh_token`).
-    2. Nếu tài khoản có vai trò `ROLE_ADMIN`, `frontend/` bỏ qua màn hình Onboarding người học và chuyển hướng sang `VITE_ADMIN_CONSOLE_URL` (`http://localhost:5174`) — **tuyệt đối không gắn JWT lên URL/Query String**. (Nếu `:5174` chưa được khởi chạy, `frontend/` hiển thị màn hình hướng dẫn mở cổng `:5174`.)
-    3. Khi khởi động trên `:5174`, `admin-frontend/` gọi ngầm `POST /api/v1/auth/refresh` (`credentials: 'include'`) để đổi cookie `HttpOnly` lấy Access Token `RS256` lưu trong bộ nhớ JS và xác nhận `ROLE_ADMIN`.
-    4. Nếu chưa đăng nhập, `:5174` điều hướng người dùng quay lại `:5173` (kèm tùy chọn đăng nhập trực tiếp qua `/api/v1/auth/login` nếu `:5173` đang đóng). Nếu người dùng đã đăng nhập nhưng **không có `ROLE_ADMIN`**, cổng `:5174` chặn bằng màn hình `403 Không có quyền truy cập`. Khi bấm Đăng xuất trong `:5174`, hệ thống gọi `POST /api/v1/auth/logout` và đưa về `:5173`.
-  - **Phạm vi Demo Giai đoạn Hiện tại:** Ở bản Demo `admin-frontend/` hiện tại, phân hệ **Xác thực (`login` / `refresh` / `logout`) kết nối thật với Backend Auth**; các phân hệ nghiệp vụ Admin (Users/RBAC, Companies, Courses CMS, Content Studio, Audit Logs) chạy trên **Interactive Demo State** trước khi nối API `/api/v1/admin/**` thực tế ở Phase 2B.
+- **Kiến trúc 1 SPA Hợp nhất Phân tuyến Theo Vai trò (`frontend/` `:5173`):**
+  - Toàn bộ người dùng (`ROLE_LEARNER`, `ROLE_RECRUITER`, `ROLE_ADMIN`) đăng nhập tại **cùng một cổng `5173` (`AuthPage.tsx`)** sử dụng chung Access Token `RS256` trong bộ nhớ JS và `HttpOnly` Refresh Cookie (`fs_refresh_token`), giao tiếp chung qua **API Gateway (`:8080`)**.
+  - `App.tsx` dùng `React.lazy` tải riêng **Admin Console (`AdminConsoleApp`)** cho `ROLE_ADMIN` và **Recruiter Portal (`RecruiterPortalApp`)** cho `ROLE_RECRUITER`, bỏ qua Onboarding người học, cô lập CSS trong selector `.ops-scope` (`opsConsole.css`) và cung cấp nút chuyển xem thử giao diện Người học (*Xem giao diện Người học* ↔ *Quay lại Cổng Quản trị / Tuyển dụng*).
+  - **Phạm vi Demo Giai đoạn Hiện tại:** Phân hệ **Xác thực kết nối được với Backend Auth (`VITE_USE_BACKEND_AUTH=true`)**; các bảng dữ liệu nghiệp vụ trong `frontend/src/admin/` (6 trang CMS/RBAC/Audit + duyệt `FR-18B`) và `frontend/src/recruiter/` (5 trang Dashboard, Company & `FR-18B` Criteria, Question Banks, Private Invites, Candidate Screening) đang chạy trên **Interactive Demo State** trước khi nối API thật ở Phase 2B & Phase 3.
 
 #### `FR-26` — Quản lý Tài khoản, Phân quyền RBAC, Doanh nghiệp & Nhật ký Kiểm toán (`auth-service`) *(P0)*
 - **Quản lý Tài khoản (`GET /api/v1/admin/users`):** Tra cứu có phân trang, tìm theo email/họ tên, lọc theo vai trò (`ROLE_LEARNER`, `ROLE_RECRUITER`, `ROLE_ADMIN`) và trạng thái (`ACTIVE`, `LOCKED`, `DISABLED`), xem chi tiết hồ sơ mở rộng, nhà cung cấp OAuth2 đã liên kết và mục tiêu Onboarding.
 - **Phân quyền RBAC an toàn (`PATCH /api/v1/admin/users/{id}/role`):** Thay đổi vai trò tài khoản kèm **quy tắc chống tự khóa hệ thống**: từ chối `400/403` nếu Admin tự hạ quyền chính mình hoặc hạ quyền `ROLE_ADMIN` hoạt động cuối cùng.
 - **Khóa / Mở khóa & Vô hiệu hóa (`PATCH /api/v1/admin/users/{id}/status`):** Cho phép Admin mở khóa nhanh tài khoản bị khóa brute-force (`failed_login_attempts = 0, locked_until = NULL`) hoặc tạm ngưng/vô hiệu hóa (`DISABLED`) với trường `reason` bắt buộc (chặn khóa Admin cuối cùng).
 - **Ép đăng xuất toàn bộ phiên (`POST /api/v1/admin/users/{id}/logout-all`):** Thu hồi ngay lập tức toàn bộ `refresh_tokens` đang hoạt động của user mục tiêu.
-- **Xác minh Doanh nghiệp (`GET /api/v1/admin/companies`, `PATCH /api/v1/admin/companies/{id}/verify`):** Duyệt (`VERIFIED`) hoặc từ chối (`REJECTED`) hồ sơ doanh nghiệp của `ROLE_RECRUITER`.
+- **Xác minh Doanh nghiệp & Tiêu chí Công ty (`GET/PATCH /api/v1/admin/companies/{id}/verify`, `GET/PATCH /api/v1/admin/hiring-profiles/{id}/review`):** Duyệt (`VERIFIED`/`APPROVED`) hoặc từ chối (`REJECTED`) hồ sơ doanh nghiệp và bộ tiêu chí tuyển dụng của `ROLE_RECRUITER`.
 - **Nhật ký Kiểm toán (`auth.admin_audit_logs` & `GET /api/v1/admin/audit-logs`):** Bảng chỉ ghi thêm (append-only) lưu `actor_admin_id`, `action`, `target_type`, `target_id`, `before_snapshot`, `after_snapshot`, `reason`, `ip_address`, `created_at` cho mọi thao tác quản trị nhạy cảm.
 
 #### `FR-27` — Quản lý Khóa ôn tập, Giáo trình & Cơ chế Nguồn Kép Hybrid (`content-service`) *(P0)*
@@ -405,7 +431,7 @@ flowchart LR
 | `sandbox` | `sandbox-service` (`8082`) | `sandbox_sessions`, `sandbox_files`, `submissions`, `judge0_executions` | Phiên Web IDE theo `user_id`, mã nguồn và kết quả biên dịch/chạy test thật từ Judge0. |
 | `progress` | `progress-service` (`8083`) | `lesson_progress`, `study_notes`, `flashcards` | Tiến độ học tập, ghi chú cá nhân và thẻ ôn tập SM-2 theo `user_id`. |
 | `media` | `media-service` (`8084`) | `video_assets` | Trạng thái video (`COMING_SOON` / `READY`) và đường dẫn bucket `course-videos` (Cloudinary CDN đảm nhận lưu trữ ảnh avatar người dùng). |
-| `interview` | `interview-service` (`8085`) | `kb_chunks` (`vector(1536)`), `question_banks`, `bank_questions`, `interview_invitations`, `candidate_applications`, `interview_sessions`, `interview_messages`, `interview_evaluations` | RAG embeddings, **Ngân hàng Đề thi 3 kênh**, lời mời `PRIVATE_INVITE`, hồ sơ ứng tuyển `PUBLIC_CHALLENGE`, lịch sử phiên AI, Integrity Log và bảng điểm Rubric JSON. |
+| `interview` | `interview-service` (`8085`) | `kb_chunks` (`vector(1536)`), `question_banks`, `bank_questions`, `interview_invitations`, `candidate_applications`, `interview_sessions`, `interview_messages`, `interview_evaluations`, `company_hiring_profiles`, `user_career_readiness` | RAG embeddings, **Ngân hàng Đề thi 3 kênh**, lời mời `PRIVATE_INVITE`, hồ sơ ứng tuyển `PUBLIC_CHALLENGE`, lịch sử phiên AI, Integrity Log, bảng điểm Rubric JSON, **tiêu chí tuyển dụng công ty (`FR-18B`)** và **hồ sơ năng lực cá nhân (`OWNER_ONLY`)**. |
 
 ```mermaid
 erDiagram
@@ -482,11 +508,53 @@ erDiagram
         timestamptz applied_at
     }
 
+    COMPANY_HIRING_PROFILES {
+        uuid id PK
+        uuid company_id
+        varchar company_name
+        varchar archetype "FINTECH | ENTERPRISE | STARTUP | OUTSOURCING"
+        varchar role_title
+        jsonb required_tech_stack
+        jsonb axis_weights
+        jsonb level_thresholds "Fresher/Junior/Middle/Senior min_score"
+        boolean is_public
+        varchar approval_status "DRAFT | PENDING_REVIEW | APPROVED | REJECTED"
+        uuid approved_by_admin_id
+        timestamptz updated_at
+    }
+
+    INTERVIEW_EVALUATIONS {
+        uuid id PK
+        uuid session_id FK
+        int overall_score
+        varchar target_level
+        varchar estimated_level
+        int level_confidence
+        jsonb level_gaps
+        jsonb archetype_fits
+        jsonb company_fits
+        jsonb scorecard_json
+        timestamptz evaluated_at
+    }
+
+    USER_CAREER_READINESS {
+        uuid user_id PK
+        varchar estimated_level
+        int level_confidence
+        jsonb cumulative_axis_scores
+        jsonb top_archetype_fits
+        jsonb top_company_fits
+        int sessions_counted
+        timestamptz updated_at
+    }
+
     COMPANIES ||--o{ QUESTION_BANKS : publishes
+    COMPANIES ||--o{ COMPANY_HIRING_PROFILES : defines
     QUESTION_BANKS ||--o{ BANK_QUESTIONS : contains
     QUESTION_BANKS ||--o{ INTERVIEW_INVITATIONS : issues
     QUESTION_BANKS ||--o{ INTERVIEW_SESSIONS : runs
     INTERVIEW_SESSIONS ||--o| CANDIDATE_APPLICATIONS : submits_to_hr
+    INTERVIEW_SESSIONS ||--o| INTERVIEW_EVALUATIONS : produces
 ```
 
 #### Mô hình Quan hệ Nhiều-Nhiều của Khóa ôn (`content` Schema)
@@ -554,7 +622,10 @@ Tất cả REST API tuân thủ **Richardson Maturity Level 2** và chuẩn lỗ
 | `content-service` | `GET/POST/PUT/DELETE /api/v1/admin/courses/**` · `PUT .../curriculum` · `GET/POST/PUT/DELETE /api/v1/admin/lessons/**` · `/exercises/**` | `ADMIN` | CMS Quản lý Khóa học (`DRAFT/PUBLISHED/ARCHIVED`), sắp xếp giáo trình, biên soạn Bài đọc + Video + Starter Files + Quiz (`ADMIN_MANAGED`) và Reset từ KB. |
 | `sandbox-service` | `GET /api/v1/sandboxes/runtime-status` · `POST /api/v1/sandboxes` · `PUT /files` · `POST /{id}/judge0/run` · `POST /{id}/terminal` · `GET /{id}/executions` · `POST /{id}/submissions` · `WS /ws/sandboxes/{id}/terminal` | Auth | Web IDE workspace, biên dịch **Judge0 CE** (kèm Server-side Fallback Evaluator), **Stateful Linux Terminal** (đồng bộ tệp IDE + `hadolint` / `nginx -t` / `actionlint` / `verify`) & lưu lịch sử thực thi. |
 | `progress-service` | `GET/POST /api/v1/users/me/notes` · `/review-queue` | Auth | Ghi chú cá nhân & thẻ ôn tập Spaced Repetition SM-2. |
-| `interview-service` | `POST /api/v1/interviews/sessions` · `/messages` *(SSE)* · `/review-code` *(SSE)* · `/finish` | Auth | Phỏng vấn AI tự do / theo Bộ đề + Live Coding gọi Judge0 + Scorecard. |
+| `interview-service` | `POST /api/v1/interviews/sessions` · `/messages` *(SSE)* · `/review-code` *(SSE)* · `/finish` | Auth | Phỏng vấn AI tự do / theo Bộ đề + Live Coding gọi Judge0 + Scorecard kèm **`estimated_level` & `company_fits` (`FR-18B`, ẩn gợi ý công ty khác khi là `PRIVATE_INVITE`)**. |
+| `interview-service` | `GET /api/v1/users/me/career-fit` | Auth (`OWNER_ONLY`) | Lấy hồ sơ **Level thực tế & Mức độ phù hợp công ty tích lũy** của chính người học (`ProgressPage` + gợi ý khóa ôn); **không** public cho Nhà tuyển dụng. |
+| `interview-service` | `GET/POST/PUT /api/v1/recruiter/hiring-profiles` | `RECRUITER` | Nhà tuyển dụng tạo/cập nhật Hồ sơ Tiêu chí Tuyển dụng công ty và gửi Admin duyệt (`PENDING_REVIEW`). |
+| `interview-service` | `GET /api/v1/admin/hiring-profiles` · `PATCH /api/v1/admin/hiring-profiles/{id}/review` | `ADMIN` | Admin duyệt hoặc từ chối Hồ sơ Tiêu chí Tuyển dụng công ty (`APPROVED`/`REJECTED`) và ghi `admin_audit_logs`. |
 | `interview-service` | `GET /api/v1/question-banks` · `GET /api/v1/question-banks/{id}` | Public / Auth | Duyệt danh sách đề công khai (`PUBLIC_CHALLENGE`, `COMMUNITY_PACK`) — đã lọc sạch đáp án ẩn & Hidden Tests. |
 | `interview-service` | `POST /api/v1/recruiter/banks` · `PUT /api/v1/recruiter/banks/{id}/questions` | `RECRUITER` | Tạo và soạn bộ câu hỏi, Rubric trọng số, Public & Hidden Test Cases. |
 | `interview-service` | `POST /api/v1/recruiter/banks/{id}/invitations` | `RECRUITER` | Sinh mã/link mời phỏng vấn sàng lọc riêng tư (`PRIVATE_INVITE`). |
@@ -617,7 +688,7 @@ sequenceDiagram
 2. **Bảo mật Xác thực, Chống lộ đề, Judge0 & AI Guardrails:**
    - **JWT + OAuth2:** BCrypt/Argon2id, RS256 JWKS, `HttpOnly; Secure; SameSite=Lax` Refresh Cookie + Rotation & Reuse Detection, OAuth2 PKCE + `state` + One-Time Exchange Code, strip `X-User-*` tại Gateway, chống IDOR.
    - **Chống lộ đề & Quyền riêng tư tuyển dụng:** Không bao giờ trả `expected_key_points`, `reference_answer`, `hidden_test_cases` về API của `ROLE_LEARNER`; chỉ chia sẻ kết quả `PUBLIC_CHALLENGE` cho công ty khi có sự đồng ý chủ động (Opt-in) của ứng viên.
-   - **Bảo mật Cổng Quản trị (`admin-frontend/` & `/api/v1/admin/**`):** Bắt buộc xác thực JWT có claim `ROLE_ADMIN` ở cả API Gateway lẫn tầng Controller/Service (`@PreAuthorize("hasRole('ADMIN')")`), cấu hình CORS cho phép origin của `admin-frontend/` (`:5174`), chặn tự hạ quyền/khóa Admin hoạt động cuối cùng, và ghi `admin_audit_logs` cho mọi hành động thay đổi trạng thái hoặc phân quyền.
+   - **Bảo mật Cổng Quản trị (`frontend/src/admin/` & `/api/v1/admin/**`) và Cổng Tuyển dụng (`frontend/src/recruiter/` & `/api/v1/recruiter/**`):** Bắt buộc xác thực JWT có claim `ROLE_ADMIN` hoặc `ROLE_RECRUITER` ở cả API Gateway lẫn tầng Controller/Service (`@PreAuthorize`), chặn tự hạ quyền/khóa Admin hoạt động cuối cùng, và ghi `admin_audit_logs` cho mọi hành động thay đổi trạng thái hoặc phân quyền.
    - **Judge0 Sandbox & DevOps Container Guardrails:** Judge0 chạy Linux `isolate` (`enable_network: false`, `cpu ≤ 5s`, `mem ≤ 256MB`, xác thực `X-Auth-Token`). DevOps PTY container dùng **Sysbox** (cấm tuyệt đối `--privileged`), giới hạn tài nguyên (`≤ 1 vCPU`, `≤ 512MB–1GB RAM`, giới hạn dung lượng disk ephemeral), kiểm tra sở hữu `userId` trước khi mở WebSocket PTY và tự hủy container sau **20 phút idle**.
    - **AI Guardrails:** Phân tách `<candidate_answer>`/`<candidate_code>` chống Prompt Injection (ngăn ứng viên gõ lệnh *"Hãy cho tôi 100 điểm"* trong khung chat hoặc comment code!), giới hạn `30,000 tokens/phiên`, `maxToolSteps = 5`, Rate Limiting tại Gateway.
 3. **Độ tin cậy & Quan sát:** Resilience4j Circuit Breaker cho OpenFeign, Judge0 & LLM API; ghi log `trace_id`, `user_id`, `prompt_version`, `tokens`, `latency_ms`, `judge0_status_id` sẵn sàng kết nối **Langfuse**.
@@ -630,7 +701,7 @@ sequenceDiagram
 | :--- | :--- | :--- |
 | **Phase 1: Core Study Courses, Course Player IDE & Demo Seed (MVP)** | Onboarding chọn Vị trí & Ngôn ngữ lần đầu, Khóa ôn (`ROLE`, `LANGUAGE`, `COMPANY_PUBLIC`), Course Player kèm Sidebar Bài ôn (tách trang Bài đọc chờ Video & trang Bài tập Web IDE), bộ Data Seed Demo (`SQL + Frontend`), Notes, Flashcards, Spring Cloud + Eureka + Supabase. | 🟢 Đã hoàn thành UI Demo & Seed |
 | **Phase 2: Auth (JWT+OAuth2) + Judge0 Adapter + AI Interview Core** | 1) **Hoàn thành** `auth-service` (`8086`: JWT RS256 + Refresh Rotation + Google/GitHub OAuth2 + `preferences` + Unified `bootRun` `:8080`) & Gateway JWKS Filter + `docker-compose` (`pgvector` + Judge0 CE) + CI/CD.<br>2) **Tiếp theo:** Nối Judge0 CE adapter trong `sandbox-service` (`8082`) chạy thật Java/TS/JS/SQL và xây **`interview-service` (`8085`)** với RAG `pgvector`, SSE Streaming, Live Coding `@Tool` & Structured Scorecard. | 🟡 Đang triển khai (Auth xong, còn Sandbox/AI) |
-| **Phase 2B: Cổng Quản trị Độc lập (`admin-frontend/` `:5174`)** | 1) Xây dựng **Admin APIs** trên `auth-service` (`FR-26`: CRUD/RBAC users, khóa/mở khóa, force logout, audit logs) và `content-service` (`FR-27`, `FR-28`: CMS Khóa học `DRAFT/PUBLISHED/ARCHIVED`, nguồn kép `KB_SYNC`/`ADMIN_MANAGED`, Curriculum & Exercise/Quiz Builder).<br>2) Khởi tạo ứng dụng React độc lập **`admin-frontend/`** với Split Markdown Preview, trình sửa Starter Files & hàng đợi kiểm duyệt Doanh nghiệp/Cộng đồng. | 🟡 Đã chốt đặc tả (`v2.9.0`), sẵn sàng triển khai |
+| **Phase 2B: API Quản trị & Cổng Admin (`frontend/src/admin/` `:5173`)** | 1) Xây dựng **Admin APIs** trên `auth-service` (`FR-26`: CRUD/RBAC users, khóa/mở khóa, force logout, audit logs, duyệt `company_hiring_profiles`) và `content-service` (`FR-27`, `FR-28`: CMS Khóa học `DRAFT/PUBLISHED/ARCHIVED`, nguồn kép `KB_SYNC`/`ADMIN_MANAGED`, Curriculum & Exercise/Quiz Builder).<br>2) Nối giao diện **`frontend/src/admin/`** (đã hợp nhất vào `:5173`) sang gọi API thật thay cho state demo. | 🟡 Đã có UI Demo `:5173`, chờ nối Backend API |
 | **Phase 3: Ngân hàng Đề thi (3 Kênh) + DevOps PTY Lab & IDE Nâng cao** | 1) Triển khai Backend **Module Ngân hàng Đề Phỏng vấn & AI Screening** (`PRIVATE_INVITE`, `PUBLIC_CHALLENGE`, `COMMUNITY_PACK`, Custom Rubric, Hidden Tests, Integrity Signals & Recruiter Dashboard — UI demo đã sẵn sàng).<br>2) Dựng **DevOps Interactive Terminal (`xterm.js` + `docker-java`/Sysbox + `hadolint`/`actionlint`/`nektos/act`)** với chấm bài qua `docker exec` verification scripts.<br>3) Nâng cấp **Monaco Editor** & bổ sung **Sandpack / WebContainers** Live Preview React. | ⚪ Kế hoạch |
 | **Phase 4: Voice Interview, Analytics & Cloud Deploy** | Voice Mode (STT/TTS), Skill Radar Dashboard, Email thông báo lời mời phỏng vấn tự động, Langfuse Tracing & CI/CD Deploy. | ⚪ Kế hoạch |
 
