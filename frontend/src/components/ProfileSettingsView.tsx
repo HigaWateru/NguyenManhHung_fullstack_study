@@ -1,8 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { LearnerPreferences } from '../data/demoData';
-import type { AuthUser, ChangePasswordRequest, UpdateProfileRequest } from '../types/auth';
+import type {
+  AuthUser,
+  ChangePasswordRequest,
+  CompanyRegistrationRequest,
+  SetPasswordRequest,
+  UpdateProfileRequest,
+} from '../types/auth';
 
-export type ProfileSectionTab = 'info' | 'goals' | 'security';
+export type ProfileSectionTab = 'info' | 'goals' | 'company' | 'security';
 
 interface ProfileSettingsViewProps {
   user: AuthUser;
@@ -12,6 +18,8 @@ interface ProfileSettingsViewProps {
   onUploadAvatar: (file: File) => Promise<AuthUser>;
   onDeleteAvatar: () => Promise<AuthUser>;
   onChangePassword: (req: ChangePasswordRequest) => Promise<void>;
+  onSetPassword: (req: SetPasswordRequest) => Promise<AuthUser>;
+  onRegisterCompany: (req: CompanyRegistrationRequest) => Promise<AuthUser>;
   onEditLearningGoals: () => void;
   onBack: () => void;
 }
@@ -35,6 +43,8 @@ export function ProfileSettingsView({
   onUploadAvatar,
   onDeleteAvatar,
   onChangePassword,
+  onSetPassword,
+  onRegisterCompany,
   onEditLearningGoals,
   onBack,
 }: ProfileSettingsViewProps) {
@@ -65,6 +75,16 @@ export function ProfileSettingsView({
     message: string;
   } | null>(null);
 
+  // Company registration fields
+  const [regCompanyName, setRegCompanyName] = useState<string>(user.companyName || '');
+  const [regCompanyDomain, setRegCompanyDomain] = useState<string>(user.companyDomain || '');
+  const [regCompanyLogoUrl, setRegCompanyLogoUrl] = useState<string>('');
+  const [companySaving, setCompanySaving] = useState<boolean>(false);
+  const [companyFeedback, setCompanyFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+
   useEffect(() => {
     setActiveTab(initialSection);
   }, [initialSection]);
@@ -77,6 +97,8 @@ export function ProfileSettingsView({
     setBio(user.bio || '');
     setGithubUrl(user.githubUrl || '');
     setLinkedinUrl(user.linkedinUrl || '');
+    setRegCompanyName(user.companyName || '');
+    setRegCompanyDomain(user.companyDomain || '');
   }, [user]);
 
   const passwordRules = useMemo(
@@ -89,8 +111,18 @@ export function ProfileSettingsView({
     [newPassword]
   );
 
+  const hasLocalPassword = user.providers.includes('LOCAL');
   const allPasswordRulesMet = passwordRules.every((rule) => rule.met);
   const userInitial = (fullName || user.email || 'U').trim().charAt(0).toUpperCase();
+  const companyStatus = user.companyVerificationStatus || null;
+  const companyStatusLabel =
+    companyStatus === 'VERIFIED'
+      ? 'Đã xác minh'
+      : companyStatus === 'REJECTED'
+        ? 'Từ chối'
+        : companyStatus === 'PENDING'
+          ? 'Chờ xác minh'
+          : 'Chưa đăng ký';
 
   async function handleAvatarFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -203,7 +235,7 @@ export function ProfileSettingsView({
     e.preventDefault();
     setPasswordFeedback(null);
 
-    if (!currentPassword) {
+    if (hasLocalPassword && !currentPassword) {
       setPasswordFeedback({
         type: 'error',
         message: 'Vui lòng nhập mật khẩu hiện tại.',
@@ -227,17 +259,25 @@ export function ProfileSettingsView({
 
     setPasswordSaving(true);
     try {
-      await onChangePassword({
-        currentPassword,
-        newPassword,
-      });
+      if (hasLocalPassword) {
+        await onChangePassword({
+          currentPassword,
+          newPassword,
+        });
+        setPasswordFeedback({
+          type: 'success',
+          message: 'Đã cập nhật mật khẩu thành công.',
+        });
+      } else {
+        await onSetPassword({ newPassword });
+        setPasswordFeedback({
+          type: 'success',
+          message: 'Đã đặt mật khẩu cục bộ thành công. Bạn có thể đăng nhập bằng email và mật khẩu này.',
+        });
+      }
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      setPasswordFeedback({
-        type: 'success',
-        message: 'Đã cập nhật mật khẩu thành công.',
-      });
     } catch (err) {
       setPasswordFeedback({
         type: 'error',
@@ -245,6 +285,53 @@ export function ProfileSettingsView({
       });
     } finally {
       setPasswordSaving(false);
+    }
+  }
+
+  async function handleCompanySubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setCompanyFeedback(null);
+
+    if (regCompanyName.trim().length < 2) {
+      setCompanyFeedback({
+        type: 'error',
+        message: 'Tên doanh nghiệp cần tối thiểu 2 ký tự.',
+      });
+      return;
+    }
+    if (regCompanyDomain.trim().length < 3 || !regCompanyDomain.includes('.')) {
+      setCompanyFeedback({
+        type: 'error',
+        message: 'Vui lòng nhập tên miền doanh nghiệp hợp lệ (ví dụ: vietfin.vn).',
+      });
+      return;
+    }
+    if (!isValidHttpUrl(regCompanyLogoUrl)) {
+      setCompanyFeedback({
+        type: 'error',
+        message: 'Liên kết logo doanh nghiệp phải bắt đầu bằng https:// hoặc http://.',
+      });
+      return;
+    }
+
+    setCompanySaving(true);
+    try {
+      await onRegisterCompany({
+        name: regCompanyName.trim(),
+        domain: regCompanyDomain.trim(),
+        logoUrl: regCompanyLogoUrl.trim() || null,
+      });
+      setCompanyFeedback({
+        type: 'success',
+        message: 'Đã gửi hồ sơ doanh nghiệp. Trạng thái hiện tại là Chờ xác minh.',
+      });
+    } catch (err) {
+      setCompanyFeedback({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Không thể gửi hồ sơ doanh nghiệp.',
+      });
+    } finally {
+      setCompanySaving(false);
     }
   }
 
@@ -293,6 +380,15 @@ export function ProfileSettingsView({
             onClick={() => setActiveTab('goals')}
           >
             Mục tiêu ôn tập
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'company'}
+            className={`segmented-item ${activeTab === 'company' ? 'active' : ''}`}
+            onClick={() => setActiveTab('company')}
+          >
+            Doanh nghiệp
           </button>
           <button
             type="button"
@@ -529,6 +625,122 @@ export function ProfileSettingsView({
         </div>
       )}
 
+      {activeTab === 'company' && (
+        <div className="profile-panel-section">
+          <div className="profile-security-block">
+            <h2 className="section-heading">Trạng thái hồ sơ doanh nghiệp</h2>
+            <dl className="profile-summary-list">
+              <div className="profile-summary-row">
+                <dt>Tên doanh nghiệp</dt>
+                <dd>{user.companyName || 'Chưa đăng ký'}</dd>
+              </div>
+              <div className="profile-summary-row">
+                <dt>Tên miền</dt>
+                <dd>{user.companyDomain || 'Chưa thiết lập'}</dd>
+              </div>
+              <div className="profile-summary-row">
+                <dt>Trạng thái xác minh</dt>
+                <dd>
+                  <span
+                    className={
+                      companyStatus === 'VERIFIED' ? 'syllabus-status done' : 'syllabus-status'
+                    }
+                  >
+                    {companyStatusLabel}
+                  </span>
+                </dd>
+              </div>
+            </dl>
+          </div>
+
+          {companyStatus === 'VERIFIED' ? (
+            <p className="profile-helper-text">
+              Hồ sơ doanh nghiệp đã được xác minh. Vui lòng liên hệ quản trị viên nếu bạn cần cập nhật tên miền.
+            </p>
+          ) : (
+            <form onSubmit={handleCompanySubmit} className="profile-password-form">
+              <h2 className="section-heading">
+                {companyStatus
+                  ? 'Cập nhật & gửi lại hồ sơ doanh nghiệp'
+                  : 'Đăng ký hồ sơ doanh nghiệp'}
+              </h2>
+              <p className="panel-lead">
+                Đăng ký doanh nghiệp sẽ nâng cấp tài khoản sang vai trò Nhà tuyển dụng với trạng thái Chờ xác minh để quản trị viên phê duyệt.
+              </p>
+
+              <div className="profile-grid-2">
+                <div className="form-group">
+                  <label htmlFor="profile-reg-company-name" className="field-label">
+                    Tên doanh nghiệp
+                  </label>
+                  <input
+                    id="profile-reg-company-name"
+                    type="text"
+                    className="studio-input"
+                    value={regCompanyName}
+                    onChange={(e) => setRegCompanyName(e.target.value)}
+                    placeholder="VD: VietFin Tech"
+                    required
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor="profile-reg-company-domain" className="field-label">
+                    Tên miền công ty
+                  </label>
+                  <input
+                    id="profile-reg-company-domain"
+                    type="text"
+                    className="studio-input"
+                    value={regCompanyDomain}
+                    onChange={(e) => setRegCompanyDomain(e.target.value)}
+                    placeholder="VD: vietfin.vn"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="profile-reg-company-logo" className="field-label">
+                  Đường dẫn logo doanh nghiệp (tùy chọn)
+                </label>
+                <input
+                  id="profile-reg-company-logo"
+                  type="url"
+                  className="studio-input"
+                  value={regCompanyLogoUrl}
+                  onChange={(e) => setRegCompanyLogoUrl(e.target.value)}
+                  placeholder="https://res.cloudinary.com/..."
+                />
+              </div>
+
+              {companyFeedback && (
+                <div
+                  className={
+                    companyFeedback.type === 'success'
+                      ? 'profile-feedback-success'
+                      : 'inline-alert'
+                  }
+                  role="status"
+                >
+                  {companyFeedback.message}
+                </div>
+              )}
+
+              <div className="profile-submit-row">
+                <button type="submit" className="btn-primary-cobalt" disabled={companySaving}>
+                  {companySaving
+                    ? 'Đang gửi hồ sơ...'
+                    : companyStatus
+                      ? 'Gửi lại hồ sơ xác minh'
+                      : 'Gửi đăng ký doanh nghiệp'}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      )}
+
       {activeTab === 'security' && (
         <div className="profile-panel-section">
           <div className="profile-security-block">
@@ -536,8 +748,8 @@ export function ProfileSettingsView({
             <ul className="profile-provider-list">
               <li>
                 <span>Email &amp; mật khẩu cục bộ</span>
-                <span className={user.providers.includes('LOCAL') ? 'syllabus-status done' : 'syllabus-status'}>
-                  {user.providers.includes('LOCAL') ? 'Đã kích hoạt' : 'Chưa thiết lập'}
+                <span className={hasLocalPassword ? 'syllabus-status done' : 'syllabus-status'}>
+                  {hasLocalPassword ? 'Đã kích hoạt' : 'Chưa thiết lập'}
                 </span>
               </li>
               <li>
@@ -556,21 +768,30 @@ export function ProfileSettingsView({
           </div>
 
           <form onSubmit={handleChangePasswordSubmit} className="profile-password-form">
-            <h2 className="section-heading">Đổi mật khẩu</h2>
+            <h2 className="section-heading">
+              {hasLocalPassword ? 'Đổi mật khẩu' : 'Đặt mật khẩu cục bộ'}
+            </h2>
+            {!hasLocalPassword && (
+              <p className="profile-helper-text">
+                Tài khoản này đang đăng nhập qua OAuth2. Đặt mật khẩu cục bộ để có thể đăng nhập trực tiếp bằng email khi cần.
+              </p>
+            )}
 
-            <div className="form-group">
-              <label htmlFor="profile-current-pw" className="field-label">
-                Mật khẩu hiện tại
-              </label>
-              <input
-                id="profile-current-pw"
-                type="password"
-                className="studio-input"
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                autoComplete="current-password"
-              />
-            </div>
+            {hasLocalPassword && (
+              <div className="form-group">
+                <label htmlFor="profile-current-pw" className="field-label">
+                  Mật khẩu hiện tại
+                </label>
+                <input
+                  id="profile-current-pw"
+                  type="password"
+                  className="studio-input"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  autoComplete="current-password"
+                />
+              </div>
+            )}
 
             <div className="profile-grid-2">
               <div className="form-group">
@@ -623,7 +844,11 @@ export function ProfileSettingsView({
 
             <div className="profile-submit-row">
               <button type="submit" className="btn-primary-cobalt" disabled={passwordSaving}>
-                {passwordSaving ? 'Đang cập nhật...' : 'Cập nhật mật khẩu'}
+                {passwordSaving
+                  ? 'Đang cập nhật...'
+                  : hasLocalPassword
+                    ? 'Cập nhật mật khẩu'
+                    : 'Đặt mật khẩu cục bộ'}
               </button>
             </div>
           </form>

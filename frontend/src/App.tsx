@@ -93,6 +93,8 @@ export function App() {
     uploadAvatar,
     deleteAvatar,
     changePassword,
+    setPassword,
+    registerCompany,
     logout,
     openAuthPage,
   } = useAuth();
@@ -776,6 +778,8 @@ export function App() {
           onUploadAvatar={uploadAvatar}
           onDeleteAvatar={deleteAvatar}
           onChangePassword={changePassword}
+          onSetPassword={setPassword}
+          onRegisterCompany={registerCompany}
           onEditLearningGoals={() => setIsEditingOnboarding(true)}
           onBack={() => setActiveView('courses')}
         />

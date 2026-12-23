@@ -4,6 +4,8 @@ export type AuthProviderKind = 'LOCAL' | 'GOOGLE' | 'GITHUB';
 
 export type AuthSessionMode = 'LIVE_JWT' | 'LOCAL_DEMO' | 'GUEST';
 
+export type CompanyVerificationStatus = 'PENDING' | 'VERIFIED' | 'REJECTED';
+
 export interface AuthUser {
   id: string;
   email: string;
@@ -16,6 +18,9 @@ export interface AuthUser {
   roles: AuthRole[];
   providers: AuthProviderKind[];
   companyName?: string | null;
+  companyId?: string | null;
+  companyDomain?: string | null;
+  companyVerificationStatus?: CompanyVerificationStatus | null;
 }
 
 export interface UpdateProfileRequest {
@@ -31,6 +36,31 @@ export interface UpdateProfileRequest {
 export interface ChangePasswordRequest {
   currentPassword: string;
   newPassword: string;
+}
+
+export interface SetPasswordRequest {
+  newPassword: string;
+}
+
+export interface CompanyRegistrationRequest {
+  name: string;
+  domain: string;
+  logoUrl?: string | null;
+}
+
+export interface CompanySummary {
+  id: string;
+  name: string;
+  domain: string;
+  logoUrl?: string | null;
+  verificationStatus: CompanyVerificationStatus;
+  verifiedAt?: string | null;
+  createdAt?: string | null;
+}
+
+export interface CompanyUpgradeResponse {
+  company: CompanySummary;
+  session: AuthTokenResponse;
 }
 
 export interface JwtClaims {
@@ -63,6 +93,7 @@ export interface RegisterRequest {
   password: string;
   role: 'ROLE_LEARNER' | 'ROLE_RECRUITER';
   companyName?: string;
+  companyDomain?: string;
 }
 
 export interface ProblemDetailError {

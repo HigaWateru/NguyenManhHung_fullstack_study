@@ -9,9 +9,11 @@ import type {
   AuthSessionMode,
   AuthUser,
   ChangePasswordRequest,
+  CompanyRegistrationRequest,
   JwtClaims,
   LoginRequest,
   RegisterRequest,
+  SetPasswordRequest,
   UpdateProfileRequest,
 } from '../types/auth';
 
@@ -31,6 +33,8 @@ interface AuthContextValue {
   uploadAvatar: (file: File) => Promise<AuthUser>;
   deleteAvatar: () => Promise<AuthUser>;
   changePassword: (req: ChangePasswordRequest) => Promise<void>;
+  setPassword: (req: SetPasswordRequest) => Promise<AuthUser>;
+  registerCompany: (req: CompanyRegistrationRequest) => Promise<AuthUser>;
   logout: () => Promise<void>;
   continueAsGuest: () => void;
   openAuthPage: () => void;
@@ -238,6 +242,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [user]
   );
 
+  const setPassword = useCallback(
+    async (req: SetPasswordRequest): Promise<AuthUser> => {
+      if (!user) {
+        throw new Error('Bạn cần đăng nhập để đặt mật khẩu cục bộ.');
+      }
+      const updated = await authService.setPassword(user, req);
+      setUser(updated);
+      return updated;
+    },
+    [user]
+  );
+
+  const registerCompany = useCallback(
+    async (req: CompanyRegistrationRequest): Promise<AuthUser> => {
+      if (!user) {
+        throw new Error('Bạn cần đăng nhập để đăng ký hồ sơ doanh nghiệp.');
+      }
+      const result = await authService.registerCompany(user, req);
+      applyAuthResult(result, true);
+      return result.user;
+    },
+    [user, applyAuthResult]
+  );
+
   const logout = useCallback(async () => {
     await authService.logout();
     setUser(null);
@@ -282,6 +310,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       uploadAvatar,
       deleteAvatar,
       changePassword,
+      setPassword,
+      registerCompany,
       logout,
       continueAsGuest,
       openAuthPage,
@@ -303,6 +333,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       uploadAvatar,
       deleteAvatar,
       changePassword,
+      setPassword,
+      registerCompany,
       logout,
       continueAsGuest,
       openAuthPage,

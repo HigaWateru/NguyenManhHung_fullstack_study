@@ -5,10 +5,13 @@ import type {
   AuthTokenResponse,
   AuthUser,
   ChangePasswordRequest,
+  CompanyRegistrationRequest,
+  CompanyUpgradeResponse,
   JwtClaims,
   LoginRequest,
   ProblemDetailError,
   RegisterRequest,
+  SetPasswordRequest,
   UpdateProfileRequest,
 } from '../types/auth';
 
@@ -118,6 +121,9 @@ const demoAccounts = new Map<string, DemoAccountRecord>([
         headline: 'Technical Recruiter tại VietFin Tech',
         bio: 'Phụ trách tuyển dụng kỹ sư Java Backend và Fullstack cho khối thanh toán.',
         companyName: 'VietFin Tech',
+        companyId: '22222222-2222-2222-2222-222222222201',
+        companyDomain: 'vietfin.vn',
+        companyVerificationStatus: 'VERIFIED',
         roles: ['ROLE_RECRUITER'],
         providers: ['LOCAL'],
       },
@@ -420,6 +426,13 @@ export const authService = {
         });
       }
 
+      const fallbackDomain = normalizedEmail.includes('@')
+        ? normalizedEmail.split('@')[1]
+        : 'company.local';
+      const resolvedDomain =
+        req.role === 'ROLE_RECRUITER'
+          ? req.companyDomain?.trim().toLowerCase() || fallbackDomain
+          : null;
       const newUser: AuthUser = {
         id: createUniqueId('usr'),
         email: normalizedEmail,
@@ -427,6 +440,9 @@ export const authService = {
         roles: [req.role],
         providers: ['LOCAL'],
         companyName: req.role === 'ROLE_RECRUITER' ? req.companyName?.trim() || null : null,
+        companyId: req.role === 'ROLE_RECRUITER' ? createUniqueId('cmp') : null,
+        companyDomain: resolvedDomain,
+        companyVerificationStatus: req.role === 'ROLE_RECRUITER' ? 'PENDING' : null,
       };
       demoAccounts.set(normalizedEmail, { password: req.password, user: newUser });
       return buildLocalDemoJwt(newUser);
@@ -708,6 +724,133 @@ export const authService = {
     if (!res.ok) {
       throw await parseProblemDetail(res);
     }
+  },
+
+  async setPassword(currentUser: AuthUser, req: SetPasswordRequest): Promise<AuthUser> {
+    if (req.newPassword.length < 8) {
+      throw new AuthApiError({
+        status: 400,
+        title: 'Mật khẩu mới chưa đạt chuẩn',
+        detail: 'Mật khẩu mới phải có tối thiểu 8 ký tự.',
+      });
+    }
+
+    if (!USE_BACKEND_AUTH) {
+      if (currentUser.providers.includes('LOCAL')) {
+        throw new AuthApiError({
+          status: 409,
+          title: 'Tài khoản đã có mật khẩu cục bộ',
+          detail: 'Tài khoản này đã kích hoạt mật khẩu cục bộ. Hãy sử dụng chức năng Đổi mật khẩu.',
+        });
+      }
+      const nextProviders: AuthProviderKind[] = [...currentUser.providers, 'LOCAL'];
+      const updatedUser: AuthUser = {
+        ...currentUser,
+        providers: nextProviders,
+      };
+      const existing = demoAccounts.get(currentUser.email.toLowerCase());
+      if (existing) {
+        existing.password = req.newPassword;
+        existing.user = updatedUser;
+      } else {
+        demoAccounts.set(currentUser.email.toLowerCase(), {
+          password: req.newPassword,
+          user: updatedUser,
+        });
+      }
+      demoSessionUser = updatedUser;
+      return updatedUser;
+    }
+
+    const token = getAccessToken();
+    const res = await fetchAuthEndpoint('/password/set', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(req),
+    });
+    if (!res.ok) {
+      throw await parseProblemDetail(res);
+    }
+    return (await res.json()) as AuthUser;
+  },
+
+  async registerCompany(
+    currentUser: AuthUser,
+    req: CompanyRegistrationRequest
+  ): Promise<AuthResult> {
+    const trimmedName = req.name.trim();
+    const normalizedDomain = req.domain
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, '')
+      .replace(/\/.*$/, '')
+      .replace(/^www\./, '');
+
+    if (trimmedName.length < 2) {
+      throw new AuthApiError({
+        status: 400,
+        title: 'Thiếu tên doanh nghiệp',
+        detail: 'Tên doanh nghiệp cần tối thiểu 2 ký tự.',
+      });
+    }
+    if (normalizedDomain.length < 3 || !normalizedDomain.includes('.') || normalizedDomain.includes(' ')) {
+      throw new AuthApiError({
+        status: 400,
+        title: 'Tên miền doanh nghiệp chưa hợp lệ',
+        detail: 'Vui lòng nhập tên miền hợp lệ (ví dụ: vietfin.vn).',
+      });
+    }
+
+    if (!USE_BACKEND_AUTH) {
+      if (currentUser.companyVerificationStatus === 'VERIFIED') {
+        throw new AuthApiError({
+          status: 409,
+          title: 'Doanh nghiệp đã được xác minh',
+          detail: 'Hồ sơ doanh nghiệp đã được xác minh. Vui lòng liên hệ quản trị viên khi cần đổi tên miền.',
+        });
+      }
+      const nextRoles: AuthRole[] = currentUser.roles.includes('ROLE_ADMIN')
+        ? currentUser.roles
+        : ['ROLE_RECRUITER'];
+      const updatedUser: AuthUser = {
+        ...currentUser,
+        roles: nextRoles,
+        companyId: currentUser.companyId || createUniqueId('cmp'),
+        companyName: trimmedName,
+        companyDomain: normalizedDomain,
+        companyVerificationStatus: 'PENDING',
+      };
+      const existing = demoAccounts.get(currentUser.email.toLowerCase());
+      if (existing) {
+        existing.user = updatedUser;
+      }
+      demoSessionUser = updatedUser;
+      return buildLocalDemoJwt(updatedUser);
+    }
+
+    const token = getAccessToken();
+    const res = await fetchApiEndpoint('/api/v1/users/me/company', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({
+        name: trimmedName,
+        domain: normalizedDomain,
+        logoUrl: req.logoUrl?.trim() || null,
+      }),
+    });
+    if (!res.ok) {
+      throw await parseProblemDetail(res);
+    }
+    const data = (await res.json()) as CompanyUpgradeResponse;
+    demoSessionUser = null;
+    setAccessToken(data.session.accessToken);
+    return { ...data.session, mode: 'LIVE_JWT' };
   },
 
   async getPreferences(): Promise<LearnerPreferences | null> {

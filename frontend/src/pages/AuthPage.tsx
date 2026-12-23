@@ -21,6 +21,7 @@ export function AuthPage({ theme, onToggleTheme }: AuthPageProps) {
   const [roleChoice, setRoleChoice] = useState<RegisterRoleChoice>('ROLE_LEARNER');
   const [fullName, setFullName] = useState<string>('');
   const [companyName, setCompanyName] = useState<string>('');
+  const [companyDomain, setCompanyDomain] = useState<string>('');
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
   const [rememberMe, setRememberMe] = useState<boolean>(true);
@@ -96,6 +97,10 @@ export function AuthPage({ theme, onToggleTheme }: AuthPageProps) {
         password,
         role: roleChoice,
         companyName: roleChoice === 'ROLE_RECRUITER' ? companyName.trim() : undefined,
+        companyDomain:
+          roleChoice === 'ROLE_RECRUITER' && companyDomain.trim()
+            ? companyDomain.trim()
+            : undefined,
       });
     } catch {
       // Error already stored in AuthContext authError
@@ -255,20 +260,38 @@ export function AuthPage({ theme, onToggleTheme }: AuthPageProps) {
                 </div>
 
                 {roleChoice === 'ROLE_RECRUITER' && (
-                  <div className="auth-field">
-                    <label htmlFor="auth-company" className="auth-label">
-                      Tên doanh nghiệp
-                    </label>
-                    <input
-                      id="auth-company"
-                      type="text"
-                      className="auth-input"
-                      value={companyName}
-                      onChange={(e) => setCompanyName(e.target.value)}
-                      placeholder="Công ty Công nghệ ABC"
-                      required
-                    />
-                  </div>
+                  <>
+                    <div className="auth-field">
+                      <label htmlFor="auth-company" className="auth-label">
+                        Tên doanh nghiệp
+                      </label>
+                      <input
+                        id="auth-company"
+                        type="text"
+                        className="auth-input"
+                        value={companyName}
+                        onChange={(e) => setCompanyName(e.target.value)}
+                        placeholder="Công ty Công nghệ ABC"
+                        required
+                      />
+                    </div>
+                    <div className="auth-field">
+                      <label htmlFor="auth-company-domain" className="auth-label">
+                        Tên miền doanh nghiệp (tùy chọn)
+                      </label>
+                      <input
+                        id="auth-company-domain"
+                        type="text"
+                        className="auth-input"
+                        value={companyDomain}
+                        onChange={(e) => setCompanyDomain(e.target.value)}
+                        placeholder="vietfin.vn"
+                      />
+                      <span className="profile-helper-text">
+                        Hồ sơ doanh nghiệp sẽ khởi tạo ở trạng thái Chờ xác minh.
+                      </span>
+                    </div>
+                  </>
                 )}
               </>
             )}

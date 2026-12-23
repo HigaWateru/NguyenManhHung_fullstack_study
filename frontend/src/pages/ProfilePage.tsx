@@ -1,6 +1,12 @@
 import { ProfileSettingsView, type ProfileSectionTab } from '../components/ProfileSettingsView';
 import type { LearnerPreferences } from '../data/demoData';
-import type { AuthUser, ChangePasswordRequest, UpdateProfileRequest } from '../types/auth';
+import type {
+  AuthUser,
+  ChangePasswordRequest,
+  CompanyRegistrationRequest,
+  SetPasswordRequest,
+  UpdateProfileRequest,
+} from '../types/auth';
 
 interface ProfilePageProps {
   user: AuthUser;
@@ -10,6 +16,8 @@ interface ProfilePageProps {
   onUploadAvatar: (file: File) => Promise<AuthUser>;
   onDeleteAvatar: () => Promise<AuthUser>;
   onChangePassword: (req: ChangePasswordRequest) => Promise<void>;
+  onSetPassword: (req: SetPasswordRequest) => Promise<AuthUser>;
+  onRegisterCompany: (req: CompanyRegistrationRequest) => Promise<AuthUser>;
   onEditLearningGoals: () => void;
   onBack: () => void;
 }
