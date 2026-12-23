@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Project Schema Explorer - Graphify</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --background: #0f1115; --content: #12151c; --card: #161a22; --card-border: rgba(148,163,184,0.18);
+      --border: rgba(148,163,184,0.28); --foreground: #f1f5f9; --muted-foreground: #94a3b8; --placeholder: #64748b;
+      --primary: #2563eb; --primary-foreground: #ffffff; --accent: #38bdf8; --success: #10b981; --warning: #f59e0b;
+      --chart-1: #2563eb; --chart-2: #10b981; --chart-3: #38bdf8; --chart-4: #f59e0b; --chart-5: #a855f7; --chart-6: #ec4899;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --background: #f4f2ee; --content: #f8f7f4; --card: #ffffff; --card-border: rgba(15,23,42,0.12);
+        --border: rgba(15,23,42,0.22); --foreground: #0f172a; --muted-foreground: #475569; --placeholder: #64748b;
+        --primary: #2563eb; --primary-foreground: #ffffff; --accent: #0284c7; --success: #059669; --warning: #d97706;
+      }
+    }
+    body {
+      font-family: 'Plus Jakarta Sans', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    }
+    .font-mono, code, pre {
+      font-family: 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
+      font-variant-ligatures: none;
+      font-feature-settings: 'liga' 0, 'calt' 0;
+    }
+    .tab-btn[aria-selected="true"] {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+    .pill-active {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+    .node-card-active {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 28%, transparent);
+    }
+    .status-db {
+      background: color-mix(in srgb, var(--success) 15%, transparent);
+      border: 1px solid color-mix(in srgb, var(--success) 38%, transparent);
+      color: var(--success);
+    }
+    .status-mem {
+      background: color-mix(in srgb, var(--warning) 15%, transparent);
+      border: 1px solid color-mix(in srgb, var(--warning) 38%, transparent);
+      color: var(--warning);
+    }
+    .status-plan {
+      background: color-mix(in srgb, var(--accent) 16%, transparent);
+      border: 1px solid color-mix(in srgb, var(--accent) 36%, transparent);
+      color: var(--accent);
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-4 md:p-6 min-h-screen">
+  <div class="max-w-7xl mx-auto space-y-5 min-w-0">
+    <!-- Header -->
+    <header class="rounded-xl border border-[var(--card-border)] bg-[var(--card)] p-4 md:p-5 space-y-3">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <div class="min-w-0">
+          <div class="text-xs font-mono text-[var(--muted-foreground)] truncate">
+            HigaWateru/NguyenManhHung_fullstack_study · commit d52438f
+          </div>
+          <h1 class="text-lg md:text-xl font-bold mt-1">
+            Project Visual Schema Explorer (Graphify)
+          </h1>
+        </div>
+        <div class="flex flex-wrap gap-2 text-xs font-mono tabular-nums">
+          <span class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--content)]">
+            1,639 nodes
+          </span>
+          <span class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--content)]">
+            3,766 edges
+          </span>
+          <span class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--content)]">
+            88 communities
+          </span>
+          <span class="px-2.5 py-1 rounded-md status-db font-sans font-semibold">
+            Khớp HEAD
+          </span>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <nav class="flex gap-2 overflow-x-auto whitespace-nowrap pb-1" role="tablist" aria-label="Chế độ xem Schema">
+        <button type="button" role="tab" aria-selected="true" data-tab="arch" class="tab-btn px-3.5 py-2 rounded-lg border border-[var(--card-border)] bg-[var(--content)] text-xs md:text-sm font-semibold cursor-pointer">
+          1. Kiến trúc Hệ thống
+        </button>
+        <button type="button" role="tab" aria-selected="false" data-tab="db" class="tab-btn px-3.5 py-2 rounded-lg border border-[var(--card-border)] bg-[var(--content)] text-xs md:text-sm font-semibold cursor-pointer">
+          2. Database 6 Schemas
+        </button>
+        <button type="button" role="tab" aria-selected="false" data-tab="graph" class="tab-btn px-3.5 py-2 rounded-lg border border-[var(--card-border)] bg-[var(--content)] text-xs md:text-sm font-semibold cursor-pointer">
+          3. Graphify Dependency Map
+        </button>
+        <button type="button" role="tab" aria-selected="false" data-tab="flows" class="tab-btn px-3.5 py-2 rounded-lg border border-[var(--card-border)] bg-[var(--content)] text-xs md:text-sm font-semibold cursor-pointer">
+          4. Luồng Nghiệp vụ
+        </button>
+      </nav>
+    </header>
+
+    <!-- Tab 1: System Architecture -->
+    <section id="panel-arch" class="grid grid-cols-1 lg:grid-cols-12 gap-4 min-w-0">
+      <div class="lg:col-span-8 space-y-4 min-w-0">
+        <!-- Layer 1: Frontend -->
+        <div class="rounded-xl border border-[var(--card-border)] bg-[var(--card)] p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
+              Tầng 1 · Unified SPA Frontend (:5173)
+            </h2>
+            <span class="text-xs font-mono text-[var(--muted-foreground)]">React 18 + TS + Vite</span>
+          </div>
+          <div id="layer-frontend" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5"></div>
+        </div>
+
+        <!-- Layer 2: Spring Cloud Control Plane -->
+        <div class="rounded-xl border border-[var(--card-border)] bg-[var(--card)] p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
+              Tầng 2 · Spring Cloud Control Plane
+            </h2>
+            <span class="text-xs font-mono text-[var(--muted-foreground)]">Gateway RS256 + Eureka + Config</span>
+          </div>
+          <div id="layer-control" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5"></div>
+        </div>
+
+        <!-- Layer 3: Microservices -->
+        <div class="rounded-xl border border-[var(--card-border)] bg-[var(--card)] p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
+              Tầng 3 · Backend Microservices (Java 21 + Spring Boot 3.3)
+            </h2>
+            <span class="text-xs font-mono text-[var(--muted-foreground)]">Hỗ trợ chạy gộp 1 JVM bootRun :8080</span>
+          </div>
+          <div id="layer-services" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5"></div>
+        </div>
+
+        <!-- Layer 4: Persistence & Runtimes -->
+        <div class="rounded-xl border border-[var(--card-border)] bg-[var(--card)] p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
+              Tầng 4 · Lưu trữ & Thực thi Ngoại vi
+            </h2>
+            <span class="text-xs font-mono text-[var(--muted-foreground)]">PostgreSQL 17 + Judge0 + CDN</span>
+          </div>
+          <div id="layer-infra" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5"></div>
+        </div>
+      </div>
+
+      <!-- Node Inspector -->
+      <aside class="lg:col-span-4 rounded-xl border border-[var(--card-border)] bg-[var(--card)] p-4 space-y-4 h-fit lg:sticky lg:top-4 min-w-0">
+        <div id="arch-inspector" class="space-y-3"></div>
+      </aside>
+    </section>
+
+    <!-- Tab 2: Database 6 Schemas -->
+    <section id="panel-db" class="hidden space-y-4 min-w-0">
+      <div class="rounded-xl border border-[var(--card-border)] bg-[var(--card)] p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div id="db-schema-filters" class="flex flex-wrap gap-2"></div>
+        <input
+          id="db-search"
+          type="search"
+          placeholder="Tìm tên bảng hoặc cột..."
+          class="px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs md:text-sm text-[var(--foreground)] placeholder-[var(--placeholder)] min-w-0 md:w-64"
+        />
+      </div>
+      <div id="db-tables-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- Tab 3: Graphify Dependency Map -->
+    <section id="panel-graph" class="hidden space-y-4 min-w-0">
+      <div class="rounded-xl border border-[var(--card-border)] bg-[var(--card)] p-4 space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-bold">Các Hub Mã nguồn Trung tâm theo Graphify (d52438f)</h2>
+            <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+              Chọn 1 file hub để xem danh sách tệp phụ thuộc và trọng số cạnh đo từ AST + Graphify edges.
+            </p>
+          </div>
+          <span id="hub-symbol-count" class="text-xs font-mono px-2.5 py-1 rounded border border-[var(--card-border)] bg-[var(--content)] w-fit"></span>
+        </div>
+        <div id="hub-selector" class="flex flex-wrap gap-2"></div>
+      </div>
+
+      <div class="rounded-xl border border-[var(--card-border)] bg-[var(--card)] p-4 space-y-3 min-w-0">
+        <div id="hub-header" class="text-xs font-mono text-[var(--muted-foreground)] break-all"></div>
+        <div id="hub-bars" class="space-y-2.5"></div>
+      </div>
+    </section>
+
+    <!-- Tab 4: Flows -->
+    <section id="panel-flows" class="hidden space-y-4 min-w-0">
+      <div class="rounded-xl border border-[var(--card-border)] bg-[var(--card)] p-4 flex flex-wrap items-center justify-between gap-3">
+        <div id="flow-selector" class="flex flex-wrap gap-2"></div>
+        <div class="flex items-center gap-2 text-xs">
+          <button id="flow-prev" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] font-semibold cursor-pointer">
+            Bước trước
+          </button>
+          <span id="flow-step-counter" class="font-mono tabular-nums text-[var(--muted-foreground)]">1 / 1</span>
+          <button id="flow-next" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] font-semibold cursor-pointer">
+            Bước tiếp
+          </button>
+        </div>
+      </div>
+      <div id="flow-steps-container" class="space-y-2.5"></div>
+    </section>
+  </div>
+
+  <script>
+    const ARCH_NODES = [
+      // Frontend
+      {
+        id: 'fe-learner',
+        layer: 'frontend',
+        title: 'Learner Workspace',
+        subtitle: ':5173 · App.tsx',
+        status: 'db',
+        statusLabel: 'Đã nối Auth & Content/Sandbox',
+        desc: 'Không gian học tập chính: Khóa ôn tập, Course Player (Bài đọc Markdown + TOC + IDE), Judge0/SQL/Linux Terminal và AI Mock Interview.',
+        files: [
+          'frontend/src/App.tsx',
+          'frontend/src/pages/CoursesPage.tsx',
+          'frontend/src/pages/StudyPage.tsx',
+          'frontend/src/pages/InterviewPage.tsx',
+          'frontend/src/services/apiClient.ts'
+        ],
+        connections: ['Gateway (:8080)', 'AuthContext', 'Monaco IDE Workers']
+      },
+      {
+        id: 'fe-admin',
+        layer: 'frontend',
+        title: 'Admin Console',
+        subtitle: ':5173 · Lazy Chunk',
+        status: 'mem',
+        statusLabel: 'Auth thật · CMS Demo State',
+        desc: 'Cổng quản trị tách CSS trong .ops-scope: Tài khoản, Xác minh Doanh nghiệp & Tiêu chí tuyển dụng (2 tab riêng), Khóa ôn CMS, Content Studio & Audit Log.',
+        files: [
+          'frontend/src/admin/AdminConsoleApp.tsx',
+          'frontend/src/admin/components/AdminShell.tsx',
+          'frontend/src/admin/pages/CompaniesPage.tsx',
+          'frontend/src/admin/pages/ContentStudioPage.tsx'
+        ],
+        connections: ['App.tsx (lazy)', 'Gateway (:8080)', 'Shared MarkdownRenderer']
+      },
+      {
+        id: 'fe-recruiter',
+        layer: 'frontend',
+        title: 'Recruiter Portal',
+        subtitle: ':5173 · Lazy Chunk',
+        status: 'mem',
+        statusLabel: 'Auth thật · Portal Demo State',
+        desc: 'Cổng Nhà tuyển dụng: Hồ sơ công ty, Trọng số tiêu chí tuyển dụng (tổng 100%), Ngân hàng đề ẩn đáp án, Phát hành mã mời và Sàng lọc ứng viên.',
+        files: [
+          'frontend/src/recruiter/RecruiterPortalApp.tsx',
+          'frontend/src/recruiter/pages/CompanyProfileHiringPage.tsx',
+          'frontend/src/recruiter/pages/RecruiterBanksPage.tsx',
+          'frontend/src/recruiter/pages/RecruiterCandidatesPage.tsx'
+        ],
+        connections: ['App.tsx (lazy)', 'Gateway (:8080)']
+      },
+      // Control Plane
+      {
+        id: 'cp-gateway',
+        layer: 'control',
+        title: 'API Gateway',
+        subtitle: ':8080 · JwtGatewayGlobalFilter',
+        status: 'db',
+        statusLabel: 'Đang hoạt động',
+        desc: 'Strip mọi header X-User-* từ client, verify RS256 qua JWKS (cache 5 phút từ auth-service) rồi bơm X-User-Id, X-User-Email, X-User-Roles xuống downstream.',
+        files: [
+          'backend/gateway-service/src/main/java/com/study/fullstack/gateway/GatewayServiceApplication.java',
+          'backend/gateway-service/src/main/java/com/study/fullstack/gateway/security/JwtGatewayGlobalFilter.java'
+        ],
+        connections: ['auth-service (:8086)', 'content-service', 'sandbox-service', 'progress-service', 'media-service']
+      },
+      {
+        id: 'cp-eureka',
+        layer: 'control',
+        title: 'Eureka Discovery',
+        subtitle: ':8761 · discovery-service',
+        status: 'db',
+        statusLabel: 'Đang hoạt động',
+        desc: 'Service Registry trung tâm định tuyến lb://SERVICE-NAME và prefer-ip-address giữa các microservice Spring Cloud.',
+        files: [
+          'backend/discovery-service/src/main/java/com/study/fullstack/discovery/DiscoveryServiceApplication.java'
+        ],
+        connections: ['gateway-service', 'All Microservices']
+      },
+      {
+        id: 'cp-config',
+        layer: 'control',
+        title: 'Config Server',
+        subtitle: ':8888 · @RefreshScope',
+        status: 'db',
+        statusLabel: 'Đang hoạt động',
+        desc: 'Cấu hình tập trung cho toàn hệ thống qua Spring Cloud Config và biến môi trường .env.',
+        files: ['backend/config-server/'],
+        connections: ['All Microservices']
+      },
+      // Microservices
+      {
+        id: 'ms-auth',
+        layer: 'services',
+        title: 'auth-service',
+        subtitle: ':8086 · schema auth',
+        status: 'db',
+        statusLabel: 'JPA PostgreSQL thật',
+        desc: 'Phát hành JWT RS256 (15p), JWKS endpoint, Refresh Token Rotation qua HttpOnly Cookie, OAuth2 Google/GitHub PKCE, Onboarding & Cloudinary Avatar CDN.',
+        files: [
+          'backend/auth-service/src/main/java/com/study/fullstack/auth/service/AuthApplicationService.java',
+          'backend/auth-service/src/main/java/com/study/fullstack/auth/service/JwtTokenService.java',
+          'backend/auth-service/src/main/java/com/study/fullstack/auth/service/CloudinaryAvatarService.java'
+        ],
+        connections: ['PostgreSQL (auth)', 'Cloudinary CDN', 'Google / GitHub OAuth2']
+      },
+      {
+        id: 'ms-content',
+        layer: 'services',
+        title: 'content-service',
+        subtitle: ':8081 · schema content',
+        status: 'db',
+        statusLabel: 'JPA PostgreSQL thật',
+        desc: 'Cung cấp Tracks, Khóa ôn tập (CORE / COMPANY_PUBLIC), Bài đọc Markdown + DOCX converter, và Bài tập Web IDE (21+ exercises seeded).',
+        files: [
+          'backend/content-service/src/main/java/com/study/fullstack/content/controller/ContentRestController.java',
+          'backend/content-service/src/main/java/com/study/fullstack/content/service/ContentCatalogService.java',
+          'backend/content-service/src/main/java/com/study/fullstack/content/entity/LessonExerciseEntity.java'
+        ],
+        connections: ['PostgreSQL (content)', 'knowledge-base/*.md']
+      },
+      {
+        id: 'ms-sandbox',
+        layer: 'services',
+        title: 'sandbox-service',
+        subtitle: ':8082 · schema sandbox',
+        status: 'db',
+        statusLabel: 'JPA + H2 PG + Terminal',
+        desc: 'Quản lý workspace Web IDE, gọi Judge0 CE (hoặc thực thi SQL thật trên H2 PostgreSQL-mode via SqlSandboxExecutor), shell Linux & WebSocket PTY; đồng bộ tiến độ sang progress-service bằng OpenFeign.',
+        files: [
+          'backend/sandbox-service/src/main/java/com/study/fullstack/sandbox/service/SandboxWorkspaceService.java',
+          'backend/sandbox-service/src/main/java/com/study/fullstack/sandbox/service/Judge0ExecutionService.java',
+          'backend/sandbox-service/src/main/java/com/study/fullstack/sandbox/service/SqlSandboxExecutor.java'
+        ],
+        connections: ['PostgreSQL (sandbox)', 'Judge0 CE (:2358)', 'progress-service (OpenFeign)']
+      },
+      {
+        id: 'ms-progress',
+        layer: 'services',
+        title: 'progress-service',
+        subtitle: ':8083 · schema progress',
+        status: 'mem',
+        statusLabel: 'In-memory Map (SQL sẵn sàng)',
+        desc: 'Ghi nhận tiến độ bài học/bài tập, ghi chú Study Notes và thẻ ôn tập SM-2 Flashcards. Hiện lưu ConcurrentHashMap chờ chuyển JPA.',
+        files: [
+          'backend/progress-service/src/main/java/com/study/fullstack/progress/controller/ProgressRestController.java'
+        ],
+        connections: ['sandbox-service (OpenFeign)', 'PostgreSQL (progress - planned JPA)']
+      },
+      {
+        id: 'ms-media',
+        layer: 'services',
+        title: 'media-service',
+        subtitle: ':8084 · schema media',
+        status: 'mem',
+        statusLabel: 'In-memory Map (SQL sẵn sàng)',
+        desc: 'Quản lý trạng thái video bài giảng (COMING_SOON / READY) và URL phát nhúng cho từng lessonSlug.',
+        files: [
+          'backend/media-service/src/main/java/com/study/fullstack/media/controller/MediaRestController.java'
+        ],
+        connections: ['Supabase Storage / YouTube Embed']
+      },
+      {
+        id: 'ms-interview',
+        layer: 'services',
+        title: 'interview-service',
+        subtitle: ':8085 · schema interview',
+        status: 'plan',
+        statusLabel: 'Kế hoạch SRS Phase 3',
+        desc: 'Spring AI + RAG pgvector trên knowledge-base, SSE streaming phỏng vấn, Live Coding @Tool gọi sandbox-service, Ngân hàng đề 3 kênh & đánh giá Level/Company Fit.',
+        files: ['docs/SRS.md', 'docker/postgres/seed_demo.sql'],
+        connections: ['pgvector RAG', 'sandbox-service', 'LLM Provider']
+      },
+      // Infra
+      {
+        id: 'inf-pg',
+        layer: 'infra',
+        title: 'PostgreSQL 17 + pgvector',
+        subtitle: 'Docker :5433 / Supabase',
+        status: 'db',
+        statusLabel: '6 Schemas đã seed',
+        desc: 'Lưu trữ tách biệt theo Schema-per-Service (auth, content, sandbox, progress, media, interview). Tắt open-in-view và dùng prepareThreshold=0 trên Supabase Pooler.',
+        files: ['docker/postgres/init.sql', 'docker/postgres/seed_demo.sql', 'supabase/seed_demo.sql'],
+        connections: ['auth-service', 'content-service', 'sandbox-service']
+      },
+      {
+        id: 'inf-judge0',
+        layer: 'infra',
+        title: 'Judge0 CE & DevOps PTY',
+        subtitle: 'isolate + Sysbox',
+        status: 'mem',
+        statusLabel: 'SQL H2 PG thật · Docker chờ Linux',
+        desc: 'Judge0 chạy Java/TS/JS/SQL theo lượt (không mở mạng); SqlSandboxExecutor xử lý SQL trực tiếp trong JVM; bài DevOps dùng PTY container.',
+        files: ['docker-compose.yml', 'SqlSandboxExecutor.java'],
+        connections: ['sandbox-service (:8082)']
+      },
+      {
+        id: 'inf-cloud',
+        layer: 'infra',
+        title: 'Cloudinary & OAuth2 IdP',
+        subtitle: 'Media Avatar + Google/GitHub',
+        status: 'db',
+        statusLabel: 'Đã tích hợp auth-service',
+        desc: 'Cloudinary lưu avatar CDN & tự xóa public_id cũ; Google & GitHub OAuth2 dùng Authorization Code + One-Time Exchange Code.',
+        files: ['CloudinaryAvatarService.java', 'SecurityConfig.java'],
+        connections: ['auth-service (:8086)']
+      }
+    ];
+
+    const DB_TABLES = [
+      { schema: 'auth', name: 'auth.users', status: 'db', pk: 'id (uuid)', fk: 'email (UNIQUE)', cols: ['full_name', 'roles', 'avatar_url', 'avatar_public_id', 'status', 'failed_login_attempts'], ref: 'Tham chiếu logic tới mọi schema qua user_id' },
+      { schema: 'auth', name: 'auth.oauth2_accounts', status: 'db', pk: 'id (uuid)', fk: 'user_id -> auth.users', cols: ['provider (GOOGLE/GITHUB)', 'provider_user_id', 'provider_email'], ref: 'Liên kết đăng nhập mạng xã hội' },
+      { schema: 'auth', name: 'auth.refresh_tokens', status: 'db', pk: 'id (uuid)', fk: 'user_id -> auth.users', cols: ['token_hash (SHA-256)', 'token_family_id', 'revoked', 'expires_at'], ref: 'Xoay vòng Refresh Cookie' },
+      { schema: 'auth', name: 'auth.oauth2_exchange_codes', status: 'db', pk: 'id (uuid)', fk: 'user_id -> auth.users', cols: ['code_hash', 'used', 'expires_at'], ref: 'Đổi mã OAuth2 lấy JWT 1 lần' },
+      { schema: 'auth', name: 'auth.learner_preferences', status: 'db', pk: 'user_id (uuid)', fk: 'user_id -> auth.users', cols: ['target_role', 'preferred_languages (jsonb)', 'target_level', 'onboarding_completed'], ref: 'Cá nhân hóa Khóa ôn Onboarding' },
+      { schema: 'auth', name: 'auth.companies', status: 'db', pk: 'id (uuid)', fk: 'owner_user_id -> auth.users', cols: ['name', 'domain', 'verification_status (PENDING/VERIFIED)'], ref: 'Tham chiếu bởi interview.question_banks' },
+      { schema: 'auth', name: 'auth.admin_audit_logs', status: 'plan', pk: 'id (uuid)', fk: 'actor_admin_id -> auth.users', cols: ['action', 'target_type', 'before_snapshot (jsonb)', 'after_snapshot (jsonb)', 'reason'], ref: 'Append-only Audit Log (Phase 2B)' },
+
+      { schema: 'content', name: 'content.tracks', status: 'db', pk: 'id (uuid)', fk: 'slug (UNIQUE)', cols: ['title', 'order_index', 'description'], ref: 'Nhóm chuyên đề Knowledge Base' },
+      { schema: 'content', name: 'content.lessons', status: 'db', pk: 'id (uuid)', fk: 'track_id -> content.tracks', cols: ['slug', 'title', 'markdown_content', 'content_source (KB_SYNC/ADMIN_MANAGED)', 'quiz_json'], ref: 'Bài đọc + Quiz Active Recall' },
+      { schema: 'content', name: 'content.study_courses', status: 'db', pk: 'id (uuid)', fk: 'slug (UNIQUE)', cols: ['title', 'category (ROLE/LANGUAGE/COMPANY)', 'visibility', 'level', 'publish_status'], ref: 'Danh mục khóa ôn tập' },
+      { schema: 'content', name: 'content.course_lessons', status: 'db', pk: 'course_id, lesson_id', fk: 'FK -> study_courses, lessons', cols: ['chapter_title', 'sort_order'], ref: 'Giáo trình nhiều-nhiều' },
+      { schema: 'content', name: 'content.lesson_exercises', status: 'db', pk: 'id (uuid)', fk: 'lesson_id -> content.lessons', cols: ['title', 'execution_mode (JUDGE0/PTY)', 'judge0_language_id', 'starter_files_json', 'checklist_json'], ref: 'Bài tập Web IDE & DevOps' },
+
+      { schema: 'sandbox', name: 'sandbox.sandbox_sessions', status: 'db', pk: 'id (varchar)', fk: 'user_id (logic), lesson_slug (logic)', cols: ['files_json', 'terminal_history_json', 'status', 'updated_at'], ref: 'Phiên làm việc Web IDE' },
+      { schema: 'sandbox', name: 'sandbox.judge0_executions', status: 'db', pk: 'id (uuid)', fk: 'sandbox_id -> sandbox_sessions', cols: ['language_id', 'status_label', 'passed_tests', 'total_tests', 'runtime_ms', 'memory_kb'], ref: 'Lịch sử chạy test Judge0 / SQL' },
+
+      { schema: 'progress', name: 'progress.lesson_progress', status: 'mem', pk: 'id (uuid)', fk: 'user_id, lesson_slug (logic)', cols: ['status', 'best_score', 'completed_exercises_json'], ref: 'SQL seed sẵn; Service đang dùng ConcurrentHashMap' },
+      { schema: 'progress', name: 'progress.study_notes', status: 'mem', pk: 'id (uuid)', fk: 'user_id, lesson_slug (logic)', cols: ['content', 'updated_at'], ref: 'Ghi chú cá nhân theo bài học' },
+      { schema: 'progress', name: 'progress.flashcards', status: 'mem', pk: 'id (uuid)', fk: 'user_id (logic)', cols: ['topic', 'front', 'back', 'ease_factor', 'interval_days', 'next_review_at'], ref: 'Ôn tập SM-2' },
+
+      { schema: 'media', name: 'media.video_assets', status: 'mem', pk: 'id (uuid)', fk: 'lesson_slug (UNIQUE logic)', cols: ['status (COMING_SOON/READY)', 'video_url', 'duration_seconds'], ref: 'SQL seed sẵn; Service đang dùng ConcurrentHashMap' },
+
+      { schema: 'interview', name: 'interview.question_banks', status: 'plan', pk: 'id (uuid)', fk: 'company_id (logic)', cols: ['title', 'visibility (PRIVATE_INVITE/PUBLIC_CHALLENGE/COMMUNITY_PACK)', 'target_role', 'status'], ref: 'Ngân hàng đề 3 kênh' },
+      { schema: 'interview', name: 'interview.bank_questions', status: 'plan', pk: 'id (uuid)', fk: 'bank_id -> question_banks', cols: ['topic', 'prompt', 'expected_key_points', 'hidden_test_cases'], ref: 'Ẩn hoàn toàn với ROLE_LEARNER' },
+      { schema: 'interview', name: 'interview.interview_invitations', status: 'plan', pk: 'id (uuid)', fk: 'bank_id -> question_banks', cols: ['invite_token', 'candidate_email', 'max_attempts', 'status'], ref: 'Mời thi vòng riêng tư' },
+      { schema: 'interview', name: 'interview.interview_sessions', status: 'plan', pk: 'id (uuid)', fk: 'user_id (logic), bank_id -> question_banks', cols: ['overall_score', 'rubric_json', 'integrity_json', 'code_snapshot'], ref: 'Kết quả phỏng vấn AI + Judge0' },
+      { schema: 'interview', name: 'interview.company_hiring_profiles', status: 'plan', pk: 'id (uuid)', fk: 'company_id (logic)', cols: ['position_title', 'target_level', 'weights_json', 'must_have_skills', 'approval_status'], ref: 'Recruiter tạo -> Admin duyệt' },
+      { schema: 'interview', name: 'interview.user_career_readiness', status: 'plan', pk: 'user_id (uuid)', fk: 'user_id (logic)', cols: ['estimated_level', 'level_confidence', 'level_gaps_json', 'company_fits_json'], ref: 'Riêng tư chủ sở hữu (OWNER_ONLY)' }
+    ];
+
+    const GRAPHIFY_HUBS = [
+      {
+        id: 'app-tsx',
+        title: 'frontend/src/App.tsx',
+        symbols: 7,
+        note: 'Root SPA điều hướng 3 vai trò (:5173), Onboarding và Workspace Người học.',
+        edges: [
+          { target: 'frontend/src/data/demoData.ts', weight: 19.0, kind: 'imports' },
+          { target: 'frontend/src/services/apiClient.ts', weight: 11.1, kind: 'calls & imports' },
+          { target: 'frontend/src/types/api.ts', weight: 5.0, kind: 'type imports' },
+          { target: 'frontend/src/components/layout/StudioNavbar.tsx', weight: 4.0, kind: 'renders' },
+          { target: 'frontend/src/services/authService.ts', weight: 4.0, kind: 'imports' },
+          { target: 'frontend/src/context/AuthContext.tsx', weight: 3.0, kind: 'hook useAuth' },
+          { target: 'frontend/src/hooks/useIdeWorkspace.ts', weight: 3.0, kind: 'IDE state' },
+          { target: 'frontend/src/pages/{Auth,Courses,Interview,Onboarding,Profile,Progress}Page.tsx', weight: 3.0, kind: 'renders' },
+          { target: 'frontend/src/admin/AdminConsoleApp.tsx + RecruiterPortalApp.tsx', weight: 1.0, kind: 'React.lazy' }
+        ]
+      },
+      {
+        id: 'admin-app',
+        title: 'frontend/src/admin/AdminConsoleApp.tsx',
+        symbols: 4,
+        note: 'Cổng Quản trị tải lười cho ROLE_ADMIN với trạng thái tương tác và Audit Log.',
+        edges: [
+          { target: 'frontend/src/admin/types/admin.ts', weight: 12.0, kind: 'types' },
+          { target: 'frontend/src/admin/data/adminDemoData.ts', weight: 7.0, kind: 'seed state' },
+          { target: 'frontend/src/types/auth.ts', weight: 4.0, kind: 'AuthUser / AuthRole' },
+          { target: 'frontend/src/admin/components/AdminShell.tsx', weight: 3.0, kind: 'layout' },
+          { target: 'frontend/src/admin/pages/CompaniesPage.tsx (2 Tab Header)', weight: 3.0, kind: 'renders' },
+          { target: 'frontend/src/admin/pages/{Dashboard,Users,Courses,ContentStudio,AuditLogs}Page.tsx', weight: 3.0, kind: 'renders' },
+          { target: 'frontend/src/hooks/useTheme.ts', weight: 3.0, kind: 'theme sync' }
+        ]
+      },
+      {
+        id: 'recruiter-app',
+        title: 'frontend/src/recruiter/RecruiterPortalApp.tsx',
+        symbols: 3,
+        note: 'Cổng Nhà tuyển dụng tải lười cho ROLE_RECRUITER (5 trang sàng lọc & tiêu chí).',
+        edges: [
+          { target: 'frontend/src/recruiter/types/recruiter.ts', weight: 8.0, kind: 'types' },
+          { target: 'frontend/src/recruiter/data/recruiterDemoData.ts', weight: 6.0, kind: 'seed state' },
+          { target: 'frontend/src/recruiter/components/RecruiterShell.tsx', weight: 3.0, kind: 'layout' },
+          { target: 'frontend/src/recruiter/pages/CompanyProfileHiringPage.tsx', weight: 3.0, kind: 'renders' },
+          { target: 'frontend/src/recruiter/pages/Recruiter{Dashboard,Banks,Invites,Candidates}Page.tsx', weight: 3.0, kind: 'renders' },
+          { target: 'frontend/src/types/auth.ts', weight: 3.0, kind: 'AuthUser' }
+        ]
+      },
+      {
+        id: 'auth-svc',
+        title: 'backend/.../auth/service/AuthApplicationService.java',
+        symbols: 25,
+        note: 'Dịch vụ trung tâm xử lý đăng nhập, RS256, OAuth2 exchange, Onboarding & Avatar Cloudinary.',
+        edges: [
+          { target: 'auth/entity/UserEntity.java', weight: 44.1, kind: 'JPA aggregate' },
+          { target: 'auth/entity/RefreshTokenEntity.java', weight: 13.55, kind: 'token rotation' },
+          { target: 'auth/entity/LearnerPreferenceEntity.java', weight: 13.05, kind: 'onboarding' },
+          { target: 'auth/model/AuthDtos.java', weight: 13.0, kind: 'records DTO' },
+          { target: 'auth/controller/AuthRestController.java', weight: 9.8, kind: 'REST callers' },
+          { target: 'auth/service/JwtTokenService.java', weight: 9.65, kind: 'RS256 & JWKS' },
+          { target: 'auth/controller/UserProfileRestController.java', weight: 8.95, kind: 'profile APIs' },
+          { target: 'auth/entity/OAuth2ExchangeCodeEntity.java', weight: 8.8, kind: 'PKCE code' },
+          { target: 'auth/entity/OAuth2AccountEntity.java', weight: 6.25, kind: 'social link' },
+          { target: 'auth/service/CloudinaryAvatarService.java', weight: 5.4, kind: 'CDN upload' }
+        ]
+      },
+      {
+        id: 'content-svc',
+        title: 'backend/.../content/service/ContentCatalogService.java',
+        symbols: 38,
+        note: 'Quản lý Tracks, Study Courses, bài học Knowledge Base và danh mục 21+ bài tập Web IDE.',
+        edges: [
+          { target: 'content/entity/LessonExerciseEntity.java', weight: 34.45, kind: 'exercises JPA' },
+          { target: 'content/controller/ContentRestController.java', weight: 8.1, kind: 'REST callers' },
+          { target: 'test/content/ContentCatalogServiceTest.java', weight: 8.1, kind: 'unit tests' },
+          { target: 'content/repository/LessonExerciseJpaRepository.java', weight: 3.85, kind: 'repository' },
+          { target: 'content/repository/StudyCourseJpaRepository.java', weight: 3.85, kind: 'repository' },
+          { target: 'content/service/DocxToMarkdownConverter.java', weight: 3.85, kind: 'KB import' },
+          { target: 'gateway/.../JwtGatewayGlobalFilter.java', weight: 2.0, kind: 'gateway sync auth' }
+        ]
+      },
+      {
+        id: 'sandbox-svc',
+        title: 'backend/.../sandbox/service/SandboxWorkspaceService.java',
+        symbols: 17,
+        note: 'Điều phối Workspace IDE, Judge0ExecutionService (26 symbols), SqlSandboxExecutor & Linux shell.',
+        edges: [
+          { target: 'sandbox/entity/SandboxExecutionEntity.java', weight: 19.0, kind: 'execution JPA' },
+          { target: 'sandbox/controller/SandboxRestController.java', weight: 11.5, kind: 'REST callers' },
+          { target: 'test/sandbox/SandboxJudge0AndLinuxTerminalTest.java', weight: 11.5, kind: 'unit tests' },
+          { target: 'sandbox/model/SandboxModels.java', weight: 6.85, kind: 'DTO models' },
+          { target: 'sandbox/service/Judge0ExecutionService.java', weight: 6.4, kind: 'code evaluator' },
+          { target: 'sandbox/service/LinuxTerminalService.java (via Judge0 6.25)', weight: 6.25, kind: 'shell cmds' },
+          { target: 'sandbox/websocket/TerminalWebSocketConfig.java', weight: 5.85, kind: 'PTY socket' },
+          { target: 'sandbox/service/SqlSandboxExecutor.java (via Judge0 4.7)', weight: 4.7, kind: 'H2 PG-mode SQL' },
+          { target: 'sandbox/client/ProgressServiceClient.java', weight: 4.0, kind: 'OpenFeign sync' }
+        ]
+      }
+    ];
+
+    const FLOWS = [
+      {
+        id: 'auth-flow',
+        title: 'Xác thực JWT RS256 & Phân tuyến 3 Vai trò (:5173)',
+        steps: [
+          { actor: 'AuthPage.tsx', summary: 'Người dùng đăng nhập Email/Mật khẩu, OAuth2 (Google/GitHub) hoặc bấm điền nhanh 1 trong 3 vai trò.' },
+          { actor: 'gateway-service (:8080)', summary: 'Chuyển yêu cầu auth tới auth-service; mọi request sau đó đều bị strip header X-User-* cũ từ client trước khi xác thực JWT.' },
+          { actor: 'auth-service (:8086)', summary: 'Verify mật khẩu BCrypt / PKCE code -> ký Access Token RS256 (15 phút) và gắn Refresh Token vào cookie HttpOnly.' },
+          { actor: 'Gateway JWKS Cache', summary: 'Gateway lấy public key từ /.well-known/jwks.json (cache 5 phút), verify chữ ký rồi bơm X-User-Id & X-User-Roles.' },
+          { actor: 'App.tsx (:5173)', summary: 'Phân tuyến trực tiếp theo roles: ROLE_ADMIN -> AdminConsoleApp (lazy), ROLE_RECRUITER -> RecruiterPortalApp (lazy), ROLE_LEARNER -> Onboarding / Học tập.' }
+        ]
+      },
+      {
+        id: 'ide-flow',
+        title: 'Thực thi Web IDE (Judge0 / SQL H2 PG / Linux Terminal)',
+        steps: [
+          { actor: 'IdePanel + Monaco (:5173)', summary: 'Học viên sửa mã Java/TS/JS/SQL/Dockerfile trong Web IDE và bấm Chạy & Chấm bài.' },
+          { actor: 'SandboxRestController (:8082)', summary: 'Nhận POST /api/v1/sandboxes/{id}/judge0/run hoặc /submissions kèm mã nguồn và ngôn ngữ.' },
+          { actor: 'Judge0ExecutionService', summary: 'Nếu là SQL (82) chưa có Judge0 CE -> ủy quyền SqlSandboxExecutor thực thi từng câu SQL trên H2 MODE=PostgreSQL cô lập trong RAM.' },
+          { actor: 'SandboxExecutionEntity', summary: 'Lưu kết quả chạy (stdout, passedTests/totalTests, latencyMs) vào schema sandbox trên PostgreSQL.' },
+          { actor: 'ProgressServiceClient', summary: 'Gọi OpenFeign POST /api/v1/users/me/progress/lessons/{slug}/record sang progress-service để đồng bộ trạng thái hoàn thành bài tập.' }
+        ]
+      },
+      {
+        id: 'hiring-flow',
+        title: 'Quy trình Tiêu chí Tuyển dụng (Nhà tuyển dụng -> Quản trị viên)',
+        steps: [
+          { actor: 'CompanyProfileHiringPage', summary: 'Nhà tuyển dụng cấu hình 5 trọng số tiêu chí (bắt buộc tổng = 100%), điểm chuẩn và kỹ năng yêu cầu rồi gửi duyệt.' },
+          { actor: 'CompaniesPage (Tab 2)', summary: 'Quản trị viên chuyển tab "Tiêu chí Tuyển dụng" trên header để xem trọng số và kỹ năng của từng công ty chờ duyệt.' },
+          { actor: 'Admin Review & Audit', summary: 'Quản trị viên nhập nhận xét bắt buộc, bấm Phê duyệt hoặc Từ chối và ghi lịch sử snapshot vào bảng kiểm toán.' },
+          { actor: 'Privacy Guardrail', summary: 'Dữ liệu tự đánh giá cá nhân của người học được giữ riêng tư cho chính chủ, tách biệt khỏi dữ liệu bộ đề mời riêng tư của doanh nghiệp.' }
+        ]
+      }
+    ];
+
+    let activeArchId = ARCH_NODES[0].id;
+    let activeSchema = 'ALL';
+    let dbQuery = '';
+    let activeHubId = GRAPHIFY_HUBS[0].id;
+    let activeFlowId = FLOWS[0].id;
+    let activeStepIdx = 0;
+
+    function statusBadgeClass(status) {
+      if (status === 'db') return 'status-db';
+      if (status === 'mem') return 'status-mem';
+      return 'status-plan';
+    }
+
+    function renderArch() {
+      const layers = {
+        frontend: document.getElementById('layer-frontend'),
+        control: document.getElementById('layer-control'),
+        services: document.getElementById('layer-services'),
+        infra: document.getElementById('layer-infra')
+      };
+      Object.values(layers).forEach((el) => { el.innerHTML = ''; });
+
+      ARCH_NODES.forEach((node) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `text-left rounded-lg border border-[var(--card-border)] bg-[var(--content)] p-3 space-y-1.5 cursor-pointer transition-colors ${node.id === activeArchId ? 'node-card-active' : ''}`;
+        btn.innerHTML = `
+          <div class="flex items-start justify-between gap-2">
+            <span class="text-sm font-bold">${node.title}</span>
+            <span class="text-xs px-2 py-0.5 rounded font-medium shrink-0 ${statusBadgeClass(node.status)}">${node.status === 'db' ? 'DB/Live' : node.status === 'mem' ? 'In-mem/Demo' : 'Kế hoạch'}</span>
+          </div>
+          <div class="text-xs font-mono text-[var(--muted-foreground)] truncate">${node.subtitle}</div>
+        `;
+        btn.onclick = () => {
+          activeArchId = node.id;
+          renderArch();
+        };
+        layers[node.layer].appendChild(btn);
+      });
+
+      const current = ARCH_NODES.find((n) => n.id === activeArchId) || ARCH_NODES[0];
+      const inspector = document.getElementById('arch-inspector');
+      inspector.innerHTML = `
+        <div class="flex items-start justify-between gap-2 pb-3 border-b border-[var(--card-border)]">
+          <div>
+            <h3 class="text-base font-bold">${current.title}</h3>
+            <div class="text-xs font-mono text-[var(--muted-foreground)] mt-0.5">${current.subtitle}</div>
+          </div>
+          <span class="text-xs px-2.5 py-1 rounded font-semibold shrink-0 ${statusBadgeClass(current.status)}">${current.statusLabel}</span>
+        </div>
+        <p class="text-xs md:text-sm leading-relaxed text-[var(--foreground)]">${current.desc}</p>
+        <div class="space-y-1.5">
+          <div class="text-xs font-bold text-[var(--muted-foreground)] uppercase">Kết nối chính</div>
+          <div class="flex flex-wrap gap-1.5">
+            ${current.connections.map((c) => `<span class="text-xs px-2 py-1 rounded border border-[var(--card-border)] bg-[var(--content)] font-mono">${c}</span>`).join('')}
+          </div>
+        </div>
+        <div class="space-y-1.5">
+          <div class="text-xs font-bold text-[var(--muted-foreground)] uppercase">Tệp nguồn tiêu biểu</div>
+          <ul class="space-y-1 text-xs font-mono text-[var(--muted-foreground)]">
+            ${current.files.map((f) => `<li class="break-all px-2 py-1 rounded bg-[var(--content)] border border-[var(--card-border)]">${f}</li>`).join('')}
+          </ul>
+        </div>
+      `;
+    }
+
+    function renderDb() {
+      const schemas = ['ALL', 'auth', 'content', 'sandbox', 'progress', 'media', 'interview'];
+      const filterEl = document.getElementById('db-schema-filters');
+      filterEl.innerHTML = '';
+      schemas.forEach((s) => {
+        const count = s === 'ALL' ? DB_TABLES.length : DB_TABLES.filter((t) => t.schema === s).length;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `px-3 py-1.5 rounded-lg border border-[var(--card-border)] text-xs font-semibold cursor-pointer ${activeSchema === s ? 'pill-active' : 'bg-[var(--content)] text-[var(--foreground)]'}`;
+        btn.textContent = `${s === 'ALL' ? 'Tất cả' : s} (${count})`;
+        btn.onclick = () => {
+          activeSchema = s;
+          renderDb();
+        };
+        filterEl.appendChild(btn);
+      });
+
+      const q = dbQuery.trim().toLowerCase();
+      const visible = DB_TABLES.filter((t) => {
+        if (activeSchema !== 'ALL' && t.schema !== activeSchema) return false;
+        if (!q) return true;
+        return (
+          t.name.toLowerCase().includes(q) ||
+          t.cols.some((c) => c.toLowerCase().includes(q)) ||
+          t.ref.toLowerCase().includes(q)
+        );
+      });
+
+      const grid = document.getElementById('db-tables-grid');
+      if (visible.length === 0) {
+        grid.innerHTML = '<div class="col-span-full text-center py-8 text-sm text-[var(--muted-foreground)]">Không có bảng nào khớp từ khóa tìm kiếm.</div>';
+        return;
+      }
+
+      grid.innerHTML = visible.map((t) => `
+        <article class="rounded-xl border border-[var(--card-border)] bg-[var(--card)] p-4 space-y-2.5 min-w-0">
+          <div class="flex items-start justify-between gap-2">
+            <h3 class="text-sm font-mono font-bold break-all">${t.name}</h3>
+            <span class="text-xs px-2 py-0.5 rounded font-medium shrink-0 ${statusBadgeClass(t.status)}">${t.status === 'db' ? 'JPA DB' : t.status === 'mem' ? 'In-memory' : 'SRS Plan'}</span>
+          </div>
+          <div class="text-xs font-mono space-y-1 bg-[var(--content)] p-2.5 rounded-lg border border-[var(--card-border)]">
+            <div><span class="text-[var(--primary)] font-bold">PK:</span> ${t.pk}</div>
+            <div><span class="text-[var(--accent)] font-bold">FK/Key:</span> ${t.fk}</div>
+          </div>
+          <div class="flex flex-wrap gap-1">
+            ${t.cols.map((c) => `<span class="text-xs font-mono px-2 py-0.5 rounded bg-[var(--content)] border border-[var(--card-border)]">${c}</span>`).join('')}
+          </div>
+          <div class="text-xs text-[var(--muted-foreground)] pt-1 border-t border-[var(--card-border)]">${t.ref}</div>
+        </article>
+      `).join('');
+    }
+
+    function renderGraph() {
+      const selEl = document.getElementById('hub-selector');
+      selEl.innerHTML = '';
+      GRAPHIFY_HUBS.forEach((h) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `px-3 py-1.5 rounded-lg border border-[var(--card-border)] text-xs font-semibold cursor-pointer ${activeHubId === h.id ? 'pill-active' : 'bg-[var(--content)] text-[var(--foreground)]'}`;
+        btn.textContent = h.title.split('/').pop();
+        btn.onclick = () => {
+          activeHubId = h.id;
+          renderGraph();
+        };
+        selEl.appendChild(btn);
+      });
+
+      const hub = GRAPHIFY_HUBS.find((h) => h.id === activeHubId) || GRAPHIFY_HUBS[0];
+      document.getElementById('hub-symbol-count').textContent = `${hub.symbols} symbols indexed`;
+      document.getElementById('hub-header').textContent = `${hub.title} — ${hub.note}`;
+
+      const maxWeight = Math.max(...hub.edges.map((e) => e.weight), 1);
+      const barsEl = document.getElementById('hub-bars');
+      barsEl.innerHTML = hub.edges.map((edge, idx) => {
+        const pct = Math.max(8, Math.round((edge.weight / maxWeight) * 100));
+        const chartVar = `var(--chart-${(idx % 6) + 1})`;
+        return `
+          <div class="rounded-lg border border-[var(--card-border)] bg-[var(--content)] p-3 space-y-1.5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+              <span class="text-xs font-mono font-semibold break-all">${edge.target}</span>
+              <div class="flex items-center gap-2 shrink-0 text-xs">
+                <span class="text-[var(--muted-foreground)]">${edge.kind}</span>
+                <span class="font-mono font-bold tabular-nums">w = ${edge.weight}</span>
+              </div>
+            </div>
+            <div class="w-full h-2 rounded-full bg-[var(--card)] overflow-hidden">
+              <div class="h-full rounded-full" style="width: ${pct}%; background: ${chartVar};"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderFlows() {
+      const selEl = document.getElementById('flow-selector');
+      selEl.innerHTML = '';
+      FLOWS.forEach((f) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `px-3 py-1.5 rounded-lg border border-[var(--card-border)] text-xs font-semibold cursor-pointer ${activeFlowId === f.id ? 'pill-active' : 'bg-[var(--content)] text-[var(--foreground)]'}`;
+        btn.textContent = f.title;
+        btn.onclick = () => {
+          activeFlowId = f.id;
+          activeStepIdx = 0;
+          renderFlows();
+        };
+        selEl.appendChild(btn);
+      });
+
+      const flow = FLOWS.find((f) => f.id === activeFlowId) || FLOWS[0];
+      if (activeStepIdx >= flow.steps.length) activeStepIdx = flow.steps.length - 1;
+      document.getElementById('flow-step-counter').textContent = `${activeStepIdx + 1} / ${flow.steps.length}`;
+
+      const stepsEl = document.getElementById('flow-steps-container');
+      stepsEl.innerHTML = '';
+      flow.steps.forEach((st, idx) => {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `w-full text-left rounded-xl border p-4 flex flex-col sm:flex-row sm:items-center gap-3 cursor-pointer ${idx === activeStepIdx ? 'border-[var(--primary)] bg-[var(--card)] node-card-active' : 'border-[var(--card-border)] bg-[var(--card)] opacity-80'}`;
+        card.innerHTML = `
+          <span class="px-2.5 py-1 rounded-md text-xs font-mono font-bold tabular-nums shrink-0 ${idx === activeStepIdx ? 'pill-active' : 'bg-[var(--content)] border border-[var(--card-border)]'}">
+            Bước ${idx + 1}
+          </span>
+          <div class="min-w-0 space-y-1">
+            <div class="text-xs font-mono font-bold text-[var(--primary)]">${st.actor}</div>
+            <div class="text-xs md:text-sm text-[var(--foreground)]">${st.summary}</div>
+          </div>
+        `;
+        card.onclick = () => {
+          activeStepIdx = idx;
+          renderFlows();
+        };
+        stepsEl.appendChild(card);
+      });
+    }
+
+    // Tabs wiring
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach((b) => b.setAttribute('aria-selected', String(b === btn)));
+        ['arch', 'db', 'graph', 'flows'].forEach((panel) => {
+          document.getElementById(`panel-${panel}`).classList.toggle('hidden', panel !== target);
+        });
+      });
+    });
+
+    document.getElementById('db-search').addEventListener('input', (e) => {
+      dbQuery = e.target.value;
+      renderDb();
+    });
+
+    document.getElementById('flow-prev').addEventListener('click', () => {
+      if (activeStepIdx > 0) {
+        activeStepIdx -= 1;
+        renderFlows();
+      }
+    });
+
+    document.getElementById('flow-next').addEventListener('click', () => {
+      const flow = FLOWS.find((f) => f.id === activeFlowId) || FLOWS[0];
+      if (activeStepIdx < flow.steps.length - 1) {
+        activeStepIdx += 1;
+        renderFlows();
+      }
+    });
+
+    renderArch();
+    renderDb();
+    renderGraph();
+    renderFlows();
+  </script>
+</body>
+</html>

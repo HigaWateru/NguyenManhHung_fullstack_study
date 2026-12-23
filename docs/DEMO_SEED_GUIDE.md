@@ -60,7 +60,7 @@ Mở **Supabase Dashboard -> SQL Editor**, dán toàn bộ nội dung file [`sup
 
 ---
 
-## 4. Kịch Bản Kiểm Thử Đầu-Cuối (8 Test Flows)
+## 4. Kịch Bản Kiểm Thử Đầu-Cuối (9 Test Flows)
 
 1. **Đăng nhập, Hồ sơ & Giao diện Sáng/Tối:** Đăng nhập bằng `learner@fullstack.local` / `Study@2026` -> kiểm tra Avatar góc phải mở popover hiển thị thông tin người dùng (không hiển thị token), thử đổi giao diện `Sáng` / `Tối` trên thanh Navbar và chọn *Đổi mục tiêu ôn tập* (`Fresher`/`Junior`/`Middle`/`Senior`).
 2. **Onboarding Lần Đầu:** Chọn *Vị trí (`Backend Engineer`)* + *Ngôn ngữ (`Java 21`, `Docker & CI/CD`)* + *Cấp độ (`Middle`)* -> xác nhận bộ đếm *"Có X khóa ôn cốt lõi khớp với lựa chọn"* cập nhật đúng rồi bấm *Lưu mục tiêu và vào học*.
@@ -72,3 +72,7 @@ Mở **Supabase Dashboard -> SQL Editor**, dán toàn bộ nội dung file [`sup
 8. **Recruiter Portal & Admin Console trên cổng `:5173`:**
    - Đăng nhập bằng `hr@vietfin.vn` / `Recruiter@2026` (hoặc bấm nút **Nhà tuyển dụng**) -> kiểm tra **Recruiter Portal (`frontend/src/recruiter/`)**: điều chỉnh trọng số 5 trục `FR-18B` (tổng 100%) gửi duyệt Admin, tạo bộ đề `PRIVATE_INVITE`, phát hành mã mời `INV-*`, xem Rubric/Code Snapshot ứng viên và lưu trạng thái HR (`INTERVIEW_NEXT`).
    - Đăng nhập bằng `admin@fullstack.local` / `Admin@2026` (hoặc bấm nút **Quản trị viên**) -> kiểm tra **Admin Console (`frontend/src/admin/`)**: phân quyền/khóa user, duyệt doanh nghiệp & duyệt tiêu chí `FR-18B` tại trang `Duyệt Doanh nghiệp & FR-18B`, chỉnh sửa khóa ôn/bài học và kiểm tra `AuditLogsPage`. Cả 2 vai trò đều có nút **`Xem giao diện Người học`** dưới rail trái và mục quay lại trong `LeftNavDrawer`.
+9. **Đánh giá Công ty 1–5 sao, Bình luận & Kiểm duyệt trên cả 3 vai trò (`FR-29`, Demo cục bộ `localStorage`):**
+   - *Người học:* Mở menu trái -> **`Đánh giá công ty`** -> lọc theo số sao / công nghệ, viết 1 đánh giá mới (có chọn ẩn danh & nhãn xác minh CV/phỏng vấn), bấm *Hữu ích* và gửi bình luận.
+   - *Nhà tuyển dụng:* Chuyển sang tài khoản `hr@vietfin.vn` -> vào mục **`Đánh giá công ty`** -> kiểm tra đánh giá vừa đăng đã đồng bộ qua `localStorage`, bấm **`Phản hồi đại diện công ty`** và lưu phản hồi chính thức.
+   - *Quản trị viên:* Chuyển sang tài khoản `admin@fullstack.local` -> vào mục **`Đánh giá công ty`** -> thử bấm **`Ẩn kiểm duyệt`**, sau đó quay lại giao diện Người học xác nhận đánh giá đã bị ẩn khỏi danh sách công khai.

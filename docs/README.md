@@ -7,14 +7,16 @@ Thư mục `docs/` cùng tệp quy ước gốc [`AGENTS.md`](../AGENTS.md) lưu
 1. [**Quy ước Kỹ thuật & Vận hành Dự án (`AGENTS.md`)**](../AGENTS.md)
    - Quy tắc bảo mật & Git (`.gitignore` cho `.env`, `knowledge-base/`, ẩn đề thi), chuẩn Backend (Java 21, Spring Cloud, RFC 7807, JPA N+1, Schema-per-Service), chuẩn Frontend (Architectural Mineral dark craft & vệ sinh UI), ranh giới Judge0 vs DevOps PTY và quy trình kiểm thử bắt buộc.
 2. [**Kế hoạch Dự án Theo Chức năng & Đánh giá Tiến độ (`PROJECT_PLAN.md`)**](./PROJECT_PLAN.md)
-   - Phân rã 9 phân hệ chức năng đối chiếu với mã nguồn thực tế (`frontend/`, `frontend/src/admin/`, `frontend/src/recruiter/`, `backend/`, SQL seed), bảng đánh giá tỷ lệ hoàn thành chi tiết từng module và lộ trình 5 giai đoạn tiếp theo.
-3. [**Đặc tả Yêu cầu Phần mềm (`SRS.md` — `v2.11.0`)**](./SRS.md)
-   - Mô tả tổng quan 5 trụ cột sản phẩm, luồng Onboarding, Hồ sơ cá nhân (`FR-02C` với Cloudinary CDN), Khóa ôn (`ROLE`/`LANGUAGE`/`COMPANY_PUBLIC`), Course Player kèm Sidebar Bài ôn, Judge0 vs DevOps PTY (`xterm.js` + Sysbox), Cổng Quản trị `frontend/src/admin/` & Cổng Tuyển dụng `frontend/src/recruiter/` hợp nhất trên `:5173`, AI Mock Interview RAG, **Đánh giá Level Thực tế & Phù hợp Công ty cá nhân (`FR-18B`)** và Ngân hàng Đề 3 kênh kèm ER diagram & API contracts.
+   - Phân rã **10 phân hệ chức năng** (bao gồm Demo **Đánh giá Công ty `FR-29`**), bảng **Điểm hay / Điểm dở**, xếp hạng **ưu tiên `P0`–`P3`**, tỷ lệ hoàn thành chi tiết và lộ trình 6 giai đoạn tiếp theo.
+3. [**Đặc tả Yêu cầu Phần mềm (`SRS.md` — `v2.12.0`)**](./SRS.md)
+   - Mô tả tổng quan 5 trụ cột sản phẩm, luồng Onboarding, Hồ sơ cá nhân (`FR-02C` với Cloudinary CDN), Khóa ôn (`ROLE`/`LANGUAGE`/`COMPANY_PUBLIC`), Course Player kèm Sidebar Bài ôn, Judge0 vs DevOps PTY (`xterm.js` + Sysbox), Cổng Quản trị `frontend/src/admin/` & Cổng Tuyển dụng `frontend/src/recruiter/` hợp nhất trên `:5173`, AI Mock Interview RAG, **Đánh giá Level Thực tế & Phù hợp Công ty cá nhân (`FR-18B`)**, Ngân hàng Đề 3 kênh, **Đánh giá Công ty 1–5 sao & Bình luận (`FR-29`)** và bảng **Ưu tiên `P0`–`P3`**.
 4. [**Hướng dẫn Dữ liệu Demo & Kịch bản Kiểm thử (`DEMO_SEED_GUIDE.md`)**](./DEMO_SEED_GUIDE.md)
-   - Danh sách tài khoản mẫu (`learner`, `fresh.learner`, `hr@vietfin.vn`, `admin`), mã mời `PRIVATE_INVITE`, cách nạp [`seed_demo.sql`](../docker/postgres/seed_demo.sql) cho Docker PostgreSQL (`5433`) / Supabase và 8 kịch bản QA End-to-End.
+   - Danh sách tài khoản mẫu (`learner`, `fresh.learner`, `hr@vietfin.vn`, `admin`), mã mời `PRIVATE_INVITE`, cách nạp [`seed_demo.sql`](../docker/postgres/seed_demo.sql) cho Docker PostgreSQL (`5433`) / Supabase và 9 kịch bản QA End-to-End.
 5. [**Hướng dẫn Cấu hình các Key & Biến Môi trường (`CONFIGURATION_KEYS_GUIDE.md`)**](./CONFIGURATION_KEYS_GUIDE.md)
    - Hướng dẫn từng bước cách lấy và điền các key kết nối **Supabase PostgreSQL Pooler**, **Cloudinary CDN**, **OAuth2 (Google / GitHub)**, **Spring Cloud Config Server (`8888`)**, **Netflix Eureka (`8761`)** và cấu hình `.env` / `frontend/.env.example`.
 6. [**Báo lỗi, Mã lỗi Chuẩn RFC 7807 & Hướng dẫn Khắc phục Sự cố (`ERROR_CATALOG_AND_TROUBLESHOOTING.md`)**](./ERROR_CATALOG_AND_TROUBLESHOOTING.md)
    - Tổng hợp các lỗi thực tế đã phát sinh trong quá trình xây dựng (Gradle Daemon, GitHub Sync, Supabase Pooler `prepareThreshold=0`), các lỗi kiến trúc kinh điển (Eureka, Config Server `@RefreshScope`, JPA N+1, React Memory Leak) và bảng mã lỗi HTTP RESTful API chuẩn RFC 7807.
-7. [**Nhật ký Thay đổi & Quyết định Kiến trúc (`CHANGELOG.md` — `v0.22.0`)**](./CHANGELOG.md)
-   - Lịch sử đầy đủ các đợt cập nhật thiết kế và mã nguồn từ `v0.1.0` đến `v0.22.0` kèm Architecture Decision Records (ADR #01 đến #24).
+7. [**Nhật ký Thay đổi & Quyết định Kiến trúc (`CHANGELOG.md` — `v0.23.0`)**](./CHANGELOG.md)
+   - Lịch sử đầy đủ các đợt cập nhật thiết kế và mã nguồn từ `v0.1.0` đến `v0.23.0` kèm Architecture Decision Records (ADR #01 đến #25).
+8. [**Sơ đồ Trực quan & Đồ thị Phụ thuộc (`graphify/PROJECT_SCHEMA.md` — `Graphify`)**](./graphify/PROJECT_SCHEMA.md)
+   - Biểu đồ kiến trúc Microservices, đồ thị trọng số phụ thuộc mã nguồn từ Graphify (`1,639` nodes, `3,766` edges tại commit `d52438f`), lược đồ DB 6 schemas (`auth`, `content`, `sandbox`, `progress`, `media`, `interview`), luồng tuần tự RS256 / Judge0 và bản HTML tương tác tại [`graphify/project_schema.html`](./graphify/project_schema.html).

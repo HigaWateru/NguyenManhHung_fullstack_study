@@ -3,8 +3,8 @@
 | Thuộc tính | Nội dung |
 | :--- | :--- |
 | **Tên dự án** | **Fullstack Study, Lab IDE & AI Mock Interview Platform** |
-| **Phiên bản tài liệu** | `2.11.0` (Hợp nhất Cổng Quản trị `frontend/src/admin/` và Cổng Nhà tuyển dụng `frontend/src/recruiter/` vào cùng một SPA `frontend/` trên Port `5173` qua `React.lazy`, loại bỏ cổng riêng `:5174`, bổ sung luồng duyệt tiêu chí `FR-18B` giữa Recruiter & Admin) |
-| **Ngày cập nhật** | 2026-12-15 |
+| **Phiên bản tài liệu** | `2.13.0` (Hoàn thiện **100% Phân hệ 1 (`FR-01`..`FR-03`)**: đặt mật khẩu cục bộ cho tài khoản OAuth2 thuần, luồng đăng ký/nâng cấp & xác minh doanh nghiệp `auth.companies`, forwarding `X-Company-Id`/`X-Company-Status` tại Gateway, reset lockout khi hết hạn kèm `Retry-After` `423` và Redis + fallback Rate Limit `429`) |
+| **Ngày cập nhật** | 2026-12-23 |
 | **Mục tiêu cốt lõi** | Nền tảng toàn diện phục vụ **Ôn tập lý thuyết (`knowledge-base/`)**, **Biên dịch & Thực hành Code trên Web IDE (Judge0)**, **Lab DevOps Terminal tương tác (`xterm.js` + Docker/Sysbox)**, **Phỏng vấn kỹ thuật với AI**, **Ngân hàng Đề Phỏng vấn / AI Screening (`ROLE_RECRUITER`)**, và **Cổng Quản trị Hệ thống (`ROLE_ADMIN`)** trên cùng cổng `5173`, bảo mật bằng **JWT + OAuth2 (Google / GitHub)**. |
 | **Kiến trúc & Công nghệ** | `frontend/` (`:5173`, Unified SPA cho 3 vai trò `ROLE_LEARNER` / `ROLE_RECRUITER` / `ROLE_ADMIN` với `React.lazy` & CSS `.ops-scope`): React 18 + TypeScript + Vite + **`xterm.js`** · Backend: Java 21 + Spring Boot 3.3 + Spring Security 6 (JWT RS256 + OAuth2) + Spring Cloud (Eureka, Config, Gateway, OpenFeign, Resilience4j) + Spring AI + Gradle Multi-Project · **Judge0 CE (Docker `isolate`)** + **DevOps PTY Runner (`docker-java` / `Sysbox` / `hadolint` / `actionlint` / `act`)** · Supabase PostgreSQL (`6 Schemas` + `pgvector`) & Supabase Storage. |
 | **Nguồn tri thức gốc** | Thư mục nội bộ [`knowledge-base/`](../knowledge-base/) (đồng bộ từ [`HigaWateru/docx-readme-onlyread/Knowledge Base`](https://github.com/HigaWateru/docx-readme-onlyread/tree/main/Knowledge%20Base)). |
@@ -167,13 +167,13 @@ Vì **Judge0 CE chỉ chạy biên dịch theo từng lượt (`one-shot/batch`)
 
 #### `FR-01` — Đăng ký & Đăng nhập Tài khoản Cục bộ bằng JWT *(P0)*
 - **Đăng ký (`POST /api/v1/auth/register`):** Validate email duy nhất (`409 Conflict` RFC 7807), mật khẩu mạnh (`≥ 8` ký tự, chữ hoa/thường/số), băm bằng **BCrypt (cost ≥ 10)** hoặc **Argon2id**; mặc định cấp `ROLE_LEARNER` (hỗ trợ gửi yêu cầu nâng cấp thành `ROLE_RECRUITER` kèm thông tin doanh nghiệp để Admin duyệt).
-- **Đăng nhập (`POST /api/v1/auth/login`):** Chống brute-force (khóa tạm 15 phút sau 5 lần sai liên tiếp); phát hành **JWT Access Token (`RS256`, TTL 15 phút)** lưu in-memory trên Frontend và **Refresh Token (256-bit, TTL 7–30 ngày)** lưu hash `SHA-256` trong DB, trả về qua **`HttpOnly; Secure; SameSite=Lax` Cookie**.
+- **Đăng nhập (`POST /api/v1/auth/login`):** Chống brute-force (khóa tạm 15 phút sau 5 lần sai liên tiếp, trả `423 Locked` RFC 7807 kèm header `Retry-After` & `lockedUntil`, tự reset bộ đếm khi hết hạn khóa hoặc đăng nhập thành công; trả `remainingAttempts` khi sai `< 5` lần) kết hợp **Rate Limiting (`AuthRateLimiterService`)** ưu tiên Redis Lua atomic script và tự fallback in-memory (trả `429 Too Many Requests` kèm `Retry-After`). Phát hành **JWT Access Token (`RS256`, TTL 15 phút)** lưu in-memory trên Frontend (kèm claims `companyId`/`companyStatus` nếu sở hữu công ty) và **Refresh Token (256-bit, TTL 7–30 ngày)** lưu hash `SHA-256` trong DB, trả về qua **`HttpOnly; Secure; SameSite=Lax` Cookie**.
 - **Refresh Token Rotation & Reuse Detection (`POST /api/v1/auth/refresh`):** Xoay vòng Refresh Token mỗi lần làm mới; nếu phát hiện token cũ bị dùng lại, lập tức thu hồi toàn bộ `token_family_id`. Hỗ trợ `logout` và `logout-all`.
 
 #### `FR-02` — Đăng ký & Đăng nhập Kết hợp OAuth2 (Google & GitHub) *(P0)*
 - Dùng **OAuth2 Authorization Code Flow + PKCE + `state`** qua `/oauth2/authorization/{google|github}`.
 - **Account Linking thông minh:** Tự đăng nhập nếu đã liên kết; tự **liên kết vào user hiện tại** nếu trùng email và IdP xác nhận `email_verified = true`; tự **tạo tài khoản mới** nếu email chưa tồn tại.
-- **One-Time Exchange Code:** Đặt Refresh Token trong `HttpOnly` Cookie và redirect về Frontend kèm mã đổi 1 lần (`TTL 60s`) để đổi lấy JWT Access Token qua `POST /api/v1/auth/oauth2/exchange` (không gắn JWT lên URL). Cho phép user OAuth2 đặt thêm mật khẩu cục bộ sau này (`POST /api/v1/auth/password/set`).
+- **One-Time Exchange Code:** Đặt Refresh Token trong `HttpOnly` Cookie và redirect về Frontend kèm mã đổi 1 lần (`TTL 60s`) để đổi lấy JWT Access Token qua `POST /api/v1/auth/oauth2/exchange` (không gắn JWT lên URL). Cho phép user OAuth2 thuần đặt thêm mật khẩu cục bộ qua `POST /api/v1/auth/password/set` (trả `AuthUserDto` đã bổ sung `LOCAL` vào `providers`, trả `409 Conflict` `password-already-set` nếu tài khoản đã có mật khẩu cục bộ).
 
 #### `FR-02B` — Onboarding Lần Đầu Đăng Nhập (Chọn Vị trí & Ngôn ngữ Ôn tập) *(P0)*
 - **Kích hoạt tự động:** Ngay sau lần đăng nhập đầu tiên thành công (Email/Password, Google/GitHub OAuth2 hoặc chế độ Khách/Demo) khi trạng thái `onboarding_completed = false`, hệ thống hiển thị màn hình **Thiết lập mục tiêu ôn tập**.
@@ -187,7 +187,8 @@ Vì **Judge0 CE chỉ chạy biên dịch theo từng lượt (`one-shot/batch`)
 - **Đổi mật khẩu (`POST /api/v1/users/me/password`):** Hiển thị trạng thái liên kết đăng nhập (`LOCAL`, `GOOGLE`, `GITHUB`), yêu cầu xác thực mật khẩu hiện tại, kiểm tra 4 tiêu chí mật khẩu mạnh (`≥ 8` ký tự, chữ hoa/thường/số), băm lại bằng BCrypt/Argon2id và thu hồi các Refresh Token cũ trên thiết bị khác.
 
 #### `FR-03` — Xác thực Tập trung tại Gateway, RBAC 3 Vai trò & Chống IDOR *(P0)*
-- API Gateway strip mọi header `X-User-*` từ ngoài vào, verify JWT bằng **JWKS** (`/.well-known/jwks.json`), rồi bơm `X-User-Id`, `X-User-Roles`, `X-Company-Id` xuống downstream services.
+- API Gateway strip mọi header `X-User-*` và `X-Company-*` từ ngoài vào, verify JWT bằng **JWKS** (`/.well-known/jwks.json`), rồi bơm `X-User-Id`, `X-User-Email`, `X-User-Roles`, `X-Company-Id`, `X-Company-Status` xuống downstream services.
+- **Đăng ký & Xác minh Doanh nghiệp (`auth.companies`):** Đăng ký `ROLE_RECRUITER` tự khởi tạo bản ghi công ty `PENDING`; `ROLE_LEARNER` có thể gửi/cập nhật hồ sơ doanh nghiệp qua `POST /api/v1/users/me/company` (tự nâng lên `ROLE_RECRUITER` + trả JWT mới chứa `companyId`), tra cứu qua `GET /api/v1/users/me/company`, và chỉ `ROLE_ADMIN` mới được duyệt `VERIFIED`/`REJECTED` qua `PATCH /api/v1/auth/companies/{companyId}/verification` (`@PreAuthorize("hasRole('ADMIN')")`, RFC 7807 `403`).
 - Phân quyền chặt giữa `ROLE_LEARNER`, `ROLE_RECRUITER` (chỉ quản lý bộ đề & ứng viên thuộc `company_id` của mình), và `ROLE_ADMIN`; kiểm tra quyền sở hữu ở mọi truy vấn để chống IDOR.
 
 ---
@@ -420,6 +421,20 @@ flowchart LR
 
 ---
 
+### Module I: Đánh Giá Công Ty & Trải Nghiệm Phỏng Vấn (`FR-29` — `P3`)
+
+- **Phạm vi hiện tại:** Đã triển khai **bản Frontend Demo thuần** trên cổng `5173` (dùng chung cho cả 3 vai trò `ROLE_LEARNER`, `ROLE_RECRUITER`, `ROLE_ADMIN`, đồng bộ cục bộ qua `localStorage` `fs_company_reviews_demo_v1`, chưa gọi API hoặc lưu PostgreSQL).
+- **Chức năng chi tiết (`FR-29`):**
+  - **Thư mục doanh nghiệp & lọc nhanh:** Tìm theo tên công ty, ngành, công nghệ (`Java`, `React`,...) và mức sao tối thiểu.
+  - **Điểm tổng hợp & 4 tiêu chí con:** Điểm trung bình `1–5` sao, thanh phân bổ `5 -> 1` sao bấm lọc trực tiếp, `% khuyên ứng tuyển`, và 4 tiêu chí (*Quy trình phỏng vấn*, *Chất lượng kỹ thuật*, *Môi trường & văn hóa*, *Lương & phúc lợi*).
+  - **Biểu mẫu đánh giá có cấu trúc:** Tách riêng *Ưu điểm*, *Điểm cần cải thiện*, *Lời khuyên phỏng vấn*, chọn mối quan hệ (*Ứng viên phỏng vấn / Nhân sự hiện tại / Cựu nhân sự*), nhãn xác minh mô phỏng (*Xác minh CV / Làm việc*, *Đã tham gia phỏng vấn*, *Cộng đồng*) và tùy chọn đăng ẩn danh.
+  - **Thảo luận & phân quyền 3 vai trò:** Nút *Hữu ích*, luồng bình luận lồng nhau theo từng bài đánh giá; `ROLE_RECRUITER` được phép **phản hồi chính thức** (không được tự xóa đánh giá); `ROLE_ADMIN` có quyền **Ẩn kiểm duyệt / Hiển thị lại**.
+- **Đánh giá thực tế:**
+  - *Điểm hay:* Bổ sung góc nhìn thực tiễn trước khi ứng viên nộp CV (độ sát đề, tốc độ phản hồi HR, văn hóa kỹ thuật); thiết kế nhãn xác minh và phản hồi hai chiều giúp hạn chế cảm tính.
+  - *Điểm dở / Rủi ro:* Dễ gặp *cold-start* (trống dữ liệu khi chưa có cộng đồng thật), rủi ro review ảo / seeding / trả đũa cá nhân hoặc khiếu nại pháp lý, và nguy cơ ứng viên chép nguyên đề `PRIVATE_INVITE` vào phần bình luận. Nên ưu tiên **`P3`** (chỉ làm Backend sau khi nền tảng tự học & phỏng vấn AI có lượng người dùng thật).
+
+---
+
 ## 4. Thiết Kế Dữ Liệu & Giao Diện Tích Hợp
 
 ### 4.1. Mô hình Cơ sở Dữ liệu trên Supabase (6 Schemas — Schema-per-Service)
@@ -615,8 +630,8 @@ Tất cả REST API tuân thủ **Richardson Maturity Level 2** và chuẩn lỗ
 | `auth-service` | `POST /api/v1/auth/register` · `/login` · `/refresh` · `/logout` | Public / Cookie | Đăng ký, đăng nhập JWT `RS256`, Refresh Token Rotation & đăng xuất. |
 | `auth-service` | `GET /oauth2/authorization/{google\|github}` · `POST /api/v1/auth/oauth2/exchange` | Public | Luồng OAuth2 + PKCE và đổi `one_time_code` lấy JWT. |
 | `auth-service` | `GET /.well-known/jwks.json` · `GET /api/v1/auth/me` · `GET/PUT /api/v1/users/me/preferences` | Public / Auth | Public key JWKS cho Gateway, hồ sơ người dùng & lưu lựa chọn Onboarding (`target_role`, `preferred_languages`, `target_level`). |
-| `auth-service` | `GET/PATCH /api/v1/users/me/profile` · `POST/DELETE /api/v1/users/me/avatar` · `POST /password` | Auth | Xem và cập nhật thông tin hồ sơ (`full_name`, `headline`, `bio`, `github_url`, `linkedin_url`), **upload/xóa ảnh đại diện qua Cloudinary CDN** (`multipart/form-data`, không lưu Base64) & đổi mật khẩu (được API Gateway ưu tiên định tuyến về `auth-service` trước `progress-service`). |
-| `auth-service` | `POST /api/v1/companies/register` · `GET/PATCH /api/v1/admin/companies/{id}/verify` | Auth / `ADMIN` | Đăng ký doanh nghiệp (`ROLE_RECRUITER`) và Admin duyệt xác minh. |
+| `auth-service` | `GET/PATCH /api/v1/users/me/profile` · `POST/DELETE /api/v1/users/me/avatar` · `POST /password` · `POST /api/v1/auth/password/set` | Auth | Xem/cập nhật hồ sơ, upload/xóa ảnh đại diện qua Cloudinary CDN, đổi mật khẩu cục bộ, hoặc **đặt mật khẩu lần đầu cho tài khoản OAuth2 thuần** (`409` nếu đã có mật khẩu `LOCAL`). |
+| `auth-service` | `GET/POST /api/v1/users/me/company` · `PATCH /api/v1/auth/companies/{companyId}/verification` | Auth / `ADMIN` | Tra cứu, đăng ký/nâng cấp hồ sơ doanh nghiệp (`PENDING`, trả JWT mới kèm `companyId`) và Admin xác minh `VERIFIED`/`REJECTED` (`403` RFC 7807 nếu không phải Admin). |
 | `auth-service` | `GET /api/v1/admin/users` · `PATCH .../role` · `PATCH .../status` · `POST .../logout-all` · `GET /api/v1/admin/audit-logs` | `ADMIN` | Quản trị tài khoản, phân quyền RBAC (chặn tự hạ quyền / khóa Admin cuối), khóa/mở khóa, ép đăng xuất và tra cứu Audit Log. |
 | `content-service` | `GET /api/v1/tracks` · `/courses?category=ROLE\|LANGUAGE&role=&language=&level=&q=` · `/courses/{slug}` · `/lessons/{slug}` · `/lessons/{slug}/exercises` · `POST /api/v1/knowledge-sync` | Public / `ADMIN` | Tra cứu Khóa ôn đã `PUBLISHED` (Vị trí/Ngôn ngữ/Cấp độ & `COMPANY_PUBLIC`), Giáo trình, bài học KB, danh sách **21 bài tập theo bài ôn** và đồng bộ tự động `knowledge-base/`. |
 | `content-service` | `GET/POST/PUT/DELETE /api/v1/admin/courses/**` · `PUT .../curriculum` · `GET/POST/PUT/DELETE /api/v1/admin/lessons/**` · `/exercises/**` | `ADMIN` | CMS Quản lý Khóa học (`DRAFT/PUBLISHED/ARCHIVED`), sắp xếp giáo trình, biên soạn Bài đọc + Video + Starter Files + Quiz (`ADMIN_MANAGED`) và Reset từ KB. |
@@ -704,8 +719,24 @@ sequenceDiagram
 | **Phase 2B: API Quản trị & Cổng Admin (`frontend/src/admin/` `:5173`)** | 1) Xây dựng **Admin APIs** trên `auth-service` (`FR-26`: CRUD/RBAC users, khóa/mở khóa, force logout, audit logs, duyệt `company_hiring_profiles`) và `content-service` (`FR-27`, `FR-28`: CMS Khóa học `DRAFT/PUBLISHED/ARCHIVED`, nguồn kép `KB_SYNC`/`ADMIN_MANAGED`, Curriculum & Exercise/Quiz Builder).<br>2) Nối giao diện **`frontend/src/admin/`** (đã hợp nhất vào `:5173`) sang gọi API thật thay cho state demo. | 🟡 Đã có UI Demo `:5173`, chờ nối Backend API |
 | **Phase 3: Ngân hàng Đề thi (3 Kênh) + DevOps PTY Lab & IDE Nâng cao** | 1) Triển khai Backend **Module Ngân hàng Đề Phỏng vấn & AI Screening** (`PRIVATE_INVITE`, `PUBLIC_CHALLENGE`, `COMMUNITY_PACK`, Custom Rubric, Hidden Tests, Integrity Signals & Recruiter Dashboard — UI demo đã sẵn sàng).<br>2) Dựng **DevOps Interactive Terminal (`xterm.js` + `docker-java`/Sysbox + `hadolint`/`actionlint`/`nektos/act`)** với chấm bài qua `docker exec` verification scripts.<br>3) Nâng cấp **Monaco Editor** & bổ sung **Sandpack / WebContainers** Live Preview React. | ⚪ Kế hoạch |
 | **Phase 4: Voice Interview, Analytics & Cloud Deploy** | Voice Mode (STT/TTS), Skill Radar Dashboard, Email thông báo lời mời phỏng vấn tự động, Langfuse Tracing & CI/CD Deploy. | ⚪ Kế hoạch |
+| **Phase 5: Đánh giá Công ty & Cộng đồng (`FR-29` — `P3`)** | Chuyển bản Demo UI `CompanyReviewsView` sang Backend thật (`company_reviews`, `review_comments`, `review_helpful_votes`), xác minh phỏng vấn/CV ẩn danh, anti-spam rate limit và hàng đợi kiểm duyệt vi phạm / chống lộ đề `PRIVATE_INVITE`. | 🟡 Đã có Demo UI `:5173`, Backend để `P3` |
 
-> **Quy ước kỹ thuật & Kịch bản Kiểm thử liên quan:** Xem [`AGENTS.md`](../AGENTS.md), [`CHANGELOG.md`](./CHANGELOG.md) và [`DEMO_SEED_GUIDE.md`](./DEMO_SEED_GUIDE.md).
+### 6.2. Đánh Giá Điểm Hay, Điểm Dở & Mức Độ Ưu Tiên Từng Chức Năng (`P0`–`P3`)
+
+| Nhóm chức năng | Mã SRS | Ưu tiên | Điểm hay | Điểm dở / Rủi ro |
+| :--- | :--- | :---: | :--- | :--- |
+| **Xác thực JWT RS256, OAuth2, Onboarding & Hồ sơ** | `FR-01`..`FR-03` | **`P0`** | Đã hoàn thành **100%**: `RS256` + Rotation, đặt mật khẩu cho user OAuth2 thuần, `auth.companies` (`PENDING -> VERIFIED` + `X-Company-Id`), khóa brute-force `423` + `Retry-After` & Redis/fallback Rate Limit `429`. | Cấu hình `.env` OAuth2 redirect URI vẫn cần khớp Google/GitHub Console; nên bật Redis thật khi chạy multi-instance. |
+| **Khóa ôn, Course Player & Knowledge Base** | `FR-04`..`FR-06` | **`P0`** | Lộ trình học rõ ràng, Markdown phân cấp `Beginner -> Expert`, Left Drawer tối ưu không gian code. | Chưa có Full-text / `pgvector` search; đồng bộ `.docx` tự động chưa hoàn tất. |
+| **Web IDE, Monaco, Judge0 & SQL/Linux Sandbox** | `FR-07`..`FR-10B` | **`P0`** *(PTY: `P2`)* | Monaco IntelliSense thật, SQL chạy H2 PG trong RAM, JS/TS Web Worker không tốn server. | Judge0 Docker vướng cgroups trên WSL2; Sysbox PTY nặng hạ tầng & phức tạp bảo mật (nên giữ `P2`). |
+| **Hạ tầng Spring Cloud, Gateway & CI/CD** | `FR-25` | **`P0`** *(CD/RL: `P1`)* | Schema-per-Service rõ ràng, Gateway strip `X-User-*`, có chế độ chạy gộp 1 JVM `bootRun`. | Nhiều module nặng RAM khi dev local; Redis Rate Limit và CD cloud chưa chạy thật. |
+| **Tiến độ, Quiz, Ghi chú & Flashcards SM-2** | `FR-11`..`FR-13` | **`P1`** | Khép kín chu trình học tập và nhắc ôn dài hạn theo đường cong quên. | Backend hiện lưu `ConcurrentHashMap` (mất dữ liệu khi restart, chưa tách theo `X-User-Id`). |
+| **Phỏng vấn AI (`RAG` + `@Tool`) & `FR-18B`** | `FR-14`..`FR-19` | **`P1`** *(Voice: `P2`)* | Tạo khác biệt lớn nhất: AI chấm code thật qua Judge0, trích dẫn KB, định vị Level riêng tư (`OWNER_ONLY`). | Chưa dựng `interview-service`; tốn token LLM, rủi ro prompt injection; Voice STT/TTS không thiết yếu (`P2`). |
+| **Cổng Quản trị CMS (`frontend/src/admin/`)** | `FR-26`..`FR-28` | **`P1`** | Gộp `:5173` tải lười, nguồn kép `KB_SYNC`/`ADMIN_MANAGED` chống ghi đè, 2 tab duyệt tách bạch. | Chưa nối `/api/v1/admin/**` và bảng `auth.admin_audit_logs` thật; đòi hỏi kiểm tra `@PreAuthorize` chặt. |
+| **Video Media & Streaming Metadata** | `FR-24` | **`P2`** | Có sẵn khung chờ Video, dễ gắn YouTube/HLS nâng trải nghiệm học. | Backend đang lưu RAM; tự host video tốn băng thông lớn hơn nhúng ngoài. |
+| **Ngân hàng Đề Doanh nghiệp & AI Screening** | `FR-20`..`FR-23` | **`P2`** | Mô hình 3 kênh bảo vệ đề riêng tư, Recruiter Portal đã có Demo UI 5 trang. | Khó *cold-start* B2B (cần công ty thật tham gia); yêu cầu lọc DTO chống lộ đề cực chặt. |
+| **Đánh giá Công ty 1–5 sao, Xác minh CV & Bình luận** | `FR-29` | **`P3`** | Minh bạch quy trình tuyển dụng & văn hóa kỹ thuật; có nhãn xác minh, ẩn danh và phản hồi 2 chiều. | *Cold-start* cộng đồng, rủi ro seeding/review ảo/pháp lý và lộ đề `PRIVATE_INVITE` trong bình luận; chỉ nên làm Backend khi đã có người dùng thật. |
+
+> **Quy ước kỹ thuật & Kịch bản Kiểm thử liên quan:** Xem [`AGENTS.md`](../AGENTS.md), [`CHANGELOG.md`](./CHANGELOG.md), [`PROJECT_PLAN.md`](./PROJECT_PLAN.md) và [`DEMO_SEED_GUIDE.md`](./DEMO_SEED_GUIDE.md).
 
 ---
 

@@ -4,6 +4,50 @@ Tài liệu này theo dõi toàn bộ lịch sử thay đổi thiết kế và m
 
 ---
 
+## [v0.24.0] - 2026-12-23 — Hoàn Thiện 100% Phân Hệ 1 (`FR-01`..`FR-03`): OAuth2 Set Password, Doanh Nghiệp `PENDING -> VERIFIED`, Lockout Reset & Redis Rate Limit
+
+### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #26)
+- Đóng toàn bộ các hạng mục tồn đọng của **Phân hệ 1 (Xác thực, OAuth2, Onboarding & Hồ sơ)** trong [`docs/PROJECT_PLAN.md`](./PROJECT_PLAN.md) (`90%` -> **`100%`**) để nền tảng `P0` vận hành an toàn và khép kín trên cả Backend lẫn Frontend.
+- Thiết kế **Redis + automatic in-memory fallback** (`AuthRateLimiterService`) với Lua script atomic (`INCR` + `EXPIRE` + `TTL`) và `management.health.redis.enabled=false` để đảm bảo dev local/H2 vẫn chạy mượt khi Redis chưa bật, đồng thời kích hoạt khóa phân tán ngay khi Redis sẵn sàng.
+
+### ✨ Các thành phần thêm mới & cập nhật (Added / Changed)
+1. **Đặt mật khẩu cục bộ cho tài khoản OAuth2 thuần (`POST /api/v1/auth/password/set`):**
+   - Cập nhật [`AuthApplicationService.java`](../backend/auth-service/src/main/java/com/study/fullstack/auth/service/AuthApplicationService.java) và [`AuthRestController.java`](../backend/auth-service/src/main/java/com/study/fullstack/auth/controller/AuthRestController.java): chặn `409 Conflict` (`password-already-set`) nếu tài khoản đã có mật khẩu `LOCAL`, trả `AuthUserDto` đã bổ sung `"LOCAL"` vào `providers`.
+   - Đấu nối Frontend (`setPassword` trong [`authService.ts`](../frontend/src/services/authService.ts), [`AuthContext.tsx`](../frontend/src/context/AuthContext.tsx), tab *Bảo mật & mật khẩu* của [`ProfileSettingsView.tsx`](../frontend/src/components/ProfileSettingsView.tsx) hiển thị form *"Đặt mật khẩu cục bộ"* khi `!providers.includes('LOCAL')`).
+2. **Luồng Đăng ký, Nâng cấp & Xác minh Doanh nghiệp (`auth.companies`):**
+   - Thêm [`CompanyEntity.java`](../backend/auth-service/src/main/java/com/study/fullstack/auth/entity/CompanyEntity.java) & [`CompanyJpaRepository.java`](../backend/auth-service/src/main/java/com/study/fullstack/auth/repository/CompanyJpaRepository.java), seed tự động `VietFin Tech` (`VERIFIED`) trong [`AuthDemoDataInitializer.java`](../backend/auth-service/src/main/java/com/study/fullstack/auth/config/AuthDemoDataInitializer.java).
+   - Tự tạo bản ghi `PENDING` khi đăng ký `ROLE_RECRUITER`; bổ sung `GET/POST /api/v1/users/me/company` (nâng cấp `ROLE_LEARNER` -> `ROLE_RECRUITER`, cấp lại JWT mang claims `companyId`/`companyStatus`) và `PATCH /api/v1/auth/companies/{companyId}/verification` (`@PreAuthorize("hasRole('ADMIN')")` + RFC 7807 `403`).
+   - Cập nhật [`JwtGatewayGlobalFilter.java`](../backend/gateway-service/src/main/java/com/study/fullstack/gateway/security/JwtGatewayGlobalFilter.java) strip & bơm `X-Company-Id`, `X-Company-Status`; thêm route `/api/v1/users/me/company` về `auth-service` trong [`gateway-service/application.yml`](../backend/gateway-service/src/main/resources/application.yml).
+   - Bổ sung input *Tên miền doanh nghiệp* trong [`AuthPage.tsx`](../frontend/src/pages/AuthPage.tsx) và tab **Doanh nghiệp** trong [`ProfileSettingsView.tsx`](../frontend/src/components/ProfileSettingsView.tsx).
+3. **Brute-Force Lockout (`423`) & Redis/Fallback Rate Limit (`429`):**
+   - Bổ sung `retryAfterSeconds` + `extraProperties` vào [`AuthProblemException.java`](../backend/auth-service/src/main/java/com/study/fullstack/auth/exception/AuthProblemException.java) và header `Retry-After` trong [`AuthExceptionHandler.java`](../backend/auth-service/src/main/java/com/study/fullstack/auth/exception/AuthExceptionHandler.java).
+   - Sửa lỗi reset bộ đếm sau khi `locked_until` hết hạn trong `AuthApplicationService.login`, trả `remainingAttempts` khi sai `< 5` lần và `423 Locked` + `Retry-After` + `lockedUntil` khi khóa.
+   - Tạo [`AuthRateLimiterService.java`](../backend/auth-service/src/main/java/com/study/fullstack/auth/service/AuthRateLimiterService.java) bảo vệ `/login` & `/register`; thêm cấu hình mẫu vào [`.env.example`](../.env.example), [`libs.versions.toml`](../backend/gradle/libs.versions.toml) và các `application.yml`.
+4. **Kiểm thử & Tài liệu:**
+   - Mở rộng [`AuthFlowIntegrationTest.java`](../backend/auth-service/src/test/java/com/study/fullstack/auth/AuthFlowIntegrationTest.java) thêm 4 bài test tích hợp (OAuth2 setPassword, Recruiter/Learner company upgrade & Admin verify, brute-force expiry reset, rate limit `429` + `Retry-After`); cập nhật [`UnifiedBackendIntegrationTest.java`](../backend/src/test/java/com/study/fullstack/UnifiedBackendIntegrationTest.java).
+   - Cập nhật [`docs/PROJECT_PLAN.md`](./PROJECT_PLAN.md) (`Phân hệ 1 -> 100%`) và [`docs/SRS.md`](./SRS.md) (`v2.13.0`).
+
+---
+
+## [v0.23.0] - 2026-12-23 — Demo UI Đánh Giá Công Ty (`FR-29`) & Bổ Sung Điểm Hay/Dở + Ưu Tiên (`P0`–`P3`)
+
+### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #25)
+- Bổ sung góc nhìn minh bạch về quy trình phỏng vấn, chất lượng kỹ thuật, văn hóa và tốc độ phản hồi HR trước khi người học nộp CV thông qua tính năng **Đánh giá Công ty 1–5 sao, xác minh CV/phỏng vấn & bình luận** (`FR-29`).
+- Theo yêu cầu, hiện tại chỉ triển khai **bản Frontend Demo thuần** (không gọi API / Backend, dùng chung `localStorage` `fs_company_reviews_demo_v1` trên cổng `5173`) để kiểm thử trải nghiệm trên cả 3 vai trò trước khi quyết định đầu tư Backend.
+- Rà soát và xếp hạng **mức độ ưu tiên (`P0` -> `P3`)** kèm **Điểm hay / Điểm dở (Trade-offs)** cho toàn bộ 10 phân hệ chức năng để tránh đầu tư dàn trải vào các tính năng phụ thuộc cộng đồng (*cold-start*) trước khi hoàn thiện MVP lõi.
+
+### ✨ Các thành phần thêm mới & cập nhật (Added / Changed)
+1. **Frontend Demo Đánh giá Công ty (`FR-29` — `P3`):**
+   - Tạo [`companyReviewsDemo.ts`](../frontend/src/data/companyReviewsDemo.ts) (4 công ty, 8 đánh giá 2–5 sao, hàm tính điểm trung bình, phân bổ sao, `% khuyên ứng tuyển` và đồng bộ `localStorage`).
+   - Tạo [`CompanyReviewsView.tsx`](../frontend/src/components/CompanyReviewsView.tsx), [`CompanyReviewsPage.tsx`](../frontend/src/pages/CompanyReviewsPage.tsx) và [`companyReviews.css`](../frontend/src/components/companyReviews.css) hỗ trợ Sáng/Tối, lọc sao/nguồn xác minh, đăng ẩn danh, bình luận thảo luận, nút *Hữu ích*, *Phản hồi đại diện công ty* (`ROLE_RECRUITER`) và *Ẩn kiểm duyệt / Hiển thị lại* (`ROLE_ADMIN`).
+   - Đấu nối vào cả 3 cổng trên `:5173`: [`LeftNavDrawer.tsx`](../frontend/src/components/layout/LeftNavDrawer.tsx) / [`StudioNavbar.tsx`](../frontend/src/components/layout/StudioNavbar.tsx) / [`App.tsx`](../frontend/src/App.tsx), [`RecruiterShell.tsx`](../frontend/src/recruiter/components/RecruiterShell.tsx) / [`RecruiterPortalApp.tsx`](../frontend/src/recruiter/RecruiterPortalApp.tsx), và [`AdminShell.tsx`](../frontend/src/admin/components/AdminShell.tsx) / [`AdminConsoleApp.tsx`](../frontend/src/admin/AdminConsoleApp.tsx).
+2. **Đồng bộ Tài liệu, Đánh giá Điểm hay/Dở & Ưu tiên (`P0`–`P3`):**
+   - Cập nhật [`docs/PROJECT_PLAN.md`](./PROJECT_PLAN.md) (10 phân hệ, thêm cột ưu tiên `P0`–`P3`, bảng Điểm hay/Điểm dở & lý do ưu tiên, Phân hệ 10 và Giai đoạn 6).
+   - Cập nhật [`docs/SRS.md`](./SRS.md) (`v2.11.0` -> **`v2.12.0`**, thêm Module I `FR-29`, Phase 5 và mục `6.2`).
+   - Cập nhật [`docs/DEMO_SEED_GUIDE.md`](./DEMO_SEED_GUIDE.md) (Kịch bản kiểm thử số 9), [`docs/README.md`](./README.md) và [`AGENTS.md`](../AGENTS.md).
+
+---
+
 ## [v0.22.0] - 2026-12-15 — Hợp Nhất Cổng Admin Về Port `5173` & Demo UI Vai Trò Nhà Tuyển Dụng (`ROLE_RECRUITER`)
 
 ### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #24)
