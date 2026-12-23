@@ -3,6 +3,7 @@ package com.study.fullstack.auth.controller;
 import com.study.fullstack.auth.config.AuthProperties;
 import com.study.fullstack.auth.model.AuthDtos.*;
 import com.study.fullstack.auth.service.AuthApplicationService;
+import com.study.fullstack.auth.service.AuthRateLimiterService;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -10,6 +11,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
@@ -22,10 +24,16 @@ import java.util.UUID;
 public class AuthRestController {
 
     private final AuthApplicationService authService;
+    private final AuthRateLimiterService rateLimiterService;
     private final AuthProperties properties;
 
-    public AuthRestController(AuthApplicationService authService, AuthProperties properties) {
+    public AuthRestController(
+            AuthApplicationService authService,
+            AuthRateLimiterService rateLimiterService,
+            AuthProperties properties
+    ) {
         this.authService = authService;
+        this.rateLimiterService = rateLimiterService;
         this.properties = properties;
     }
 
@@ -35,6 +43,7 @@ public class AuthRestController {
             HttpServletRequest servletRequest,
             HttpServletResponse servletResponse
     ) {
+        rateLimiterService.checkRegisterLimit(resolveClientIp(servletRequest));
         IssuedSession session = authService.register(
                 request,
                 servletRequest.getHeader(HttpHeaders.USER_AGENT)
@@ -51,6 +60,7 @@ public class AuthRestController {
             HttpServletRequest servletRequest,
             HttpServletResponse servletResponse
     ) {
+        rateLimiterService.checkLoginLimit(resolveClientIp(servletRequest), request.email());
         IssuedSession session = authService.login(
                 request,
                 servletRequest.getHeader(HttpHeaders.USER_AGENT)
@@ -106,12 +116,28 @@ public class AuthRestController {
     }
 
     @PostMapping("/password/set")
-    public ResponseEntity<Void> setPassword(
+    public ResponseEntity<AuthUserDto> setPassword(
             @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody SetPasswordRequest request
     ) {
-        authService.setPassword(UUID.fromString(jwt.getSubject()), request);
-        return ResponseEntity.noContent().build();
+        return ResponseEntity.ok(authService.setPassword(UUID.fromString(jwt.getSubject()), request));
+    }
+
+    @PatchMapping("/companies/{companyId}/verification")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<CompanySummaryDto> verifyCompany(
+            @PathVariable UUID companyId,
+            @Valid @RequestBody VerifyCompanyRequest request
+    ) {
+        return ResponseEntity.ok(authService.verifyCompany(companyId, request));
+    }
+
+    private String resolveClientIp(HttpServletRequest request) {
+        String forwarded = request.getHeader("X-Forwarded-For");
+        if (forwarded != null && !forwarded.isBlank()) {
+            return forwarded.split(",", 2)[0].trim();
+        }
+        return request.getRemoteAddr() != null ? request.getRemoteAddr() : "unknown";
     }
 
     private void attachRefreshCookie(HttpServletResponse response, String token, long maxAgeSeconds) {

@@ -2,6 +2,9 @@ package com.study.fullstack.auth.controller;
 
 import com.study.fullstack.auth.model.AuthDtos.AuthUserDto;
 import com.study.fullstack.auth.model.AuthDtos.ChangePasswordRequest;
+import com.study.fullstack.auth.model.AuthDtos.CompanyRegistrationRequest;
+import com.study.fullstack.auth.model.AuthDtos.CompanySummaryDto;
+import com.study.fullstack.auth.model.AuthDtos.CompanyUpgradeResponse;
 import com.study.fullstack.auth.model.AuthDtos.LearnerPreferencesDto;
 import com.study.fullstack.auth.model.AuthDtos.UpdatePreferencesRequest;
 import com.study.fullstack.auth.model.AuthDtos.UpdateProfileRequest;
@@ -78,5 +81,20 @@ public class UserProfileRestController {
             @Valid @RequestBody UpdatePreferencesRequest request
     ) {
         return ResponseEntity.ok(authService.savePreferences(UUID.fromString(jwt.getSubject()), request));
+    }
+
+    @GetMapping("/company")
+    public ResponseEntity<CompanySummaryDto> getMyCompany(@AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok(authService.getMyCompany(UUID.fromString(jwt.getSubject())));
+    }
+
+    @PostMapping("/company")
+    public ResponseEntity<CompanyUpgradeResponse> registerOrUpdateMyCompany(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody CompanyRegistrationRequest request
+    ) {
+        return ResponseEntity.ok(
+                authService.registerOrUpdateMyCompany(UUID.fromString(jwt.getSubject()), request)
+        );
     }
 }

@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Size;
 
+import java.time.Instant;
 import java.util.List;
 
 public final class AuthDtos {
@@ -26,8 +27,12 @@ public final class AuthDtos {
             String password,
 
             String role,
-            String companyName
+            String companyName,
+            String companyDomain
     ) {
+        public RegisterRequest(String fullName, String email, String password, String role, String companyName) {
+            this(fullName, email, password, role, companyName, null);
+        }
     }
 
     public record LoginRequest(
@@ -113,6 +118,43 @@ public final class AuthDtos {
     ) {
     }
 
+    public record CompanyRegistrationRequest(
+            @NotBlank(message = "Tên doanh nghiệp không được để trống.")
+            @Size(min = 2, max = 200, message = "Tên doanh nghiệp phải từ 2 đến 200 ký tự.")
+            String name,
+
+            @NotBlank(message = "Tên miền doanh nghiệp không được để trống.")
+            @Size(min = 3, max = 150, message = "Tên miền doanh nghiệp phải từ 3 đến 150 ký tự.")
+            String domain,
+
+            @Size(max = 500, message = "Đường dẫn logo không được vượt quá 500 ký tự.")
+            String logoUrl
+    ) {
+    }
+
+    public record VerifyCompanyRequest(
+            @NotBlank(message = "Trạng thái xác minh không được để trống.")
+            String status
+    ) {
+    }
+
+    public record CompanySummaryDto(
+            String id,
+            String name,
+            String domain,
+            String logoUrl,
+            String verificationStatus,
+            Instant verifiedAt,
+            Instant createdAt
+    ) {
+    }
+
+    public record CompanyUpgradeResponse(
+            CompanySummaryDto company,
+            AuthTokenResponse session
+    ) {
+    }
+
     public record AuthUserDto(
             String id,
             String email,
@@ -124,7 +166,10 @@ public final class AuthDtos {
             String linkedinUrl,
             List<String> roles,
             List<String> providers,
-            String companyName
+            String companyName,
+            String companyId,
+            String companyDomain,
+            String companyVerificationStatus
     ) {
     }
 

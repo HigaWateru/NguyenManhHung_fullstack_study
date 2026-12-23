@@ -1,6 +1,7 @@
 package com.study.fullstack.auth.service;
 
 import com.study.fullstack.auth.config.AuthProperties;
+import com.study.fullstack.auth.entity.CompanyEntity;
 import com.study.fullstack.auth.entity.LearnerPreferenceEntity;
 import com.study.fullstack.auth.entity.OAuth2AccountEntity;
 import com.study.fullstack.auth.entity.OAuth2ExchangeCodeEntity;
@@ -8,6 +9,7 @@ import com.study.fullstack.auth.entity.RefreshTokenEntity;
 import com.study.fullstack.auth.entity.UserEntity;
 import com.study.fullstack.auth.exception.AuthProblemException;
 import com.study.fullstack.auth.model.AuthDtos.*;
+import com.study.fullstack.auth.repository.CompanyJpaRepository;
 import com.study.fullstack.auth.repository.LearnerPreferenceJpaRepository;
 import com.study.fullstack.auth.repository.OAuth2AccountJpaRepository;
 import com.study.fullstack.auth.repository.OAuth2ExchangeCodeJpaRepository;
@@ -24,19 +26,19 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 @Service
 public class AuthApplicationService {
 
-    private static final int MAX_FAILED_ATTEMPTS = 5;
-    private static final long LOCK_DURATION_MINUTES = 15;
     private static final long OAUTH_EXCHANGE_TTL_SECONDS = 60;
     private static final int MAX_AVATAR_URL_LENGTH = 500;
     private static final List<String> ALLOWED_LEVELS = List.of("Fresher", "Junior", "Middle", "Senior");
 
     private final UserJpaRepository userRepository;
+    private final CompanyJpaRepository companyRepository;
     private final LearnerPreferenceJpaRepository preferenceRepository;
     private final OAuth2AccountJpaRepository oauth2AccountRepository;
     private final RefreshTokenJpaRepository refreshTokenRepository;
@@ -48,6 +50,7 @@ public class AuthApplicationService {
 
     public AuthApplicationService(
             UserJpaRepository userRepository,
+            CompanyJpaRepository companyRepository,
             LearnerPreferenceJpaRepository preferenceRepository,
             OAuth2AccountJpaRepository oauth2AccountRepository,
             RefreshTokenJpaRepository refreshTokenRepository,
@@ -58,6 +61,7 @@ public class AuthApplicationService {
             CloudinaryAvatarService cloudinaryAvatarService
     ) {
         this.userRepository = userRepository;
+        this.companyRepository = companyRepository;
         this.preferenceRepository = preferenceRepository;
         this.oauth2AccountRepository = oauth2AccountRepository;
         this.refreshTokenRepository = refreshTokenRepository;
@@ -87,6 +91,7 @@ public class AuthApplicationService {
                 : "ROLE_LEARNER";
 
         String companyName = null;
+        String resolvedCompanyDomain = null;
         if ("ROLE_RECRUITER".equals(normalizedRole)) {
             if (request.companyName() == null || request.companyName().trim().length() < 2) {
                 throw new AuthProblemException(
@@ -97,6 +102,22 @@ public class AuthApplicationService {
                 );
             }
             companyName = request.companyName().trim();
+            if (request.companyDomain() != null && !request.companyDomain().isBlank()) {
+                resolvedCompanyDomain = normalizeCompanyDomain(request.companyDomain());
+            } else {
+                int atIndex = normalizedEmail.indexOf('@');
+                resolvedCompanyDomain = atIndex >= 0
+                        ? normalizeCompanyDomain(normalizedEmail.substring(atIndex + 1))
+                        : "company.local";
+            }
+            if (companyRepository.findByDomainIgnoreCase(resolvedCompanyDomain).isPresent()) {
+                throw new AuthProblemException(
+                        HttpStatus.CONFLICT,
+                        "company-domain-already-registered",
+                        "Tên miền doanh nghiệp đã tồn tại",
+                        "Tên miền doanh nghiệp này đã được đăng ký trước đó. Vui lòng dùng tên miền khác hoặc liên hệ quản trị viên."
+                );
+            }
         }
 
         UserEntity user = new UserEntity();
@@ -107,6 +128,15 @@ public class AuthApplicationService {
         user.setCompanyName(companyName);
         user.setEmailVerified(false);
         user = userRepository.save(user);
+
+        if ("ROLE_RECRUITER".equals(normalizedRole)) {
+            CompanyEntity company = new CompanyEntity();
+            company.setName(companyName);
+            company.setDomain(resolvedCompanyDomain);
+            company.setVerificationStatus("PENDING");
+            company.setOwnerUser(user);
+            companyRepository.save(company);
+        }
 
         return createSession(user, UUID.randomUUID(), false, userAgent);
     }
@@ -123,34 +153,52 @@ public class AuthApplicationService {
                 ));
 
         Instant now = Instant.now();
-        if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(now)) {
-            throw new AuthProblemException(
-                    HttpStatus.LOCKED,
-                    "account-locked",
-                    "Tài khoản tạm khóa",
-                    "Tài khoản tạm khóa 15 phút do nhập sai mật khẩu quá 5 lần liên tiếp."
-            );
+        if (user.getLockedUntil() != null) {
+            if (user.getLockedUntil().isAfter(now)) {
+                long retryAfterSeconds = Math.max(1L, ChronoUnit.SECONDS.between(now, user.getLockedUntil()));
+                throw new AuthProblemException(
+                        HttpStatus.LOCKED,
+                        "account-locked",
+                        "Tài khoản tạm khóa",
+                        "Tài khoản tạm khóa " + properties.getLockDurationMinutes()
+                                + " phút do nhập sai mật khẩu quá " + properties.getMaxFailedAttempts()
+                                + " lần liên tiếp.",
+                        retryAfterSeconds,
+                        Map.of("lockedUntil", user.getLockedUntil().toString())
+                );
+            }
+            user.setFailedLoginAttempts(0);
+            user.setLockedUntil(null);
         }
 
+        int maxAttempts = Math.max(1, properties.getMaxFailedAttempts());
+        long lockMinutes = Math.max(1L, properties.getLockDurationMinutes());
         if (user.getPasswordHash() == null || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             int nextAttempts = user.getFailedLoginAttempts() + 1;
             user.setFailedLoginAttempts(nextAttempts);
-            if (nextAttempts >= MAX_FAILED_ATTEMPTS) {
-                user.setLockedUntil(now.plus(LOCK_DURATION_MINUTES, ChronoUnit.MINUTES));
+            if (nextAttempts >= maxAttempts) {
+                Instant lockedUntil = now.plus(lockMinutes, ChronoUnit.MINUTES);
+                user.setLockedUntil(lockedUntil);
                 userRepository.save(user);
                 throw new AuthProblemException(
                         HttpStatus.LOCKED,
                         "account-locked",
                         "Tài khoản tạm khóa",
-                        "Tài khoản tạm khóa 15 phút do nhập sai mật khẩu quá 5 lần liên tiếp."
+                        "Tài khoản tạm khóa " + lockMinutes
+                                + " phút do nhập sai mật khẩu quá " + maxAttempts + " lần liên tiếp.",
+                        lockMinutes * 60L,
+                        Map.of("lockedUntil", lockedUntil.toString())
                 );
             }
             userRepository.save(user);
+            int remainingAttempts = Math.max(0, maxAttempts - nextAttempts);
             throw new AuthProblemException(
                     HttpStatus.UNAUTHORIZED,
                     "invalid-credentials",
                     "Thông tin đăng nhập không hợp lệ",
-                    "Email hoặc mật khẩu không chính xác."
+                    "Email hoặc mật khẩu không chính xác.",
+                    null,
+                    Map.of("remainingAttempts", remainingAttempts)
             );
         }
 
@@ -314,12 +362,13 @@ public class AuthApplicationService {
         exchangeCodeRepository.save(codeEntity);
 
         UserEntity user = codeEntity.getUser();
-        String accessToken = jwtTokenService.issueAccessToken(user);
+        CompanyEntity company = findCompanyForUser(user.getId());
+        String accessToken = jwtTokenService.issueAccessToken(user, company);
         return new AuthTokenResponse(
                 accessToken,
                 "Bearer",
                 properties.getAccessTokenTtlSeconds(),
-                toUserDto(user)
+                toUserDto(user, company)
         );
     }
 
@@ -330,13 +379,122 @@ public class AuthApplicationService {
         return toUserDto(user);
     }
 
-    @Transactional
-    public void setPassword(UUID userId, SetPasswordRequest request) {
-        validatePasswordStrength(request.newPassword());
+    @Transactional(noRollbackFor = AuthProblemException.class)
+    public AuthUserDto setPassword(UUID userId, SetPasswordRequest request) {
         UserEntity user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", userId.toString()));
+        if (user.getPasswordHash() != null) {
+            throw new AuthProblemException(
+                    HttpStatus.CONFLICT,
+                    "password-already-set",
+                    "Tài khoản đã có mật khẩu cục bộ",
+                    "Tài khoản này đã kích hoạt mật khẩu cục bộ. Hãy sử dụng chức năng Đổi mật khẩu."
+            );
+        }
+        validatePasswordStrength(request.newPassword());
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
-        userRepository.save(user);
+        user.setFailedLoginAttempts(0);
+        user.setLockedUntil(null);
+        user = userRepository.save(user);
+        return toUserDto(user);
+    }
+
+    @Transactional(readOnly = true)
+    public CompanySummaryDto getMyCompany(UUID userId) {
+        CompanyEntity company = findCompanyForUser(userId);
+        if (company == null) {
+            throw new ResourceNotFoundException("Company", userId.toString());
+        }
+        return toCompanyDto(company);
+    }
+
+    @Transactional(noRollbackFor = AuthProblemException.class)
+    public CompanyUpgradeResponse registerOrUpdateMyCompany(UUID userId, CompanyRegistrationRequest request) {
+        UserEntity user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", userId.toString()));
+
+        String normalizedName = request.name().trim();
+        if (normalizedName.length() < 2) {
+            throw new AuthProblemException(
+                    HttpStatus.BAD_REQUEST,
+                    "company-name-required",
+                    "Thiếu tên doanh nghiệp",
+                    "Tên doanh nghiệp cần tối thiểu 2 ký tự."
+            );
+        }
+        String normalizedDomain = normalizeCompanyDomain(request.domain());
+        String normalizedLogoUrl = request.logoUrl() != null ? normalizeAvatarUrl(request.logoUrl()) : null;
+
+        if (companyRepository.existsByDomainIgnoreCaseAndOwnerUser_IdNot(normalizedDomain, userId)) {
+            throw new AuthProblemException(
+                    HttpStatus.CONFLICT,
+                    "company-domain-already-registered",
+                    "Tên miền doanh nghiệp đã tồn tại",
+                    "Tên miền doanh nghiệp này đã thuộc về một tài khoản khác."
+            );
+        }
+
+        CompanyEntity company = findCompanyForUser(userId);
+        if (company != null) {
+            if ("VERIFIED".equalsIgnoreCase(company.getVerificationStatus())) {
+                throw new AuthProblemException(
+                        HttpStatus.CONFLICT,
+                        "company-already-verified",
+                        "Doanh nghiệp đã được xác minh",
+                        "Hồ sơ doanh nghiệp đã được xác minh. Vui lòng liên hệ quản trị viên khi cần đổi tên miền."
+                );
+            }
+            company.setName(normalizedName);
+            company.setDomain(normalizedDomain);
+            if (request.logoUrl() != null) {
+                company.setLogoUrl(normalizedLogoUrl);
+            }
+            company.setVerificationStatus("PENDING");
+            company.setVerifiedAt(null);
+        } else {
+            company = new CompanyEntity();
+            company.setName(normalizedName);
+            company.setDomain(normalizedDomain);
+            company.setLogoUrl(normalizedLogoUrl);
+            company.setVerificationStatus("PENDING");
+            company.setOwnerUser(user);
+        }
+        company = companyRepository.save(company);
+
+        user.setCompanyName(company.getName());
+        if ("ROLE_LEARNER".equals(user.getRole())) {
+            user.setRole("ROLE_RECRUITER");
+        }
+        user = userRepository.save(user);
+
+        String accessToken = jwtTokenService.issueAccessToken(user, company);
+        AuthTokenResponse session = new AuthTokenResponse(
+                accessToken,
+                "Bearer",
+                properties.getAccessTokenTtlSeconds(),
+                toUserDto(user, company)
+        );
+        return new CompanyUpgradeResponse(toCompanyDto(company), session);
+    }
+
+    @Transactional(noRollbackFor = AuthProblemException.class)
+    public CompanySummaryDto verifyCompany(UUID companyId, VerifyCompanyRequest request) {
+        String targetStatus = request.status().trim().toUpperCase();
+        if (!"VERIFIED".equals(targetStatus) && !"REJECTED".equals(targetStatus)) {
+            throw new AuthProblemException(
+                    HttpStatus.BAD_REQUEST,
+                    "invalid-verification-status",
+                    "Trạng thái xác minh không hợp lệ",
+                    "Trạng thái xác minh doanh nghiệp chỉ chấp nhận VERIFIED hoặc REJECTED."
+            );
+        }
+
+        CompanyEntity company = companyRepository.findById(companyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Company", companyId.toString()));
+        company.setVerificationStatus(targetStatus);
+        company.setVerifiedAt("VERIFIED".equals(targetStatus) ? Instant.now() : null);
+        company = companyRepository.save(company);
+        return toCompanyDto(company);
     }
 
     @Transactional
@@ -492,7 +650,8 @@ public class AuthApplicationService {
     }
 
     private IssuedSession createSession(UserEntity user, UUID familyId, boolean rememberMe, String userAgent) {
-        String accessToken = jwtTokenService.issueAccessToken(user);
+        CompanyEntity company = findCompanyForUser(user.getId());
+        String accessToken = jwtTokenService.issueAccessToken(user, company);
         String rawRefreshToken = jwtTokenService.generateOpaqueToken();
 
         long ttlDays = rememberMe ? properties.getRememberMeTtlDays() : properties.getRefreshTokenTtlDays();
@@ -512,12 +671,16 @@ public class AuthApplicationService {
                 accessToken,
                 "Bearer",
                 properties.getAccessTokenTtlSeconds(),
-                toUserDto(user)
+                toUserDto(user, company)
         );
         return new IssuedSession(response, rawRefreshToken, maxAgeSeconds);
     }
 
     private AuthUserDto toUserDto(UserEntity user) {
+        return toUserDto(user, findCompanyForUser(user.getId()));
+    }
+
+    private AuthUserDto toUserDto(UserEntity user, CompanyEntity company) {
         List<String> providers = new ArrayList<>();
         if (user.getPasswordHash() != null) {
             providers.add("LOCAL");
@@ -527,6 +690,9 @@ public class AuthApplicationService {
                 providers.add(linked.getProvider());
             }
         }
+        String effectiveCompanyName = user.getCompanyName() != null
+                ? user.getCompanyName()
+                : (company != null ? company.getName() : null);
         return new AuthUserDto(
                 user.getId().toString(),
                 user.getEmail(),
@@ -538,8 +704,52 @@ public class AuthApplicationService {
                 user.getLinkedinUrl(),
                 List.of(user.getRole()),
                 providers,
-                user.getCompanyName()
+                effectiveCompanyName,
+                company != null ? company.getId().toString() : null,
+                company != null ? company.getDomain() : null,
+                company != null ? company.getVerificationStatus() : null
         );
+    }
+
+    private CompanyEntity findCompanyForUser(UUID userId) {
+        return companyRepository.findFirstByOwnerUser_IdOrderByCreatedAtAsc(userId).orElse(null);
+    }
+
+    private CompanySummaryDto toCompanyDto(CompanyEntity company) {
+        return new CompanySummaryDto(
+                company.getId().toString(),
+                company.getName(),
+                company.getDomain(),
+                company.getLogoUrl(),
+                company.getVerificationStatus(),
+                company.getVerifiedAt(),
+                company.getCreatedAt()
+        );
+    }
+
+    private String normalizeCompanyDomain(String rawDomain) {
+        String value = rawDomain == null ? "" : rawDomain.trim().toLowerCase();
+        if (value.startsWith("https://")) {
+            value = value.substring("https://".length());
+        } else if (value.startsWith("http://")) {
+            value = value.substring("http://".length());
+        }
+        int slashIdx = value.indexOf('/');
+        if (slashIdx >= 0) {
+            value = value.substring(0, slashIdx);
+        }
+        if (value.startsWith("www.")) {
+            value = value.substring(4);
+        }
+        if (value.length() < 3 || !value.contains(".") || value.contains(" ")) {
+            throw new AuthProblemException(
+                    HttpStatus.BAD_REQUEST,
+                    "invalid-company-domain",
+                    "Tên miền doanh nghiệp chưa hợp lệ",
+                    "Vui lòng nhập tên miền doanh nghiệp hợp lệ (ví dụ: vietfin.vn)."
+            );
+        }
+        return value;
     }
 
     private String trimToNull(String value) {

@@ -30,6 +30,11 @@ spring:
         order_updates: true
   flyway:
     enabled: ${FLYWAY_ENABLED:false}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 500ms
   servlet:
     multipart:
       max-file-size: 2MB
@@ -66,6 +71,14 @@ app:
     rsa-private-key-path: ${JWT_RSA_PRIVATE_KEY_PATH:}
     rsa-public-key-path: ${JWT_RSA_PUBLIC_KEY_PATH:}
     seed-demo-users: ${AUTH_SEED_DEMO_USERS:true}
+    max-failed-attempts: ${AUTH_MAX_FAILED_ATTEMPTS:5}
+    lock-duration-minutes: ${AUTH_LOCK_DURATION_MINUTES:15}
+    rate-limit-enabled: ${AUTH_RATE_LIMIT_ENABLED:true}
+    rate-limit-redis-enabled: ${AUTH_RATE_LIMIT_REDIS_ENABLED:true}
+    login-rate-limit-max-requests: ${AUTH_LOGIN_RATE_LIMIT_MAX_REQUESTS:10}
+    login-rate-limit-window-seconds: ${AUTH_LOGIN_RATE_LIMIT_WINDOW_SECONDS:60}
+    register-rate-limit-max-requests: ${AUTH_REGISTER_RATE_LIMIT_MAX_REQUESTS:10}
+    register-rate-limit-window-seconds: ${AUTH_REGISTER_RATE_LIMIT_WINDOW_SECONDS:60}
   judge0:
     base-url: ${JUDGE0_BASE_URL:http://localhost:2358}
     auth-token: ${JUDGE0_AUTH_TOKEN:local-judge0-dev-token}
@@ -100,6 +113,9 @@ eureka:
     fetch-registry: false
 
 management:
+  health:
+    redis:
+      enabled: false
   endpoints:
     web:
       exposure:

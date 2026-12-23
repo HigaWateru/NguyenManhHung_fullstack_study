@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -23,6 +24,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -34,6 +36,7 @@ import java.util.List;
 
 @Configuration
 @EnableWebSecurity
+@EnableMethodSecurity
 public class SecurityConfig {
 
     @Bean
@@ -75,6 +78,24 @@ public class SecurityConfig {
     }
 
     @Bean
+    public AccessDeniedHandler problemDetailAccessDeniedHandler(ObjectMapper objectMapper) {
+        return (request, response, accessDeniedException) -> {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+            ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                    HttpStatus.FORBIDDEN,
+                    "Tài khoản không có quyền thực hiện thao tác này."
+            );
+            problem.setTitle("Forbidden");
+            problem.setType(URI.create("https://api.fullstack-study.local/errors/forbidden"));
+            problem.setInstance(URI.create(request.getRequestURI()));
+            problem.setProperty("errorCode", "forbidden");
+            problem.setProperty("timestamp", Instant.now().toString());
+            objectMapper.writeValue(response.getWriter(), problem);
+        };
+    }
+
+    @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOriginPatterns(List.of("http://localhost:*", "http://127.0.0.1:*"));
@@ -91,6 +112,7 @@ public class SecurityConfig {
             HttpSecurity http,
             OAuth2SuccessHandler oauth2SuccessHandler,
             AuthenticationEntryPoint problemDetailEntryPoint,
+            AccessDeniedHandler problemDetailAccessDeniedHandler,
             JwtAuthenticationConverter jwtAuthenticationConverter,
             AuthProperties properties
     ) throws Exception {
@@ -131,7 +153,10 @@ public class SecurityConfig {
                         ).permitAll()
                         .anyRequest().authenticated()
                 )
-                .exceptionHandling(ex -> ex.authenticationEntryPoint(problemDetailEntryPoint))
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint(problemDetailEntryPoint)
+                        .accessDeniedHandler(problemDetailAccessDeniedHandler)
+                )
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter))
                 )

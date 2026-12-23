@@ -5,6 +5,7 @@ import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import com.study.fullstack.auth.config.AuthProperties;
+import com.study.fullstack.auth.entity.CompanyEntity;
 import com.study.fullstack.auth.entity.UserEntity;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
@@ -49,10 +50,14 @@ public class JwtTokenService {
     }
 
     public String issueAccessToken(UserEntity user) {
+        return issueAccessToken(user, null);
+    }
+
+    public String issueAccessToken(UserEntity user, CompanyEntity company) {
         Instant now = Instant.now();
         Instant expiresAt = now.plusSeconds(properties.getAccessTokenTtlSeconds());
 
-        JwtClaimsSet claims = JwtClaimsSet.builder()
+        JwtClaimsSet.Builder claimsBuilder = JwtClaimsSet.builder()
                 .issuer(properties.getIssuer())
                 .issuedAt(now)
                 .expiresAt(expiresAt)
@@ -60,14 +65,18 @@ public class JwtTokenService {
                 .id(UUID.randomUUID().toString())
                 .claim("email", user.getEmail())
                 .claim("fullName", user.getFullName())
-                .claim("roles", List.of(user.getRole()))
-                .build();
+                .claim("roles", List.of(user.getRole()));
+
+        if (company != null) {
+            claimsBuilder.claim("companyId", company.getId().toString());
+            claimsBuilder.claim("companyStatus", company.getVerificationStatus());
+        }
 
         JwsHeader header = JwsHeader.with(SignatureAlgorithm.RS256)
                 .keyId(rsaKey.getKeyID())
                 .build();
 
-        return jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
+        return jwtEncoder.encode(JwtEncoderParameters.from(header, claimsBuilder.build())).getTokenValue();
     }
 
     public RSAPublicKey getPublicKey() {

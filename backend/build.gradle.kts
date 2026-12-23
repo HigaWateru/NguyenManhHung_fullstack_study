@@ -51,6 +51,7 @@ dependencies {
     implementation(project(":media-service"))
     implementation(libs.spring.boot.starter.web)
     implementation(libs.spring.boot.starter.data.jpa)
+    implementation(libs.spring.boot.starter.data.redis)
     implementation(libs.spring.boot.starter.security)
     implementation(libs.spring.boot.starter.oauth2.resource.server)
     implementation(libs.spring.boot.starter.oauth2.client)
@@ -80,7 +81,10 @@ val runtimeEnvKeys = setOf(
     "CLOUDINARY_UPLOAD_PRESET",
     "CLOUDINARY_AVATAR_FOLDER",
     "JUDGE0_BASE_URL",
-    "JUDGE0_AUTH_TOKEN"
+    "JUDGE0_AUTH_TOKEN",
+    "REDIS_HOST",
+    "REDIS_PORT",
+    "AUTH_RATE_LIMIT_REDIS_ENABLED"
 )
 
 allprojects {

@@ -1,7 +1,9 @@
 package com.study.fullstack.auth.config;
 
+import com.study.fullstack.auth.entity.CompanyEntity;
 import com.study.fullstack.auth.entity.LearnerPreferenceEntity;
 import com.study.fullstack.auth.entity.UserEntity;
+import com.study.fullstack.auth.repository.CompanyJpaRepository;
 import com.study.fullstack.auth.repository.LearnerPreferenceJpaRepository;
 import com.study.fullstack.auth.repository.UserJpaRepository;
 import org.slf4j.Logger;
@@ -11,6 +13,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -24,6 +27,7 @@ public class AuthDemoDataInitializer implements SmartInitializingSingleton {
 
     private final AuthProperties properties;
     private final UserJpaRepository userRepository;
+    private final CompanyJpaRepository companyRepository;
     private final LearnerPreferenceJpaRepository preferenceRepository;
     private final PasswordEncoder passwordEncoder;
     private final TransactionTemplate transactionTemplate;
@@ -31,12 +35,14 @@ public class AuthDemoDataInitializer implements SmartInitializingSingleton {
     public AuthDemoDataInitializer(
             AuthProperties properties,
             UserJpaRepository userRepository,
+            CompanyJpaRepository companyRepository,
             LearnerPreferenceJpaRepository preferenceRepository,
             PasswordEncoder passwordEncoder,
             TransactionTemplate transactionTemplate
     ) {
         this.properties = properties;
         this.userRepository = userRepository;
+        this.companyRepository = companyRepository;
         this.preferenceRepository = preferenceRepository;
         this.passwordEncoder = passwordEncoder;
         this.transactionTemplate = transactionTemplate;
@@ -106,12 +112,34 @@ public class AuthDemoDataInitializer implements SmartInitializingSingleton {
                     "Senior",
                     true
             );
+            seedVerifiedDemoCompany("hr@vietfin.vn", "VietFin Tech", "vietfin.vn");
             return count;
         });
 
         if (createdCount != null && createdCount > 0) {
             log.info("Initialized {} demo/QA user account(s) for auth-service.", createdCount);
         }
+    }
+
+    private void seedVerifiedDemoCompany(String ownerEmail, String companyName, String domain) {
+        UserEntity owner = userRepository.findByEmailIgnoreCase(ownerEmail).orElse(null);
+        if (owner == null) {
+            return;
+        }
+        if (companyRepository.findFirstByOwnerUser_IdOrderByCreatedAtAsc(owner.getId()).isPresent()) {
+            return;
+        }
+        CompanyEntity existingByDomain = companyRepository.findByDomainIgnoreCase(domain).orElse(null);
+        if (existingByDomain != null) {
+            return;
+        }
+        CompanyEntity company = new CompanyEntity();
+        company.setName(companyName);
+        company.setDomain(domain);
+        company.setVerificationStatus("VERIFIED");
+        company.setOwnerUser(owner);
+        company.setVerifiedAt(Instant.now());
+        companyRepository.save(company);
     }
 
     private int seedUserAndPreference(

@@ -2,7 +2,14 @@ package com.study.fullstack.auth;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.study.fullstack.auth.entity.CompanyEntity;
+import com.study.fullstack.auth.entity.UserEntity;
+import com.study.fullstack.auth.repository.CompanyJpaRepository;
+import com.study.fullstack.auth.repository.UserJpaRepository;
+import com.study.fullstack.auth.service.AuthApplicationService;
+import com.study.fullstack.auth.service.AuthRateLimiterService;
 import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -13,10 +20,13 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.startsWith;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -28,7 +38,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties = {
         "eureka.client.enabled=false",
-        "spring.cloud.config.enabled=false"
+        "spring.cloud.config.enabled=false",
+        "app.auth.rate-limit-redis-enabled=false"
 })
 @AutoConfigureMockMvc
 class AuthFlowIntegrationTest {
@@ -38,6 +49,23 @@ class AuthFlowIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private AuthApplicationService authService;
+
+    @Autowired
+    private AuthRateLimiterService rateLimiterService;
+
+    @Autowired
+    private UserJpaRepository userRepository;
+
+    @Autowired
+    private CompanyJpaRepository companyRepository;
+
+    @BeforeEach
+    void resetRateLimiter() {
+        rateLimiterService.resetLocalBuckets();
+    }
 
     @Test
     void fullJwtRegisterRefreshRotationReuseDetectionAndLogoutFlow() throws Exception {
@@ -160,12 +188,265 @@ class AuthFlowIntegrationTest {
                     .andExpect(status().isUnauthorized());
         }
 
-        // 5th failed attempt -> 423 Locked
+        // 5th failed attempt -> 423 Locked with Retry-After header
         mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(badLoginPayload))
                 .andExpect(status().isLocked())
-                .andExpect(jsonPath("$.errorCode").value("account-locked"));
+                .andExpect(header().exists(HttpHeaders.RETRY_AFTER))
+                .andExpect(jsonPath("$.errorCode").value("account-locked"))
+                .andExpect(jsonPath("$.lockedUntil").exists());
+    }
+
+    @Test
+    void bruteForceLockResetsAfterLockoutExpires() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "fullName", "Expiry Target",
+                                "email", "lock.expiry@example.com",
+                                "password", "ValidPass999",
+                                "role", "ROLE_LEARNER"
+                        ))))
+                .andExpect(status().isCreated());
+
+        String badLoginPayload = objectMapper.writeValueAsString(Map.of(
+                "email", "lock.expiry@example.com",
+                "password", "WrongPass000",
+                "rememberMe", false
+        ));
+
+        for (int i = 0; i < 3; i++) {
+            mockMvc.perform(post("/api/v1/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(badLoginPayload))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        // 4th failure reports remainingAttempts = 1
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(badLoginPayload))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.remainingAttempts").value(1));
+
+        // 5th failure locks account
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(badLoginPayload))
+                .andExpect(status().isLocked())
+                .andExpect(header().exists(HttpHeaders.RETRY_AFTER));
+
+        // Simulate expired lockout window
+        UserEntity user = userRepository.findByEmailIgnoreCase("lock.expiry@example.com").orElseThrow();
+        user.setLockedUntil(Instant.now().minusSeconds(5));
+        userRepository.saveAndFlush(user);
+
+        // Next wrong password resets prior counter -> returns 401 (remainingAttempts=4), NOT 423
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(badLoginPayload))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.remainingAttempts").value(4));
+
+        // Valid password succeeds and clears counter
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", "lock.expiry@example.com",
+                                "password", "ValidPass999",
+                                "rememberMe", false
+                        ))))
+                .andExpect(status().isOk());
+
+        UserEntity unlocked = userRepository.findByEmailIgnoreCase("lock.expiry@example.com").orElseThrow();
+        assertThat(unlocked.getFailedLoginAttempts()).isZero();
+        assertThat(unlocked.getLockedUntil()).isNull();
+    }
+
+    @Test
+    void pureOAuth2UserCanSetLocalPasswordOnceAndLoginWithEmail() throws Exception {
+        var callbackSession = authService.handleOAuth2Callback(
+                "GOOGLE",
+                "google-uid-setpw-1",
+                "oauth.only@example.com",
+                true,
+                "OAuth Only User",
+                null,
+                "JUnit"
+        );
+        var exchanged = authService.exchangeOAuth2Code(callbackSession.oneTimeExchangeCode());
+        String accessToken = exchanged.accessToken();
+        assertThat(exchanged.user().providers()).containsExactly("GOOGLE");
+
+        // First set-password succeeds and enables LOCAL provider
+        mockMvc.perform(post("/api/v1/auth/password/set")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "newPassword", "LocalPass@2026"
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.providers", hasItem("GOOGLE")))
+                .andExpect(jsonPath("$.providers", hasItem("LOCAL")));
+
+        // Second set-password rejected with 409 Conflict
+        mockMvc.perform(post("/api/v1/auth/password/set")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "newPassword", "AnotherPass@2026"
+                        ))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("password-already-set"));
+
+        // Can now log in via email + local password
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", "oauth.only@example.com",
+                                "password", "LocalPass@2026",
+                                "rememberMe", false
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.providers", hasItem("LOCAL")));
+    }
+
+    @Test
+    void recruiterRegistrationAndLearnerCompanyUpgradeVerificationFlow() throws Exception {
+        // 1. Register as ROLE_RECRUITER creates PENDING company
+        MvcResult recruiterReg = mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "fullName", "HR Startup",
+                                "email", "talent@novastart.io",
+                                "password", "Recruit@2026",
+                                "role", "ROLE_RECRUITER",
+                                "companyName", "NovaStart Labs",
+                                "companyDomain", "novastart.io"
+                        ))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.user.companyName").value("NovaStart Labs"))
+                .andExpect(jsonPath("$.user.companyDomain").value("novastart.io"))
+                .andExpect(jsonPath("$.user.companyVerificationStatus").value("PENDING"))
+                .andExpect(jsonPath("$.user.companyId").isNotEmpty())
+                .andReturn();
+
+        String recruiterCompanyId = objectMapper.readTree(recruiterReg.getResponse().getContentAsString())
+                .get("user").get("companyId").asText();
+        CompanyEntity persisted = companyRepository.findById(UUID.fromString(recruiterCompanyId)).orElseThrow();
+        assertThat(persisted.getVerificationStatus()).isEqualTo("PENDING");
+        assertThat(persisted.getVerifiedAt()).isNull();
+
+        // 2. Register as ROLE_LEARNER, then upgrade via POST /api/v1/users/me/company
+        MvcResult learnerReg = mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "fullName", "Upgrading Learner",
+                                "email", "founder@techseed.vn",
+                                "password", "Upgrade@2026",
+                                "role", "ROLE_LEARNER"
+                        ))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String learnerToken = objectMapper.readTree(learnerReg.getResponse().getContentAsString())
+                .get("accessToken").asText();
+
+        MvcResult upgradeResult = mockMvc.perform(post("/api/v1/users/me/company")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + learnerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", "TechSeed Vietnam",
+                                "domain", "techseed.vn"
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.company.verificationStatus").value("PENDING"))
+                .andExpect(jsonPath("$.session.user.roles[0]").value("ROLE_RECRUITER"))
+                .andExpect(jsonPath("$.session.user.companyVerificationStatus").value("PENDING"))
+                .andReturn();
+
+        JsonNode upgradeJson = objectMapper.readTree(upgradeResult.getResponse().getContentAsString());
+        String upgradedCompanyId = upgradeJson.get("company").get("id").asText();
+        String upgradedToken = upgradeJson.get("session").get("accessToken").asText();
+
+        // Fresh JWT carries companyId claim
+        JsonNode upgradedClaims = decodePayload(upgradedToken);
+        assertThat(upgradedClaims.get("companyId").asText()).isEqualTo(upgradedCompanyId);
+        assertThat(upgradedClaims.get("companyStatus").asText()).isEqualTo("PENDING");
+
+        // GET /api/v1/users/me/company returns PENDING
+        mockMvc.perform(get("/api/v1/users/me/company")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + upgradedToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.domain").value("techseed.vn"))
+                .andExpect(jsonPath("$.verificationStatus").value("PENDING"));
+
+        // Non-admin cannot verify company -> 403 Forbidden RFC 7807
+        mockMvc.perform(patch("/api/v1/auth/companies/" + upgradedCompanyId + "/verification")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + upgradedToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("status", "VERIFIED"))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("forbidden"));
+
+        // Admin verifies company -> 200 OK VERIFIED
+        MvcResult adminLogin = mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", "admin@fullstack.local",
+                                "password", "Admin@2026",
+                                "rememberMe", false
+                        ))))
+                .andExpect(status().isOk())
+                .andReturn();
+        String adminToken = objectMapper.readTree(adminLogin.getResponse().getContentAsString())
+                .get("accessToken").asText();
+
+        mockMvc.perform(patch("/api/v1/auth/companies/" + upgradedCompanyId + "/verification")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("status", "VERIFIED"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.verificationStatus").value("VERIFIED"))
+                .andExpect(jsonPath("$.verifiedAt").isNotEmpty());
+
+        // Verified company cannot be overwritten via self-service endpoint -> 409 Conflict
+        mockMvc.perform(post("/api/v1/users/me/company")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + upgradedToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", "TechSeed Hijacked",
+                                "domain", "otherdomain.vn"
+                        ))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("company-already-verified"));
+    }
+
+    @Test
+    void loginRateLimitReturns429WithRetryAfterHeader() throws Exception {
+        String ip = "203.0.113.42";
+        String payload = objectMapper.writeValueAsString(Map.of(
+                "email", "ratelimit.probe@example.com",
+                "password", "WrongPass123",
+                "rememberMe", false
+        ));
+
+        for (int i = 0; i < 10; i++) {
+            mockMvc.perform(post("/api/v1/auth/login")
+                            .header("X-Forwarded-For", ip)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(payload))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        // 11th request within 60s window -> 429 Too Many Requests + Retry-After
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .header("X-Forwarded-For", ip)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists(HttpHeaders.RETRY_AFTER))
+                .andExpect(jsonPath("$.errorCode").value("rate-limit-exceeded"));
     }
 
     @Test
@@ -300,9 +581,12 @@ class AuthFlowIntegrationTest {
     }
 
     private String extractJti(String jwt) throws Exception {
+        return decodePayload(jwt).get("jti").asText();
+    }
+
+    private JsonNode decodePayload(String jwt) throws Exception {
         String payloadBase64 = jwt.split("\\.")[1];
         byte[] decoded = Base64.getUrlDecoder().decode(payloadBase64);
-        JsonNode node = objectMapper.readTree(new String(decoded, StandardCharsets.UTF_8));
-        return node.get("jti").asText();
+        return objectMapper.readTree(new String(decoded, StandardCharsets.UTF_8));
     }
 }

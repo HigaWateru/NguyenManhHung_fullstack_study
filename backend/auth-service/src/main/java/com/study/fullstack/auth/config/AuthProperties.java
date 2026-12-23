@@ -15,6 +15,14 @@ public class AuthProperties {
     private String rsaPrivateKeyPath = "";
     private String rsaPublicKeyPath = "";
     private boolean seedDemoUsers = true;
+    private int maxFailedAttempts = 5;
+    private long lockDurationMinutes = 15;
+    private boolean rateLimitEnabled = true;
+    private boolean rateLimitRedisEnabled = true;
+    private int loginRateLimitMaxRequests = 10;
+    private long loginRateLimitWindowSeconds = 60;
+    private int registerRateLimitMaxRequests = 10;
+    private long registerRateLimitWindowSeconds = 60;
 
     public String getIssuer() {
         return issuer;
@@ -94,5 +102,69 @@ public class AuthProperties {
 
     public void setSeedDemoUsers(boolean seedDemoUsers) {
         this.seedDemoUsers = seedDemoUsers;
+    }
+
+    public int getMaxFailedAttempts() {
+        return maxFailedAttempts;
+    }
+
+    public void setMaxFailedAttempts(int maxFailedAttempts) {
+        this.maxFailedAttempts = maxFailedAttempts;
+    }
+
+    public long getLockDurationMinutes() {
+        return lockDurationMinutes;
+    }
+
+    public void setLockDurationMinutes(long lockDurationMinutes) {
+        this.lockDurationMinutes = lockDurationMinutes;
+    }
+
+    public boolean isRateLimitEnabled() {
+        return rateLimitEnabled;
+    }
+
+    public void setRateLimitEnabled(boolean rateLimitEnabled) {
+        this.rateLimitEnabled = rateLimitEnabled;
+    }
+
+    public boolean isRateLimitRedisEnabled() {
+        return rateLimitRedisEnabled;
+    }
+
+    public void setRateLimitRedisEnabled(boolean rateLimitRedisEnabled) {
+        this.rateLimitRedisEnabled = rateLimitRedisEnabled;
+    }
+
+    public int getLoginRateLimitMaxRequests() {
+        return loginRateLimitMaxRequests;
+    }
+
+    public void setLoginRateLimitMaxRequests(int loginRateLimitMaxRequests) {
+        this.loginRateLimitMaxRequests = loginRateLimitMaxRequests;
+    }
+
+    public long getLoginRateLimitWindowSeconds() {
+        return loginRateLimitWindowSeconds;
+    }
+
+    public void setLoginRateLimitWindowSeconds(long loginRateLimitWindowSeconds) {
+        this.loginRateLimitWindowSeconds = loginRateLimitWindowSeconds;
+    }
+
+    public int getRegisterRateLimitMaxRequests() {
+        return registerRateLimitMaxRequests;
+    }
+
+    public void setRegisterRateLimitMaxRequests(int registerRateLimitMaxRequests) {
+        this.registerRateLimitMaxRequests = registerRateLimitMaxRequests;
+    }
+
+    public long getRegisterRateLimitWindowSeconds() {
+        return registerRateLimitWindowSeconds;
+    }
+
+    public void setRegisterRateLimitWindowSeconds(long registerRateLimitWindowSeconds) {
+        this.registerRateLimitWindowSeconds = registerRateLimitWindowSeconds;
     }
 }

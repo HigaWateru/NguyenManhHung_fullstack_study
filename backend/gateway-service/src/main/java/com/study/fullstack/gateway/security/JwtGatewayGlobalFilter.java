@@ -39,6 +39,8 @@ public class JwtGatewayGlobalFilter implements GlobalFilter, Ordered {
     private static final String HEADER_USER_ID = "X-User-Id";
     private static final String HEADER_USER_EMAIL = "X-User-Email";
     private static final String HEADER_USER_ROLES = "X-User-Roles";
+    private static final String HEADER_COMPANY_ID = "X-Company-Id";
+    private static final String HEADER_COMPANY_STATUS = "X-Company-Status";
     private static final Duration JWKS_CACHE_TTL = Duration.ofMinutes(5);
 
     private final String jwksUri;
@@ -68,6 +70,8 @@ public class JwtGatewayGlobalFilter implements GlobalFilter, Ordered {
                     headers.remove(HEADER_USER_ID);
                     headers.remove(HEADER_USER_EMAIL);
                     headers.remove(HEADER_USER_ROLES);
+                    headers.remove(HEADER_COMPANY_ID);
+                    headers.remove(HEADER_COMPANY_STATUS);
                 })
                 .build();
 
@@ -91,12 +95,19 @@ public class JwtGatewayGlobalFilter implements GlobalFilter, Ordered {
         String rawToken = authHeader.substring(7).trim();
         return verifyJwt(rawToken)
                 .flatMap(claims -> {
-                    ServerHttpRequest enriched = sanitizedRequest.mutate()
+                    ServerHttpRequest.Builder reqBuilder = sanitizedRequest.mutate()
                             .header(HEADER_USER_ID, claims.getSubject() != null ? claims.getSubject() : "")
                             .header(HEADER_USER_EMAIL, stringClaim(claims, "email"))
-                            .header(HEADER_USER_ROLES, rolesClaim(claims))
-                            .build();
-                    return chain.filter(sanitizedExchange.mutate().request(enriched).build());
+                            .header(HEADER_USER_ROLES, rolesClaim(claims));
+                    String companyId = stringClaim(claims, "companyId");
+                    String companyStatus = stringClaim(claims, "companyStatus");
+                    if (!companyId.isEmpty()) {
+                        reqBuilder.header(HEADER_COMPANY_ID, companyId);
+                    }
+                    if (!companyStatus.isEmpty()) {
+                        reqBuilder.header(HEADER_COMPANY_STATUS, companyStatus);
+                    }
+                    return chain.filter(sanitizedExchange.mutate().request(reqBuilder.build()).build());
                 })
                 .onErrorResume(err -> {
                     if (requiresAuth) {
