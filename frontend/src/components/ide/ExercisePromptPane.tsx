@@ -1,5 +1,8 @@
+import { useMemo } from 'react';
 import type { CourseStepNode } from '../../data/demoData';
+import { resolveExerciseHints } from '../../data/exerciseHintsDemo';
 import type { SubmissionResultDto } from '../../types/api';
+import { ExerciseHintsPanel } from './ExerciseHintsPanel';
 
 interface ExercisePromptPaneProps {
   step: CourseStepNode;
@@ -14,6 +17,7 @@ interface ExercisePromptPaneProps {
   onRunTestsAndSubmit: () => void;
   onResetStarter?: () => void;
   onToggleCompleted: () => void;
+  onInsertHintCode?: (snippet: string, language?: string | null) => void;
 }
 
 export function ExercisePromptPane({
@@ -29,10 +33,40 @@ export function ExercisePromptPane({
   onRunTestsAndSubmit,
   onResetStarter,
   onToggleCompleted,
+  onInsertHintCode,
 }: ExercisePromptPaneProps) {
   const isDevops =
     executionMode === 'DEVOPS_PTY_SANDBOX' ||
     step.exerciseItem?.executionMode === 'DEVOPS_PTY_SANDBOX';
+  const resolvedMode = isDevops ? 'DEVOPS_PTY_SANDBOX' : 'JUDGE0_EXECUTION';
+
+  const failedChecks = useMemo(
+    () => activeChecks.filter((_, idx) => passStates[idx] === false),
+    [activeChecks, passStates]
+  );
+
+  const hints = useMemo(
+    () =>
+      resolveExerciseHints({
+        lessonSlug: step.lessonItem.lessonSlug,
+        exerciseId: step.exerciseItem?.id || null,
+        exerciseTitle: step.title,
+        activeChecks,
+        passStates,
+        executionMode: resolvedMode,
+        languageLabel: step.exerciseItem?.languageLabel || step.lessonItem.languageLabel,
+      }),
+    [
+      step.lessonItem.lessonSlug,
+      step.lessonItem.languageLabel,
+      step.exerciseItem?.id,
+      step.exerciseItem?.languageLabel,
+      step.title,
+      activeChecks,
+      passStates,
+      resolvedMode,
+    ]
+  );
 
   return (
     <div className="panel-body-scroll">
@@ -125,6 +159,13 @@ export function ExercisePromptPane({
           </ul>
         </div>
       )}
+
+      <ExerciseHintsPanel
+        stepKey={step.stepKey}
+        hints={hints}
+        failedChecks={failedChecks}
+        onInsertSnippet={onInsertHintCode}
+      />
     </div>
   );
 }

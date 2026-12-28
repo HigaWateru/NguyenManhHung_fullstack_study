@@ -209,6 +209,23 @@ export function StudyPage({
                   onRunTestsAndSubmit={onRunTestsAndSubmit}
                   onResetStarter={onResetStarter}
                   onToggleCompleted={() => onToggleCompleted(activeStep.stepKey)}
+                  onInsertHintCode={(snippet, lang) => {
+                    const normalizedLang = (lang || '').toLowerCase();
+                    const commentPrefix =
+                      normalizedLang === 'sql'
+                        ? '-- '
+                        : normalizedLang === 'yaml' || normalizedLang === 'bash'
+                          ? '# '
+                          : '// ';
+                    const currentCode = files[activeFile] ?? '';
+                    const separator = currentCode.endsWith('\n')
+                      ? '\n'
+                      : currentCode.length > 0
+                        ? '\n\n'
+                        : '';
+                    const nextCode = `${currentCode}${separator}${commentPrefix}--- Gợi ý tham khảo ---\n${snippet}\n`;
+                    onChangeCode(nextCode);
+                  }}
                 />
               }
               rightPane={
