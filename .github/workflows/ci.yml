@@ -67,7 +67,7 @@ jobs:
           gradle-version: '8.14.3'
 
       - name: Compile & Run Unit Tests
-        run: gradle test classes --no-daemon --stacktrace
+        run: gradle :gateway-service:test :auth-service:test :content-service:test :sandbox-service:test :test classes --no-daemon --stacktrace
 
   infra-and-security-check:
     name: Infra & Security Checks
@@ -76,7 +76,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Ensure .env and knowledge-base are not committed
+      - name: Ensure .env, private keys, and knowledge-base are not committed
         run: |
           if git ls-files --error-unmatch .env >/dev/null 2>&1; then
             echo "ERROR: .env must not be tracked in Git!"
@@ -86,6 +86,13 @@ jobs:
             echo "ERROR: knowledge-base/ must not be tracked in Git!"
             exit 1
           fi
+          if [ -n "$(git ls-files '*.pem' '*.key')" ]; then
+            echo "ERROR: Private key files (*.pem, *.key) must not be tracked in Git!"
+            exit 1
+          fi
 
-      - name: Validate docker-compose.yml syntax
-        run: docker compose --env-file .env.example config --quiet
+      - name: Validate docker-compose manifests
+        run: |
+          docker compose --env-file .env.example -f docker-compose.yml config --quiet
+          docker compose --env-file .env.example -f docker-compose.prod.yml config --quiet
+          docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.judge0-linux.yml config --quiet
