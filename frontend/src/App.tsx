@@ -11,6 +11,7 @@ import React, {
 import './components/auth.css';
 import { LAB_CHECK_RULES } from './components/ide/types';
 import { StudioNavbar, type WorkspaceView } from './components/layout/StudioNavbar';
+import { KnowledgeSearchModal } from './components/KnowledgeSearchModal';
 import type { ReadingLevelFilter } from './components/LessonReadingView';
 import type { ProfileSectionTab } from './components/ProfileSettingsView';
 import { useAuth } from './context/AuthContext';
@@ -37,6 +38,7 @@ import { useSplitPaneResize } from './hooks/useSplitPaneResize';
 import { useTheme } from './hooks/useTheme';
 import { AuthPage } from './pages/AuthPage';
 import { CoursesPage } from './pages/CoursesPage';
+import { ForumPage } from './pages/ForumPage';
 import { InterviewPage } from './pages/InterviewPage';
 import { OnboardingPage } from './pages/OnboardingPage';
 import { ProfilePage } from './pages/ProfilePage';
@@ -100,6 +102,7 @@ export function App() {
   } = useAuth();
 
   const [activeView, setActiveView] = useState<WorkspaceView>('courses');
+  const [kbSearchOpen, setKbSearchOpen] = useState<boolean>(false);
   const [profileSection, setProfileSection] = useState<ProfileSectionTab>('info');
   const [levelFilter, setLevelFilter] = useState<ReadingLevelFilter>('Tất cả');
   const [allowStaffInLearnerUi, setAllowStaffInLearnerUi] = useState<boolean>(false);
@@ -215,6 +218,17 @@ export function App() {
       await loadLesson(firstSlug);
     })();
   }, [selectedCourse, loadLesson]);
+
+  useEffect(() => {
+    function handleGlobalShortcut(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setKbSearchOpen((prev) => !prev);
+      }
+    }
+    window.addEventListener('keydown', handleGlobalShortcut);
+    return () => window.removeEventListener('keydown', handleGlobalShortcut);
+  }, []);
 
   useEffect(() => {
     if (!user) {
@@ -571,6 +585,7 @@ export function App() {
           setActiveView('courses');
         }}
         onSelectView={setActiveView}
+        onOpenKnowledgeSearch={() => setKbSearchOpen(true)}
         onOpenAuthPage={openAuthPage}
         onEditProfile={() => {
           setProfileSection('info');
@@ -769,6 +784,13 @@ export function App() {
           }}
           onCreatePack={(created) => setQuestionBanks((prev) => [created, ...prev])}
         />
+      ) : activeView === 'forum' ? (
+        <ForumPage
+          user={user}
+          viewerRole={
+            isAdminUser ? 'ADMIN' : isRecruiterUser ? 'RECRUITER' : 'LEARNER'
+          }
+        />
       ) : activeView === 'profile' && user ? (
         <ProfilePage
           user={user}
@@ -792,6 +814,12 @@ export function App() {
           onOpenKbLesson={handleOpenKbFromOutside}
         />
       )}
+
+      <KnowledgeSearchModal
+        isOpen={kbSearchOpen}
+        onClose={() => setKbSearchOpen(false)}
+        onSelectLesson={handleOpenKbFromOutside}
+      />
     </div>
   );
 }

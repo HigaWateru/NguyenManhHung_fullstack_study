@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import '../styles/opsConsole.css';
+import { CommunityForumView } from '../components/CommunityForumView';
 import type { ThemeMode } from '../hooks/useTheme';
 import type { AuthRole, AuthUser } from '../types/auth';
 import { AdminShell } from './components/AdminShell';
@@ -472,6 +473,15 @@ export default function AdminConsoleApp({
           kbSyncCount={lessons.filter((l) => l.contentSource === 'KB_SYNC').length}
           adminManagedCount={lessons.filter((l) => l.contentSource === 'ADMIN_MANAGED').length}
           onSimulateKbSync={handleSimulateKbSync}
+        />
+      )}
+
+      {activeSection === 'forum' && (
+        <CommunityForumView
+          user={user}
+          viewerRole="ADMIN"
+          embedded
+          onNotify={setToastMessage}
         />
       )}
     </AdminShell>

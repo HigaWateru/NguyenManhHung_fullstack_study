@@ -30,6 +30,7 @@ const SECTION_TITLES: Record<AdminSectionId, string> = {
   courses: 'Quản lý Khóa ôn tập',
   studio: 'Biên soạn Nội dung Học tập',
   audit: 'Nhật ký Hoạt động & Đồng bộ',
+  forum: 'Kiểm duyệt Diễn đàn',
 };
 
 export function AdminShell({
@@ -69,8 +70,11 @@ export function AdminShell({
       ],
     },
     {
-      groupLabel: 'Giám sát & Đồng bộ',
-      items: [{ id: 'audit', label: 'Nhật ký & Đồng bộ', count: counts.auditLogs }],
+      groupLabel: 'Cộng đồng & Giám sát',
+      items: [
+        { id: 'forum', label: 'Kiểm duyệt Diễn đàn' },
+        { id: 'audit', label: 'Nhật ký & Đồng bộ', count: counts.auditLogs },
+      ],
     },
   ];
 

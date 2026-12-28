@@ -30,6 +30,7 @@ const SECTION_TITLES: Record<RecruiterSectionId, string> = {
   banks: 'Ngân hàng Đề phỏng vấn',
   invites: 'Quản lý Mã mời Ứng viên',
   candidates: 'Hồ sơ Ứng viên & Kết quả',
+  forum: 'Diễn đàn Cộng đồng',
 };
 
 export function RecruiterShell({
@@ -69,6 +70,10 @@ export function RecruiterShell({
         { id: 'invites', label: 'Mã mời ứng viên', count: counts.activeInvites },
         { id: 'candidates', label: 'Kết quả ứng viên', count: counts.candidates },
       ],
+    },
+    {
+      groupLabel: 'Cộng đồng',
+      items: [{ id: 'forum', label: 'Diễn đàn thảo luận' }],
     },
   ];
 

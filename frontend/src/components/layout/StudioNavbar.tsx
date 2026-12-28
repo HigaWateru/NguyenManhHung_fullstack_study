@@ -6,7 +6,7 @@ import { AccountMenu } from './AccountMenu';
 import { LeftNavDrawer } from './LeftNavDrawer';
 import { ThemeToggleButton } from './ThemeToggleButton';
 
-export type WorkspaceView = 'courses' | 'study' | 'interview' | 'banks' | 'progress' | 'profile';
+export type WorkspaceView = 'courses' | 'study' | 'interview' | 'banks' | 'forum' | 'progress' | 'profile';
 
 interface StudioNavbarProps {
   activeView: WorkspaceView;
@@ -17,6 +17,7 @@ interface StudioNavbarProps {
   onToggleTheme: () => void;
   onClickWordmark: () => void;
   onSelectView: (view: WorkspaceView) => void;
+  onOpenKnowledgeSearch?: () => void;
   onOpenAuthPage: () => void;
   onEditProfile: () => void;
   onEditLearningGoals: () => void;
@@ -30,6 +31,7 @@ const VIEW_LABELS: Record<WorkspaceView, string> = {
   study: 'Phòng học',
   interview: 'Phỏng vấn AI',
   banks: 'Ngân hàng đề',
+  forum: 'Diễn đàn',
   progress: 'Tiến độ',
   profile: 'Hồ sơ cá nhân',
 };
@@ -43,6 +45,7 @@ export function StudioNavbar({
   onToggleTheme,
   onClickWordmark,
   onSelectView,
+  onOpenKnowledgeSearch,
   onOpenAuthPage,
   onEditProfile,
   onEditLearningGoals,
@@ -83,6 +86,31 @@ export function StudioNavbar({
         </div>
 
         <div className="studio-nav-right">
+          {onOpenKnowledgeSearch && (
+            <button
+              type="button"
+              className="kb-nav-search-trigger"
+              onClick={onOpenKnowledgeSearch}
+              aria-label="Tìm kiếm tài liệu Knowledge Base (Ctrl+K)"
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <line x1="20" y1="20" x2="16.2" y2="16.2" />
+              </svg>
+              <span className="kb-nav-search-label">Tìm tài liệu</span>
+              <span className="kb-nav-kbd">Ctrl+K</span>
+            </button>
+          )}
           <ThemeToggleButton theme={theme} onToggle={onToggleTheme} />
           <AccountMenu
             user={user}

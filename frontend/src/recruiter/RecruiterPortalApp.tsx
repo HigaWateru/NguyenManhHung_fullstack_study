@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import '../styles/opsConsole.css';
+import { CommunityForumView } from '../components/CommunityForumView';
 import type { ThemeMode } from '../hooks/useTheme';
 import type { AuthUser } from '../types/auth';
 import { RecruiterShell } from './components/RecruiterShell';
@@ -222,6 +223,15 @@ export default function RecruiterPortalApp({
           banks={banks}
           candidates={candidates}
           onUpdateCandidateDecision={handleUpdateCandidateDecision}
+        />
+      )}
+
+      {activeSection === 'forum' && (
+        <CommunityForumView
+          user={user}
+          viewerRole="RECRUITER"
+          embedded
+          onNotify={setToastMessage}
         />
       )}
     </RecruiterShell>

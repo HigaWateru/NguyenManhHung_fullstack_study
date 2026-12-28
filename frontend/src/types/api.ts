@@ -110,9 +110,40 @@ export interface LessonDetailDto {
   exercises?: LessonExerciseDto[];
 }
 
+export type KnowledgeSearchMode = 'hybrid' | 'fulltext' | 'semantic';
+
+export interface KnowledgeSearchHitDto {
+  chunkId: string;
+  lessonSlug: string;
+  courseSlug: string;
+  lessonTitle: string;
+  sectionHeading: string;
+  sourcePath: string;
+  snippet: string;
+  score: number;
+  fullTextScore: number;
+  semanticScore: number;
+  matchType: string;
+}
+
+export interface KnowledgeSearchResponseDto {
+  query: string;
+  mode: string;
+  engine: string;
+  totalChunksIndexed: number;
+  hits: KnowledgeSearchHitDto[];
+}
+
 export interface KnowledgeSyncResponse {
   source: string;
+  triggerSource?: string;
+  commitSha?: string | null;
   syncedDocuments: number;
+  addedCount?: number;
+  updatedCount?: number;
+  unchangedCount?: number;
+  skippedAdminManagedCount?: number;
+  indexedChunks?: number;
   importedTitles: string[];
   syncedAt: string;
 }

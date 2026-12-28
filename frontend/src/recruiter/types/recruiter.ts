@@ -3,7 +3,8 @@ export type RecruiterSectionId =
   | 'company-hiring'
   | 'banks'
   | 'invites'
-  | 'candidates';
+  | 'candidates'
+  | 'forum';
 
 export type TargetLevel = 'Fresher' | 'Junior' | 'Middle' | 'Senior';
 

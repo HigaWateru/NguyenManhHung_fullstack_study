@@ -154,4 +154,5 @@ export type AdminSectionId =
   | 'companies'
   | 'courses'
   | 'studio'
-  | 'audit';
+  | 'audit'
+  | 'forum';

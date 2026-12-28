@@ -12,6 +12,8 @@ import type {
   ExerciseVerificationRuleDto,
   FlashcardDto,
   Judge0RunResponseDto,
+  KnowledgeSearchMode,
+  KnowledgeSearchResponseDto,
   KnowledgeSyncResponse,
   LessonDetailDto,
   LessonExerciseDto,
@@ -1410,6 +1412,84 @@ export const apiClient = {
       );
     } catch {
       // ignore if media-service is not running yet
+    }
+  },
+
+  async searchKnowledgeBase(
+    query: string,
+    mode: KnowledgeSearchMode = 'hybrid',
+    trackSlug?: string,
+    limit = 10,
+    signal?: AbortSignal
+  ): Promise<KnowledgeSearchResponseDto> {
+    const trimmed = query.trim();
+    if (!trimmed) {
+      return {
+        query: '',
+        mode,
+        engine: 'LOCAL_FALLBACK',
+        totalChunksIndexed: 0,
+        hits: [],
+      };
+    }
+
+    const params = new URLSearchParams({
+      q: trimmed,
+      mode,
+      limit: String(limit),
+    });
+    if (trackSlug) {
+      params.set('trackSlug', trackSlug);
+    }
+
+    try {
+      const { data } = await fetchWithGatewayFallback<KnowledgeSearchResponseDto>(
+        `/knowledge/search?${params.toString()}`,
+        CONTENT_BASE,
+        { signal }
+      );
+      return data;
+    } catch {
+      // Fallback tìm kiếm cục bộ trên dữ liệu bài học / khóa học khi backend chưa bật
+      const normalize = (s: string) =>
+        s
+          .toLowerCase()
+          .replace(/đ/g, 'd')
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '');
+      const nQuery = normalize(trimmed);
+      const terms = nQuery.split(/\s+/).filter((t) => t.length >= 2);
+      const hits = Object.values(FALLBACK_LESSONS)
+        .map((lesson) => {
+          const hay = normalize(`${lesson.title} ${lesson.readingMarkdown} ${lesson.sourcePath}`);
+          const matched = terms.filter((t) => hay.includes(t)).length;
+          const exact = hay.includes(nQuery) ? 0.3 : 0;
+          const score = Math.min(1, terms.length > 0 ? (matched / terms.length) * 0.7 + exact : 0);
+          return {
+            chunkId: `local-${lesson.slug}`,
+            lessonSlug: lesson.slug,
+            courseSlug: lesson.courseSlug,
+            lessonTitle: lesson.title,
+            sectionHeading: lesson.moduleTitle,
+            sourcePath: lesson.sourcePath,
+            snippet: lesson.readingMarkdown.replace(/[#`*>\[\]]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200),
+            score: Math.round(score * 1000) / 1000,
+            fullTextScore: Math.round(score * 1000) / 1000,
+            semanticScore: 0,
+            matchType: 'FULLTEXT',
+          };
+        })
+        .filter((h) => h.score > 0.1)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, limit);
+
+      return {
+        query: trimmed,
+        mode,
+        engine: 'LOCAL_FALLBACK',
+        totalChunksIndexed: Object.keys(FALLBACK_LESSONS).length,
+        hits,
+      };
     }
   },
 };
