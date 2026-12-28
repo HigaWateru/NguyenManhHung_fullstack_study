@@ -107,7 +107,9 @@ class UnifiedBackendIntegrationTest {
         // 3. Sandbox + Judge0 + Linux Terminal + Progress module
         mockMvc.perform(get("/api/v1/sandboxes/runtime-status"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.linuxTerminalMode").value("STATEFUL_POSIX_SHELL"));
+                .andExpect(jsonPath("$.linuxTerminalMode").value("STATEFUL_POSIX_SHELL"))
+                .andExpect(jsonPath("$.localJdk21Available").value(true))
+                .andExpect(jsonPath("$.idleTimeoutMinutes").value(20));
 
         MvcResult sandboxCreate = mockMvc.perform(post("/api/v1/sandboxes")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -133,6 +135,46 @@ class UnifiedBackendIntegrationTest {
                         ))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.statusId").value(3))
+                .andExpect(jsonPath("$.submission.allPassed").value(true));
+
+        mockMvc.perform(post("/api/v1/sandboxes/" + sandboxId + "/judge0/batch")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "exerciseId", "ex-sb-1",
+                                "activeFile", "Main.java",
+                                "languageId", 91,
+                                "files", Map.of("Main.java", "public class Main { public static void main(String[] a) { System.out.println(\"BATCH_OK\"); } }"),
+                                "testCases", java.util.List.of(Map.of("name", "Default", "stdin", "", "expectedOutput", "BATCH_OK"))
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.passedCases").value(1))
+                .andExpect(jsonPath("$.score").value(100));
+
+        mockMvc.perform(put("/api/v1/sandboxes/judge0/callback")
+                        .header("X-Auth-Token", "local-judge0-dev-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "token", "cb-tok-1",
+                                "statusId", 3,
+                                "statusDescription", "Accepted",
+                                "stdout", "T0s="
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.acknowledged").value(true));
+
+        mockMvc.perform(post("/api/v1/sandboxes/" + sandboxId + "/verify")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "exerciseId", "ex-sb-1",
+                                "checklist", java.util.List.of("Workspace check"),
+                                "files", Map.of(
+                                        "Main.java", "public class Main { public static void main(String[] a) { System.out.println(\"OK\"); } }",
+                                        "Dockerfile", "FROM eclipse-temurin:21-jre-alpine\nWORKDIR /app\nUSER appuser\n"
+                                ),
+                                "verificationRules", java.util.List.of(Map.of("label", "Non-root Dockerfile", "type", "LINUX_LINT", "pattern", "hadolint"))
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.exitCode").value(0))
                 .andExpect(jsonPath("$.submission.allPassed").value(true));
 
         mockMvc.perform(post("/api/v1/sandboxes/" + sandboxId + "/terminal")

@@ -59,6 +59,30 @@ public class SandboxRestController {
         return ResponseEntity.ok(sandboxService.runJudge0(sandboxId, request));
     }
 
+    @PostMapping("/{sandboxId}/judge0/batch")
+    public ResponseEntity<Judge0BatchRunResponse> runJudge0Batch(
+            @PathVariable String sandboxId,
+            @RequestBody Judge0BatchRunRequest request
+    ) {
+        return ResponseEntity.ok(sandboxService.runJudge0Batch(sandboxId, request));
+    }
+
+    @PutMapping("/judge0/callback")
+    public ResponseEntity<Map<String, Object>> judge0Callback(
+            @RequestHeader(value = "X-Auth-Token", required = false) String authToken,
+            @RequestBody Judge0CallbackPayload payload
+    ) {
+        return ResponseEntity.ok(sandboxService.handleJudge0Callback(payload, authToken));
+    }
+
+    @PostMapping("/{sandboxId}/verify")
+    public ResponseEntity<TerminalCommandResponse> verifyDevOps(
+            @PathVariable String sandboxId,
+            @RequestBody DevOpsVerifyRequest request
+    ) {
+        return ResponseEntity.ok(sandboxService.verifyDevOps(sandboxId, request));
+    }
+
     @GetMapping("/{sandboxId}/executions")
     public ResponseEntity<List<SandboxExecutionHistoryDto>> getExecutions(@PathVariable String sandboxId) {
         return ResponseEntity.ok(sandboxService.getExecutionHistory(sandboxId));

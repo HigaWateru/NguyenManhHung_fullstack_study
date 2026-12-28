@@ -34,6 +34,7 @@ public class Judge0ExecutionService {
     private final ProgressServiceClient progressServiceClient;
     private final SandboxExecutionJpaRepository executionRepository;
     private final SqlSandboxExecutor sqlSandboxExecutor;
+    private final LocalJavaSandboxExecutor localJavaSandboxExecutor;
     private final HttpClient httpClient;
 
     @Value("${app.judge0.base-url:http://localhost:2358}")
@@ -53,7 +54,7 @@ public class Judge0ExecutionService {
             ProgressServiceClient progressServiceClient,
             SandboxExecutionJpaRepository executionRepository
     ) {
-        this(objectMapper, progressServiceClient, executionRepository, new SqlSandboxExecutor());
+        this(objectMapper, progressServiceClient, executionRepository, new SqlSandboxExecutor(), new LocalJavaSandboxExecutor());
     }
 
     @Autowired
@@ -61,15 +62,21 @@ public class Judge0ExecutionService {
             ObjectMapper objectMapper,
             ProgressServiceClient progressServiceClient,
             @Autowired(required = false) SandboxExecutionJpaRepository executionRepository,
-            @Autowired(required = false) SqlSandboxExecutor sqlSandboxExecutor
+            @Autowired(required = false) SqlSandboxExecutor sqlSandboxExecutor,
+            @Autowired(required = false) LocalJavaSandboxExecutor localJavaSandboxExecutor
     ) {
         this.objectMapper = objectMapper;
         this.progressServiceClient = progressServiceClient;
         this.executionRepository = executionRepository;
         this.sqlSandboxExecutor = sqlSandboxExecutor != null ? sqlSandboxExecutor : new SqlSandboxExecutor();
+        this.localJavaSandboxExecutor = localJavaSandboxExecutor != null ? localJavaSandboxExecutor : new LocalJavaSandboxExecutor();
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofMillis(1200))
                 .build();
+    }
+
+    public boolean isLocalJdk21Available() {
+        return localJavaSandboxExecutor.isAvailable();
     }
 
     public String getJudge0BaseUrl() {
@@ -134,6 +141,18 @@ public class Judge0ExecutionService {
             stdout = sqlResult.stdout();
             stderr = sqlResult.stderr();
             compileOutput = sqlResult.compileOutput();
+        } else if ((requestedLangId == 91 || requestedLangId == 62)
+                && localJavaSandboxExecutor.isAvailable()
+                && !localJavaSandboxExecutor.isFrameworkSnippet(files)) {
+            engineMode = "LOCAL_JDK21_SANDBOX";
+            LocalJavaSandboxExecutor.JavaExecResult javaRes = localJavaSandboxExecutor.execute(files, activeFile, stdin);
+            statusId = javaRes.statusId();
+            statusLabel = javaRes.statusLabel();
+            timeMs = javaRes.timeMs();
+            memoryKb = javaRes.memoryKb();
+            stdout = javaRes.stdout();
+            stderr = javaRes.stderr();
+            compileOutput = javaRes.compileOutput();
         } else {
             engineMode = "JUDGE0_FALLBACK";
             FallbackCompileResult localResult = evaluateLocalCompilation(allCode, sourceCode, requestedLangId, request.expectedOutput());
@@ -431,7 +450,320 @@ public class Judge0ExecutionService {
                     .orElse("");
             return !compose.isBlank() && compose.contains("services:");
         }
+        if ("act".equalsIgnoreCase(linterKey)) {
+            String yml = files.entrySet().stream()
+                    .filter(e -> e.getKey().toLowerCase().contains(".github/workflows"))
+                    .map(Map.Entry::getValue)
+                    .findFirst()
+                    .orElse("");
+            return !yml.isBlank()
+                    && yml.contains("on:")
+                    && yml.contains("jobs:")
+                    && yml.contains("runs-on:")
+                    && yml.contains("steps:");
+        }
         return !files.isEmpty();
+    }
+
+    public Judge0BatchRunResponse executeBatch(SandboxSessionDto session, Judge0BatchRunRequest request) {
+        Map<String, String> files = new LinkedHashMap<>(session.files());
+        if (request.files() != null && !request.files().isEmpty()) {
+            files.putAll(request.files());
+            session.files().clear();
+            session.files().putAll(files);
+        }
+
+        int requestedLangId = request.languageId() != null ? request.languageId() : inferDefaultLanguageId(session);
+        int judge0LangId = translateToJudge0CeId(requestedLangId);
+        String activeFile = resolveActiveFile(request.activeFile(), files, requestedLangId);
+        String sourceCode = files.getOrDefault(activeFile, String.join("\n", files.values()));
+        List<BatchTestCaseInput> testCases = (request.testCases() != null && !request.testCases().isEmpty())
+                ? request.testCases()
+                : List.of(new BatchTestCaseInput("Default Execution", "", ""));
+
+        String engineMode;
+        List<Judge0BatchCaseResult> caseResults = new ArrayList<>();
+
+        List<RemoteExecutionResult> remoteBatch = tryRunBatchOnJudge0Ce(sourceCode, testCases, judge0LangId);
+        if (remoteBatch != null && remoteBatch.size() == testCases.size()) {
+            engineMode = "JUDGE0_LIVE";
+            for (int i = 0; i < testCases.size(); i++) {
+                BatchTestCaseInput tc = testCases.get(i);
+                RemoteExecutionResult rr = remoteBatch.get(i);
+                String expected = tc.expectedOutput() == null ? "" : tc.expectedOutput().trim();
+                String actual = rr.stdout() == null ? "" : rr.stdout().trim();
+                boolean matched = rr.statusId() == 3 && (expected.isEmpty() || actual.equals(expected) || actual.contains(expected));
+                caseResults.add(new Judge0BatchCaseResult(
+                        tc.name(),
+                        matched ? 3 : (rr.statusId() == 3 ? 4 : rr.statusId()),
+                        matched ? "Accepted" : (rr.statusId() == 3 ? "Wrong Answer" : rr.statusLabel()),
+                        matched,
+                        actual,
+                        expected,
+                        rr.stderr() == null || rr.stderr().isBlank() ? (rr.compileOutput() == null ? "" : rr.compileOutput()) : rr.stderr(),
+                        rr.timeMs()
+                ));
+            }
+        } else {
+            boolean useLocalJdk = (requestedLangId == 91 || requestedLangId == 62)
+                    && localJavaSandboxExecutor.isAvailable()
+                    && !localJavaSandboxExecutor.isFrameworkSnippet(files);
+            engineMode = requestedLangId == 82
+                    ? "SQL_SANDBOX_PG"
+                    : (useLocalJdk ? "LOCAL_JDK21_SANDBOX" : "JUDGE0_FALLBACK");
+
+            for (BatchTestCaseInput tc : testCases) {
+                String stdin = tc.stdin() == null ? "" : tc.stdin();
+                String expected = tc.expectedOutput() == null ? "" : tc.expectedOutput().trim();
+                int stId;
+                String stLabel;
+                String stdout;
+                String stderr;
+                int tMs;
+
+                if (requestedLangId == 82) {
+                    SqlSandboxExecutor.SqlExecutionResult sqlRes = sqlSandboxExecutor.execute(sourceCode);
+                    stId = sqlRes.statusId();
+                    stLabel = sqlRes.statusLabel();
+                    stdout = sqlRes.stdout() == null ? "" : sqlRes.stdout().trim();
+                    stderr = sqlRes.stderr() == null ? "" : sqlRes.stderr();
+                    tMs = sqlRes.timeMs();
+                } else if (useLocalJdk) {
+                    LocalJavaSandboxExecutor.JavaExecResult javaRes = localJavaSandboxExecutor.execute(files, activeFile, stdin);
+                    stId = javaRes.statusId();
+                    stLabel = javaRes.statusLabel();
+                    stdout = javaRes.stdout() == null ? "" : javaRes.stdout().trim();
+                    stderr = !javaRes.compileOutput().isBlank() ? javaRes.compileOutput() : javaRes.stderr();
+                    tMs = javaRes.timeMs();
+                } else {
+                    FallbackCompileResult fb = evaluateLocalCompilation(
+                            String.join("\n", files.values()),
+                            sourceCode,
+                            requestedLangId,
+                            expected
+                    );
+                    stId = fb.statusId();
+                    stLabel = fb.statusLabel();
+                    stdout = fb.stdout() == null ? "" : fb.stdout().trim();
+                    stderr = !fb.compileOutput().isBlank() ? fb.compileOutput() : fb.stderr();
+                    tMs = fb.timeMs();
+                }
+
+                boolean matched = stId == 3 && (expected.isEmpty() || stdout.equals(expected) || stdout.contains(expected));
+                caseResults.add(new Judge0BatchCaseResult(
+                        tc.name(),
+                        matched ? 3 : (stId == 3 ? 4 : stId),
+                        matched ? "Accepted" : (stId == 3 ? "Wrong Answer" : stLabel),
+                        matched,
+                        stdout,
+                        expected,
+                        stderr,
+                        tMs
+                ));
+            }
+        }
+
+        int passed = (int) caseResults.stream().filter(Judge0BatchCaseResult::passed).count();
+        int total = caseResults.size();
+        int score = total == 0 ? 0 : (int) Math.round((passed * 100.0) / total);
+        int totalMs = caseResults.stream().mapToInt(Judge0BatchCaseResult::timeMs).sum();
+        String combinedStdout = caseResults.stream()
+                .map(c -> c.name() + ": " + (c.passed() ? "PASS" : "FAIL") + " (" + c.stdout() + ")")
+                .reduce((a, b) -> a + "\n" + b)
+                .orElse("");
+
+        String executionId = persistExecution(
+                session.sandboxId(),
+                request.exerciseId() != null ? request.exerciseId() : session.exerciseId(),
+                engineMode,
+                requestedLangId,
+                passed == total ? 3 : 4,
+                passed == total ? "Accepted" : "Wrong Answer",
+                totalMs,
+                32768,
+                passed,
+                Math.max(1, total),
+                combinedStdout,
+                "",
+                ""
+        );
+
+        return new Judge0BatchRunResponse(
+                executionId,
+                engineMode,
+                requestedLangId,
+                passed,
+                total,
+                score,
+                caseResults,
+                Instant.now()
+        );
+    }
+
+    public Map<String, Object> handleCallback(Judge0CallbackPayload payload, String providedToken) {
+        if (judge0AuthToken != null && !judge0AuthToken.isBlank()
+                && providedToken != null && !providedToken.isBlank()
+                && !judge0AuthToken.equals(providedToken)) {
+            throw new IllegalArgumentException("Invalid Judge0 callback token.");
+        }
+
+        int statusId = payload.statusId() != null ? payload.statusId() : 3;
+        String statusLabel = payload.statusDescription() != null && !payload.statusDescription().isBlank()
+                ? payload.statusDescription()
+                : (statusId == 3 ? "Accepted" : "Processed");
+        String stdout = decodeBase64(payload.stdout());
+        String stderr = decodeBase64(payload.stderr());
+        String compileOutput = decodeBase64(payload.compileOutput());
+        int timeMs = parseTimeMs(payload.time());
+        int memoryKb = payload.memory() != null ? payload.memory() : 0;
+
+        boolean updated = false;
+        if (executionRepository != null && payload.executionId() != null && !payload.executionId().isBlank()) {
+            try {
+                UUID execId = UUID.fromString(payload.executionId());
+                Optional<SandboxExecutionEntity> entityOpt = executionRepository.findById(execId);
+                if (entityOpt.isPresent()) {
+                    SandboxExecutionEntity entity = entityOpt.get();
+                    entity.setStatusId(statusId);
+                    entity.setStatusLabel(statusLabel);
+                    entity.setStdout(stdout);
+                    entity.setStderr(stderr);
+                    entity.setCompileOutput(compileOutput);
+                    entity.setTimeMs(timeMs);
+                    entity.setMemoryKb(memoryKb);
+                    executionRepository.save(entity);
+                    updated = true;
+                }
+            } catch (IllegalArgumentException ignored) {
+                // Non-UUID executionId: acknowledge cleanly without failing webhook
+            }
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("acknowledged", true);
+        result.put("updated", updated);
+        result.put("token", payload.token() != null ? payload.token() : "");
+        result.put("statusId", statusId);
+        result.put("statusLabel", statusLabel);
+        result.put("receivedAt", Instant.now().toString());
+        return result;
+    }
+
+    private List<RemoteExecutionResult> tryRunBatchOnJudge0Ce(
+            String sourceCode,
+            List<BatchTestCaseInput> testCases,
+            int judge0LangId
+    ) {
+        try {
+            int safeCpu = Math.max(1, Math.min(5, cpuTimeLimit));
+            int safeMem = Math.max(64000, Math.min(256000, memoryLimitKb));
+
+            List<Map<String, Object>> submissions = new ArrayList<>();
+            for (BatchTestCaseInput tc : testCases) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("language_id", judge0LangId);
+                item.put("source_code", encodeBase64(sourceCode));
+                item.put("stdin", encodeBase64(tc.stdin() != null ? tc.stdin() : ""));
+                item.put("expected_output", encodeBase64(tc.expectedOutput() != null ? tc.expectedOutput() : ""));
+                item.put("cpu_time_limit", safeCpu);
+                item.put("memory_limit", safeMem);
+                item.put("enable_network", false);
+                submissions.add(item);
+            }
+
+            String endpoint = judge0BaseUrl.replaceAll("/$", "") + "/submissions/batch?base64_encoded=true";
+            HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
+                    .uri(URI.create(endpoint))
+                    .timeout(Duration.ofSeconds(6))
+                    .header("Content-Type", "application/json");
+            if (judge0AuthToken != null && !judge0AuthToken.isBlank()) {
+                reqBuilder.header("X-Auth-Token", judge0AuthToken);
+            }
+            HttpResponse<String> createRes = httpClient.send(
+                    reqBuilder.POST(HttpRequest.BodyPublishers.ofString(
+                            objectMapper.writeValueAsString(Map.of("submissions", submissions))
+                    )).build(),
+                    HttpResponse.BodyHandlers.ofString()
+            );
+            if (createRes.statusCode() < 200 || createRes.statusCode() >= 300) {
+                return null;
+            }
+
+            JsonNode tokensArray = objectMapper.readTree(createRes.body());
+            if (!tokensArray.isArray() || tokensArray.isEmpty()) {
+                return null;
+            }
+            List<String> tokens = new ArrayList<>();
+            for (JsonNode node : tokensArray) {
+                String tok = node.path("token").asText("");
+                if (!tok.isBlank()) {
+                    tokens.add(tok);
+                }
+            }
+            if (tokens.size() != testCases.size()) {
+                return null;
+            }
+
+            String joined = String.join(",", tokens);
+            String pollEndpoint = judge0BaseUrl.replaceAll("/$", "")
+                    + "/submissions/batch?tokens=" + joined + "&base64_encoded=true";
+            for (int attempt = 0; attempt < 8; attempt++) {
+                Thread.sleep(350);
+                HttpRequest.Builder pollReq = HttpRequest.newBuilder()
+                        .uri(URI.create(pollEndpoint))
+                        .timeout(Duration.ofSeconds(5))
+                        .GET();
+                if (judge0AuthToken != null && !judge0AuthToken.isBlank()) {
+                    pollReq.header("X-Auth-Token", judge0AuthToken);
+                }
+                HttpResponse<String> pollRes = httpClient.send(pollReq.build(), HttpResponse.BodyHandlers.ofString());
+                if (pollRes.statusCode() < 200 || pollRes.statusCode() >= 300) {
+                    return null;
+                }
+                JsonNode subsNode = objectMapper.readTree(pollRes.body()).path("submissions");
+                if (!subsNode.isArray() || subsNode.size() != tokens.size()) {
+                    return null;
+                }
+                boolean allDone = true;
+                List<RemoteExecutionResult> parsed = new ArrayList<>();
+                for (JsonNode s : subsNode) {
+                    int sId = s.path("status").path("id").asInt(1);
+                    if (sId == 1 || sId == 2) {
+                        allDone = false;
+                        break;
+                    }
+                    if (sId >= 13) {
+                        return null;
+                    }
+                    parsed.add(new RemoteExecutionResult(
+                            sId,
+                            s.path("status").path("description").asText("Accepted"),
+                            (int) Math.round(s.path("time").asDouble(0.1) * 1000.0),
+                            s.path("memory").asInt(32768),
+                            decodeBase64(s.path("stdout").asText("")),
+                            decodeBase64(s.path("stderr").asText("")),
+                            decodeBase64(s.path("compile_output").asText(""))
+                    ));
+                }
+                if (allDone) {
+                    return parsed;
+                }
+            }
+            return null;
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private static int parseTimeMs(String rawTime) {
+        if (rawTime == null || rawTime.isBlank()) {
+            return 0;
+        }
+        try {
+            return (int) Math.round(Double.parseDouble(rawTime.trim()) * 1000.0);
+        } catch (NumberFormatException ex) {
+            return 0;
+        }
     }
 
     private RemoteExecutionResult tryRunOnJudge0Ce(String sourceCode, String stdin, int judge0LangId) {

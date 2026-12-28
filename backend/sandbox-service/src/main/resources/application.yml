@@ -57,6 +57,15 @@ app:
     auth-token: ${JUDGE0_AUTH_TOKEN:local-judge0-dev-token}
     cpu-time-limit: ${JUDGE0_CPU_TIME_LIMIT:5}
     memory-limit-kb: ${JUDGE0_MEMORY_LIMIT_KB:256000}
+  devops-pty:
+    enabled: ${DEVOPS_PTY_ENABLED:true}
+    runtime: ${DEVOPS_PTY_RUNTIME:sysbox-runc}
+    image: ${DEVOPS_PTY_IMAGE:fullstack-devops-sandbox:latest}
+    cpus: ${DEVOPS_PTY_CPUS:1.0}
+    memory-mb: ${DEVOPS_PTY_MEMORY_MB:512}
+    pids-limit: ${DEVOPS_PTY_PIDS_LIMIT:128}
+    idle-timeout-minutes: ${DEVOPS_PTY_IDLE_TIMEOUT_MINUTES:20}
+    cleanup-interval-ms: 60000
 
 management:
   endpoints:

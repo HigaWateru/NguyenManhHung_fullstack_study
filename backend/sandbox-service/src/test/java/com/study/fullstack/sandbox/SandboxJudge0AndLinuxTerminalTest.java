@@ -2,12 +2,19 @@ package com.study.fullstack.sandbox;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.study.fullstack.sandbox.model.SandboxModels.*;
+import com.study.fullstack.sandbox.service.DevOpsContainerManager;
 import com.study.fullstack.sandbox.service.Judge0ExecutionService;
 import com.study.fullstack.sandbox.service.LinuxTerminalService;
+import com.study.fullstack.sandbox.service.LocalJavaSandboxExecutor;
 import com.study.fullstack.sandbox.service.SandboxWorkspaceService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 
@@ -167,7 +174,8 @@ class SandboxJudge0AndLinuxTerminalTest {
                 null, "Main.java", 91, "", javaSession.files(), List.of("In ra kết quả"), List.of(), ""
         ));
         assertThat(javaRun.statusId()).isEqualTo(3);
-        assertThat(javaRun.stdout()).contains("Total: 42").contains("x + 1");
+        assertThat(javaRun.engineMode()).isEqualTo("LOCAL_JDK21_SANDBOX");
+        assertThat(javaRun.stdout()).contains("Total: 42").contains("43");
         assertThat(javaRun.submission()).isNotNull();
         assertThat(javaRun.submission().terminalSummary()).contains("BUILD SUCCESSFUL");
 
@@ -325,5 +333,187 @@ class SandboxJudge0AndLinuxTerminalTest {
                 null, "queries/sec.sql", 82, "", blockedSqlSession.files(), List.of(), List.of(), ""
         ));
         assertThat(blockedSqlRun.statusId()).isEqualTo(6);
+    }
+
+    @Test
+    void executesRealJdk21CodeWithStdinErrorsAndSecurityPolicy() {
+        LocalJavaSandboxExecutor executor = new LocalJavaSandboxExecutor();
+        assertThat(executor.isAvailable()).isTrue();
+
+        LocalJavaSandboxExecutor.JavaExecResult ok = executor.execute(
+                Map.of("Main.java", """
+                        import java.util.Scanner;
+                        public class Main {
+                            public static void main(String[] args) {
+                                Scanner sc = new Scanner(System.in);
+                                String name = sc.hasNextLine() ? sc.nextLine() : "World";
+                                System.out.println("Hello, " + name + "!");
+                            }
+                        }
+                        """),
+                "Main.java",
+                "JDK21\n"
+        );
+        assertThat(ok.statusId()).isEqualTo(3);
+        assertThat(ok.stdout()).isEqualTo("Hello, JDK21!");
+
+        LocalJavaSandboxExecutor.JavaExecResult compileErr = executor.execute(
+                Map.of("Main.java", """
+                        public class Main {
+                            public static void main(String[] args) {
+                                int x = "not-an-int";
+                            }
+                        }
+                        """),
+                "Main.java",
+                ""
+        );
+        assertThat(compileErr.statusId()).isEqualTo(6);
+        assertThat(compileErr.compileOutput()).contains("incompatible types");
+
+        LocalJavaSandboxExecutor.JavaExecResult runtimeErr = executor.execute(
+                Map.of("Main.java", """
+                        public class Main {
+                            public static void main(String[] args) {
+                                int z = 1 / 0;
+                                System.out.println(z);
+                            }
+                        }
+                        """),
+                "Main.java",
+                ""
+        );
+        assertThat(runtimeErr.statusId()).isEqualTo(11);
+        assertThat(runtimeErr.stderr()).contains("ArithmeticException");
+
+        LocalJavaSandboxExecutor.JavaExecResult blocked = executor.execute(
+                Map.of("Main.java", """
+                        public class Main {
+                            public static void main(String[] args) throws Exception {
+                                Runtime.getRuntime().exec("whoami");
+                            }
+                        }
+                        """),
+                "Main.java",
+                ""
+        );
+        assertThat(blocked.statusId()).isEqualTo(6);
+        assertThat(blocked.statusLabel()).isEqualTo("Security Policy Violation");
+    }
+
+    @Test
+    void runsJudge0BatchTestCasesAndHandlesCallbackPayload() {
+        SandboxSessionDto session = workspaceService.createSession(new CreateSandboxRequest(
+                "java-core-deep-dive",
+                "java-gradle",
+                Map.of("Main.java", """
+                        import java.util.Scanner;
+                        public class Main {
+                            public static void main(String[] args) {
+                                Scanner sc = new Scanner(System.in);
+                                int a = sc.nextInt();
+                                int b = sc.nextInt();
+                                System.out.println(a + b);
+                            }
+                        }
+                        """),
+                "ex-java-sum",
+                "JUDGE0_EXECUTION"
+        ));
+
+        Judge0BatchRunResponse batch = workspaceService.runJudge0Batch(session.sandboxId(), new Judge0BatchRunRequest(
+                "ex-java-sum",
+                "Main.java",
+                91,
+                session.files(),
+                List.of(
+                        new BatchTestCaseInput("Case 1", "2 3\n", "5"),
+                        new BatchTestCaseInput("Case 2", "10 -4\n", "6")
+                )
+        ));
+        assertThat(batch.engineMode()).isEqualTo("LOCAL_JDK21_SANDBOX");
+        assertThat(batch.passedCases()).isEqualTo(2);
+        assertThat(batch.totalCases()).isEqualTo(2);
+        assertThat(batch.score()).isEqualTo(100);
+
+        String encodedOut = Base64.getEncoder().encodeToString("OK".getBytes(StandardCharsets.UTF_8));
+        Map<String, Object> cb = workspaceService.handleJudge0Callback(
+                new Judge0CallbackPayload("tok-1", batch.executionId(), 3, "Accepted", encodedOut, "", "", "0.04", 12000),
+                "local-judge0-dev-token"
+        );
+        assertThat(cb.get("acknowledged")).isEqualTo(true);
+        assertThat(cb.get("statusId")).isEqualTo(3);
+    }
+
+    @Test
+    void enforcesSysboxSecurityFlagsWithoutPrivilegedAndRunsActAndDevOpsVerify() {
+        DevOpsContainerManager manager = new DevOpsContainerManager();
+        List<String> startCmd = manager.buildContainerStartCommand("sbx-devops-1", Path.of("workspace-tmp"));
+        assertThat(startCmd)
+                .contains("--runtime=sysbox-runc")
+                .contains("--cpus=1")
+                .contains("--memory=512m")
+                .contains("--pids-limit=128")
+                .contains("--user=1000:1000")
+                .doesNotContain("--privileged");
+
+        SandboxSessionDto session = workspaceService.createSession(new CreateSandboxRequest(
+                "ci-cd-pipelines",
+                "linux-devops",
+                Map.of(".github/workflows/ci.yml", """
+                        name: CI
+                        on: [push]
+                        jobs:
+                          build-test:
+                            runs-on: ubuntu-latest
+                            steps:
+                              - uses: actions/checkout@v4
+                              - run: ./gradlew test
+                        """),
+                "ex-devops-ci-1",
+                "DEVOPS_PTY_SANDBOX"
+        ));
+
+        TerminalCommandResponse actRes = workspaceService.executeTerminalCommand(session.sandboxId(), "act -n");
+        assertThat(actRes.exitCode()).isEqualTo(0);
+        assertThat(actRes.output()).contains("build-test").contains("DRYRUN");
+
+        TerminalCommandResponse actList = workspaceService.executeTerminalCommand(session.sandboxId(), "act --list");
+        assertThat(actList.exitCode()).isEqualTo(0);
+        assertThat(actList.output()).contains("build-test");
+
+        TerminalCommandResponse verifyRes = workspaceService.verifyDevOps(
+                session.sandboxId(),
+                new DevOpsVerifyRequest(
+                        "ex-devops-ci-1",
+                        List.of("actionlint pass", "act ready"),
+                        List.of(
+                                new VerificationRulePayload("actionlint pass", "LINUX_LINT", "actionlint", "actionlint .github/workflows/ci.yml"),
+                                new VerificationRulePayload("act ready", "LINUX_LINT", "act", "act -n")
+                        ),
+                        session.files()
+                )
+        );
+        assertThat(verifyRes.exitCode()).isEqualTo(0);
+        assertThat(verifyRes.submission()).isNotNull();
+        assertThat(verifyRes.submission().allPassed()).isTrue();
+    }
+
+    @Test
+    void cleansUpIdleSessionsPastTwentyMinutesWhileKeepingActiveOnes() {
+        SandboxSessionDto stale = workspaceService.createSession(new CreateSandboxRequest(
+                "docker-containerization", "linux-devops", Map.of("Dockerfile", "FROM alpine:3.20"), null, "DEVOPS_PTY_SANDBOX"
+        ));
+        SandboxSessionDto fresh = workspaceService.createSession(new CreateSandboxRequest(
+                "docker-containerization", "linux-devops", Map.of("Dockerfile", "FROM alpine:3.20"), null, "DEVOPS_PTY_SANDBOX"
+        ));
+
+        Instant now = Instant.now();
+        workspaceService.setLastActivityForTesting(stale.sandboxId(), now.minus(21, ChronoUnit.MINUTES));
+        workspaceService.setLastActivityForTesting(fresh.sandboxId(), now.minus(5, ChronoUnit.MINUTES));
+
+        int cleaned = workspaceService.cleanupIdleSessions(now);
+        assertThat(cleaned).isEqualTo(1);
+        assertThat(workspaceService.getSession(fresh.sandboxId()).sandboxId()).isEqualTo(fresh.sandboxId());
     }
 }

@@ -1,6 +1,7 @@
 package com.study.fullstack.sandbox.service;
 
 import com.study.fullstack.sandbox.model.SandboxModels.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -18,16 +19,35 @@ import java.util.regex.Pattern;
 public class LinuxTerminalService {
 
     private final Judge0ExecutionService judge0Service;
+    private final DevOpsContainerManager devOpsContainerManager;
     private final Map<String, ShellState> shellStates = new ConcurrentHashMap<>();
 
     public LinuxTerminalService(Judge0ExecutionService judge0Service) {
+        this(judge0Service, null);
+    }
+
+    @Autowired
+    public LinuxTerminalService(
+            Judge0ExecutionService judge0Service,
+            @Autowired(required = false) DevOpsContainerManager devOpsContainerManager
+    ) {
         this.judge0Service = judge0Service;
+        this.devOpsContainerManager = devOpsContainerManager;
+    }
+
+    public boolean isSysboxRuntimeReady() {
+        return devOpsContainerManager != null && devOpsContainerManager.isSysboxRuntimeReady();
+    }
+
+    public DevOpsContainerManager getContainerManager() {
+        return devOpsContainerManager;
     }
 
     public TerminalCommandResponse execute(SandboxSessionDto session, TerminalCommandRequest request) {
-        if (request.files() != null && !request.files().isEmpty()) {
+        if (request.files() != null && !request.files().isEmpty() && request.files() != session.files()) {
+            Map<String, String> snapshot = new LinkedHashMap<>(request.files());
             session.files().clear();
-            session.files().putAll(request.files());
+            session.files().putAll(snapshot);
         }
 
         ShellState state = shellStates.computeIfAbsent(
@@ -86,34 +106,23 @@ public class LinuxTerminalService {
 
         // 2. Chấm bài tổng hợp bằng Linux Verification Rules (cho cả bài DevOps & Coding)
         if (cmd.equals("verify") || cmd.equals("grade") || cmd.equals("check")) {
-            String allCode = String.join("\n", files.values());
-            List<TestCaseResultDto> ruleResults = judge0Service.evaluateVerificationRules(
-                    allCode, "", true, request.checklist(), request.verificationRules(), files
+            return verifyDevOpsWorkspace(
+                    session,
+                    new DevOpsVerifyRequest(request.exerciseId(), request.checklist(), request.verificationRules(), files)
             );
-            int passed = (int) ruleResults.stream().filter(TestCaseResultDto::passed).count();
-            int total = ruleResults.size();
-            boolean allPassed = total > 0 && passed == total;
-            int score = total == 0 ? 100 : (int) Math.round((passed * 100.0) / total);
+        }
 
-            SubmissionResultDto submission = judge0Service.buildSubmissionResult(
-                    session, allPassed, score, ruleResults, 46, "LINUX_TERMINAL", 65
-            );
-            judge0Service.persistExecution(
-                    session.sandboxId(),
-                    request.exerciseId() != null ? request.exerciseId() : session.exerciseId(),
-                    "LINUX_TERMINAL",
-                    46,
-                    allPassed ? 3 : 4,
-                    allPassed ? "Accepted" : "Wrong Answer",
-                    65,
-                    18432,
-                    passed,
-                    Math.max(1, total),
-                    submission.terminalSummary(),
-                    "",
-                    ""
-            );
-            return response(cmd, submission.terminalSummary(), allPassed ? 0 : 1, state.cwd, "LINUX_TERMINAL", files, submission, null);
+        // 2B. Nếu phiên là DEVOPS_PTY_SANDBOX và Sysbox container sẵn sàng -> chạy thật bằng docker exec
+        if ("DEVOPS_PTY_SANDBOX".equalsIgnoreCase(session.executionMode())
+                && devOpsContainerManager != null
+                && !cmd.equals("help")
+                && !cmd.equals("clear")) {
+            Optional<DevOpsContainerManager.ContainerExecResult> realExec =
+                    devOpsContainerManager.ensureContainerAndExec(session, cmd);
+            if (realExec.isPresent()) {
+                DevOpsContainerManager.ContainerExecResult r = realExec.get();
+                return response(cmd, r.output(), r.exitCode(), state.cwd, r.engineMode(), r.updatedFiles(), null, null);
+            }
         }
 
         // 3. Chuyển hướng ghi tệp trong shell: echo "text" > path hoặc echo "text" >> path
@@ -151,7 +160,10 @@ public class LinuxTerminalService {
                       docker compose config                    Kiểm tra cấu hình Docker Compose
                       nginx -t | ss -tulpn | systemctl status  Kiểm tra Nginx VM & cổng dịch vụ
                       actionlint .github/workflows/ci.yml      Kiểm tra GitHub Actions YAML
+                      act -n | act --list                      Chạy thử workflow GitHub Actions (nektos/act)
+                      docker ps | docker --version             Xem trạng thái container Sysbox
                       curl eureka | curl health                Kiểm tra sức khỏe Microservices
+                      clear                                    Xóa nội dung terminal
                     """.formatted(session.environment());
         } else if (cmd.equals("pwd")) {
             output = state.cwd;
@@ -345,6 +357,17 @@ public class LinuxTerminalService {
             LintResult lint = runNginxTest(files);
             output = lint.output;
             exitCode = lint.exitCode;
+        } else if (cmd.equals("clear")) {
+            output = "";
+        } else if (cmd.equals("docker ps")) {
+            output = """
+                    CONTAINER ID   IMAGE                            COMMAND                  STATUS          NAMES
+                    a1b2c3d4e5f6   fullstack-devops-sandbox:latest  "sleep infinity"         Up (Sysbox)     fs-pty-%s
+                    """.formatted(session.sandboxId()).trim();
+        } else if (cmd.equals("act") || cmd.startsWith("act ")) {
+            LintResult actRes = runActDryRun(cmd, files);
+            output = actRes.output;
+            exitCode = actRes.exitCode;
         } else if (cmd.startsWith("actionlint")) {
             LintResult lint = runActionLint(files);
             output = lint.output;
@@ -445,6 +468,137 @@ public class LinuxTerminalService {
             return new LintResult(0, "actionlint .github/workflows/ci.yml: 0 errors found.");
         }
         return new LintResult(1, String.join("\n", issues));
+    }
+
+    public TerminalCommandResponse verifyDevOpsWorkspace(SandboxSessionDto session, DevOpsVerifyRequest request) {
+        if (request.files() != null && !request.files().isEmpty() && request.files() != session.files()) {
+            Map<String, String> snapshot = new LinkedHashMap<>(request.files());
+            session.files().clear();
+            session.files().putAll(snapshot);
+        }
+        ShellState state = shellStates.computeIfAbsent(
+                session.sandboxId(),
+                k -> new ShellState(session.workingDirectory())
+        );
+        Map<String, String> files = session.files();
+        String allCode = String.join("\n", files.values());
+
+        boolean sysboxActive = devOpsContainerManager != null
+                && "DEVOPS_PTY_SANDBOX".equalsIgnoreCase(session.executionMode())
+                && devOpsContainerManager.isSysboxRuntimeReady();
+        String engineMode = sysboxActive ? "SYSBOX_DOCKER_PTY" : "LINUX_TERMINAL";
+
+        List<TestCaseResultDto> ruleResults;
+        if (sysboxActive && request.verificationRules() != null && !request.verificationRules().isEmpty()) {
+            ruleResults = new ArrayList<>();
+            for (VerificationRulePayload rule : request.verificationRules()) {
+                if (rule.command() != null && !rule.command().isBlank()) {
+                    Optional<DevOpsContainerManager.ContainerExecResult> execOpt =
+                            devOpsContainerManager.ensureContainerAndExec(session, rule.command());
+                    if (execOpt.isPresent()) {
+                        DevOpsContainerManager.ContainerExecResult r = execOpt.get();
+                        boolean ok = r.exitCode() == 0;
+                        ruleResults.add(new TestCaseResultDto(
+                                rule.label(),
+                                ok,
+                                ok ? "Đạt qua docker exec: " + rule.command()
+                                        : (r.output().isBlank() ? "Exit code " + r.exitCode() : r.output())
+                        ));
+                        continue;
+                    }
+                }
+                List<TestCaseResultDto> fallbackOne = judge0Service.evaluateVerificationRules(
+                        allCode, "", true, List.of(), List.of(rule), files
+                );
+                ruleResults.addAll(fallbackOne);
+            }
+        } else {
+            ruleResults = judge0Service.evaluateVerificationRules(
+                    allCode, "", true, request.checklist(), request.verificationRules(), files
+            );
+        }
+
+        int passed = (int) ruleResults.stream().filter(TestCaseResultDto::passed).count();
+        int total = ruleResults.size();
+        boolean allPassed = total > 0 && passed == total;
+        int score = total == 0 ? 100 : (int) Math.round((passed * 100.0) / total);
+
+        SubmissionResultDto submission = judge0Service.buildSubmissionResult(
+                session, allPassed, score, ruleResults, 46, engineMode, sysboxActive ? 240 : 65
+        );
+        judge0Service.persistExecution(
+                session.sandboxId(),
+                request.exerciseId() != null ? request.exerciseId() : session.exerciseId(),
+                engineMode,
+                46,
+                allPassed ? 3 : 4,
+                allPassed ? "Accepted" : "Wrong Answer",
+                sysboxActive ? 240 : 65,
+                18432,
+                passed,
+                Math.max(1, total),
+                submission.terminalSummary(),
+                "",
+                ""
+        );
+        return response("verify", submission.terminalSummary(), allPassed ? 0 : 1, state.cwd, engineMode, files, submission, null);
+    }
+
+    private LintResult runActDryRun(String cmd, Map<String, String> files) {
+        Map.Entry<String, String> wfEntry = files.entrySet().stream()
+                .filter(e -> e.getKey().toLowerCase(Locale.ROOT).contains(".github/workflows")
+                        && (e.getKey().toLowerCase(Locale.ROOT).endsWith(".yml") || e.getKey().toLowerCase(Locale.ROOT).endsWith(".yaml")))
+                .findFirst()
+                .orElse(null);
+        if (wfEntry == null || wfEntry.getValue().isBlank()) {
+            return new LintResult(1, "Error: Could not find any workflow YAML under .github/workflows/");
+        }
+
+        String yaml = wfEntry.getValue();
+        LintResult lint = runActionLint(files);
+        if (lint.exitCode != 0) {
+            return new LintResult(1, "act: workflow validation failed before simulation:\n" + lint.output);
+        }
+
+        List<String> jobs = new ArrayList<>();
+        boolean inJobs = false;
+        for (String line : yaml.split("\\R")) {
+            if (line.matches("^jobs:\\s*$")) {
+                inJobs = true;
+                continue;
+            }
+            if (inJobs) {
+                if (line.matches("^[a-zA-Z].*")) {
+                    break;
+                }
+                Matcher jm = Pattern.compile("^  ([a-zA-Z0-9_-]+):\\s*$").matcher(line);
+                if (jm.matches()) {
+                    jobs.add(jm.group(1));
+                }
+            }
+        }
+        if (jobs.isEmpty()) {
+            jobs.add("build");
+        }
+
+        if (cmd.contains("--list") || cmd.contains("-l")) {
+            StringBuilder listOut = new StringBuilder("Stage  Job ID           Job name         Workflow file\n");
+            int stage = 0;
+            for (String job : jobs) {
+                listOut.append(String.format("%-6d %-16s %-16s %s%n", stage++, job, job, wfEntry.getKey()));
+            }
+            return new LintResult(0, listOut.toString().trim());
+        }
+
+        String eventName = cmd.contains("pull_request") ? "pull_request" : "push";
+        StringBuilder sim = new StringBuilder();
+        sim.append("INFO[0000] Using docker host 'unix:///var/run/docker.sock' (nektos/act dry-run)\n");
+        for (String job : jobs) {
+            sim.append("[").append(eventName).append("/").append(job).append("] *DRYRUN* Run Checkout & Steps\n");
+            sim.append("[").append(eventName).append("/").append(job).append("]   Success - Job '").append(job).append("' simulated cleanly\n");
+        }
+        sim.append("act summary: ").append(jobs.size()).append(" job(s) validated for event '").append(eventName).append("'.");
+        return new LintResult(0, sim.toString());
     }
 
     private static String runGrep(String args, Map<String, String> files) {

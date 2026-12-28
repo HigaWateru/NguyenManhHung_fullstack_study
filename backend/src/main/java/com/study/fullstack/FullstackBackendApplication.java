@@ -12,6 +12,7 @@ import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Primary;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
  * Unified single-JVM entrypoint cho phép chạy toàn bộ Backend (`auth-service`, `content-service`,
@@ -19,6 +20,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
  * trong khi vẫn giữ nguyên kiến trúc module tách rời để triển khai Microservices khi cần.
  */
 @SpringBootApplication
+@EnableScheduling
 @ComponentScan(
         basePackages = "com.study.fullstack",
         excludeFilters = @ComponentScan.Filter(

@@ -10,8 +10,10 @@ import com.study.fullstack.sandbox.model.SandboxModels.*;
 import com.study.fullstack.sandbox.repository.SandboxExecutionJpaRepository;
 import com.study.fullstack.sandbox.repository.SandboxSessionJpaRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -28,6 +30,7 @@ public class SandboxWorkspaceService {
     private final SandboxExecutionJpaRepository executionRepository;
     private final ObjectMapper objectMapper;
     private final Map<String, SandboxSessionDto> sessions = new ConcurrentHashMap<>();
+    private final Map<String, Instant> lastActivityMap = new ConcurrentHashMap<>();
 
     public SandboxWorkspaceService(ProgressServiceClient progressServiceClient) {
         this(
@@ -92,6 +95,7 @@ public class SandboxWorkspaceService {
                 Instant.now()
         );
         sessions.put(id, session);
+        touchSession(id);
         persistSessionEntity(session);
         return session;
     }
@@ -99,6 +103,7 @@ public class SandboxWorkspaceService {
     public SandboxSessionDto getSession(String sandboxId) {
         SandboxSessionDto cached = sessions.get(sandboxId);
         if (cached != null) {
+            touchSession(sandboxId);
             return cached;
         }
         if (sessionRepository != null) {
@@ -106,6 +111,7 @@ public class SandboxWorkspaceService {
             if (entityOpt.isPresent()) {
                 SandboxSessionDto restored = toSessionDto(entityOpt.get());
                 sessions.put(sandboxId, restored);
+                touchSession(sandboxId);
                 return restored;
             }
         }
@@ -115,12 +121,17 @@ public class SandboxWorkspaceService {
     public SandboxSessionDto upsertFile(String sandboxId, UpdateFileRequest req) {
         SandboxSessionDto session = getSession(sandboxId);
         session.files().put(req.path(), req.content());
+        touchSession(sandboxId);
         persistSessionEntity(session);
         return session;
     }
 
     public void deleteSession(String sandboxId) {
         SandboxSessionDto removed = sessions.remove(sandboxId);
+        lastActivityMap.remove(sandboxId);
+        if (linuxTerminalService.getContainerManager() != null) {
+            linuxTerminalService.getContainerManager().destroyContainer(sandboxId);
+        }
         boolean deletedInDb = false;
         if (sessionRepository != null && sessionRepository.existsById(sandboxId)) {
             sessionRepository.deleteById(sandboxId);
@@ -129,6 +140,50 @@ public class SandboxWorkspaceService {
         if (removed == null && !deletedInDb) {
             throw new ResourceNotFoundException("SandboxSession", sandboxId);
         }
+    }
+
+    public void touchSession(String sandboxId) {
+        lastActivityMap.put(sandboxId, Instant.now());
+    }
+
+    public void setLastActivityForTesting(String sandboxId, Instant lastActivity) {
+        lastActivityMap.put(sandboxId, lastActivity);
+    }
+
+    @Scheduled(fixedDelayString = "${app.devops-pty.cleanup-interval-ms:60000}")
+    public void scheduledIdleCleanup() {
+        cleanupIdleSessions(Instant.now());
+    }
+
+    public int cleanupIdleSessions(Instant now) {
+        int idleMinutes = linuxTerminalService.getContainerManager() != null
+                ? linuxTerminalService.getContainerManager().getIdleTimeoutMinutes()
+                : 20;
+        Duration maxIdle = Duration.ofMinutes(idleMinutes);
+        List<String> expiredIds = new ArrayList<>();
+        for (Map.Entry<String, Instant> entry : lastActivityMap.entrySet()) {
+            if (!Duration.between(entry.getValue(), now).minus(maxIdle).isNegative()) {
+                expiredIds.add(entry.getKey());
+            }
+        }
+        for (String expiredId : expiredIds) {
+            sessions.remove(expiredId);
+            lastActivityMap.remove(expiredId);
+            if (linuxTerminalService.getContainerManager() != null) {
+                linuxTerminalService.getContainerManager().destroyContainer(expiredId);
+            }
+            if (sessionRepository != null) {
+                try {
+                    sessionRepository.findById(expiredId).ifPresent(entity -> {
+                        entity.setStatus("EXPIRED");
+                        entity.setUpdatedAt(now);
+                        sessionRepository.save(entity);
+                    });
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        return expiredIds.size();
     }
 
     public TerminalCommandResponse executeTerminalCommand(String sandboxId, String rawCommand) {
@@ -140,6 +195,7 @@ public class SandboxWorkspaceService {
 
     public TerminalCommandResponse executeTerminalCommand(String sandboxId, TerminalCommandRequest request) {
         SandboxSessionDto session = getSession(sandboxId);
+        touchSession(sandboxId);
         TerminalCommandResponse resp = linuxTerminalService.execute(session, request);
         if (resp.updatedFiles() != null) {
             persistSessionEntity(session);
@@ -147,11 +203,32 @@ public class SandboxWorkspaceService {
         return resp;
     }
 
+    public TerminalCommandResponse verifyDevOps(String sandboxId, DevOpsVerifyRequest request) {
+        SandboxSessionDto session = getSession(sandboxId);
+        touchSession(sandboxId);
+        TerminalCommandResponse resp = linuxTerminalService.verifyDevOpsWorkspace(session, request);
+        persistSessionEntity(session);
+        return resp;
+    }
+
     public Judge0RunResponse runJudge0(String sandboxId, Judge0RunRequest request) {
         SandboxSessionDto session = getSession(sandboxId);
+        touchSession(sandboxId);
         Judge0RunResponse result = judge0Service.executeAndGrade(session, request);
         persistSessionEntity(session);
         return result;
+    }
+
+    public Judge0BatchRunResponse runJudge0Batch(String sandboxId, Judge0BatchRunRequest request) {
+        SandboxSessionDto session = getSession(sandboxId);
+        touchSession(sandboxId);
+        Judge0BatchRunResponse result = judge0Service.executeBatch(session, request);
+        persistSessionEntity(session);
+        return result;
+    }
+
+    public Map<String, Object> handleJudge0Callback(Judge0CallbackPayload payload, String providedToken) {
+        return judge0Service.handleCallback(payload, providedToken);
     }
 
     public List<SandboxExecutionHistoryDto> getExecutionHistory(String sandboxId) {
@@ -166,15 +243,34 @@ public class SandboxWorkspaceService {
 
     public SandboxRuntimeStatusDto getRuntimeStatus() {
         boolean reachable = judge0Service.isJudge0Reachable();
+        boolean jdk21Ready = judge0Service.isLocalJdk21Available();
+        boolean sysboxReady = linuxTerminalService.isSysboxRuntimeReady();
+        String sysboxRuntime = linuxTerminalService.getContainerManager() != null
+                ? linuxTerminalService.getContainerManager().getRuntimeName()
+                : "sysbox-runc";
+        int idleMinutes = linuxTerminalService.getContainerManager() != null
+                ? linuxTerminalService.getContainerManager().getIdleTimeoutMinutes()
+                : 20;
+
+        List<String> engines = new ArrayList<>();
+        engines.add(reachable ? "JUDGE0_CE_LIVE" : "JUDGE0_FALLBACK_EVALUATOR");
+        if (jdk21Ready) {
+            engines.add("LOCAL_JDK21_SANDBOX");
+        }
+        engines.add("SQL_SANDBOX_PG (H2 PostgreSQL Mode)");
+        engines.add(sysboxReady ? "SYSBOX_DOCKER_PTY" : "LINUX_TERMINAL_SHELL");
+        engines.add("DEVOPS_LINTERS (hadolint, nginx -t, actionlint, act)");
+
         return new SandboxRuntimeStatusDto(
                 reachable,
                 judge0Service.getJudge0BaseUrl(),
-                "STATEFUL_POSIX_SHELL",
-                List.of(
-                        reachable ? "JUDGE0_CE_LIVE" : "JUDGE0_FALLBACK_EVALUATOR",
-                        "LINUX_TERMINAL_SHELL",
-                        "DEVOPS_LINTERS (hadolint, nginx -t, actionlint)"
-                )
+                sysboxReady ? "SYSBOX_DOCKER_PTY" : "STATEFUL_POSIX_SHELL",
+                engines,
+                jdk21Ready,
+                sysboxReady,
+                sysboxRuntime,
+                idleMinutes,
+                sessions.size()
         );
     }
 
