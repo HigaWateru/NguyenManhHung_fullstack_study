@@ -9,6 +9,7 @@ import {
   type StudyCourse,
   type StudyCourseCategory,
 } from '../data/demoData';
+import { getCourseCoverImage } from '../utils/courseCovers';
 
 interface CourseCatalogViewProps {
   courses: StudyCourse[];
@@ -31,14 +32,15 @@ const CATEGORY_LABELS: Record<StudyCourseCategory, string> = {
   COMPANY: 'Công khai từ doanh nghiệp',
 };
 
-function getCourseTargetLabel(course: StudyCourse): string {
+function getCourseTargetLabel(course: StudyCourse, includeLevel = true): string {
+  const levelSuffix = includeLevel ? ` · ${course.level}` : '';
   if (course.visibility === 'COMPANY_PUBLIC' && course.targetCompany) {
-    return `${course.targetCompany} · ${course.primaryLanguage} · ${course.level}`;
+    return `${course.targetCompany} · ${course.primaryLanguage}${levelSuffix}`;
   }
   if (course.category === 'ROLE' && course.targetRole) {
-    return `${CATEGORY_LABELS.ROLE} · ${course.targetRole} · ${course.level}`;
+    return `${CATEGORY_LABELS.ROLE} · ${course.targetRole}${levelSuffix}`;
   }
-  return `${CATEGORY_LABELS.LANGUAGE} · ${course.primaryLanguage} · ${course.level}`;
+  return `${CATEGORY_LABELS.LANGUAGE} · ${course.primaryLanguage}${levelSuffix}`;
 }
 
 export function CourseCatalogView({
@@ -137,42 +139,54 @@ export function CourseCatalogView({
   function renderCourseCard(course: StudyCourse) {
     const prog = getCourseProgress(course);
     const isActive = course.id === activeCourseId;
+    const coverSrc = getCourseCoverImage(course);
 
     return (
       <article key={course.id} className={`course-card ${isActive ? 'is-active' : ''}`}>
-        <div className="course-card-meta">{getCourseTargetLabel(course)}</div>
-        <h2 className="course-card-title">{course.title}</h2>
-        <p className="course-card-summary">{course.summary}</p>
-
-        <div className="course-card-progress">
-          <div className="course-card-stats">
-            <span>
-              {course.lessons.length} bài ôn ({prog.total} mục) · {course.estimatedHours} giờ
-            </span>
-            <span className="course-card-ratio">
-              {prog.completed}/{prog.total}
-            </span>
-          </div>
-          <div className="course-progress-track" aria-hidden="true">
-            <div className="course-progress-fill" style={{ width: `${prog.percent}%` }} />
-          </div>
+        <div className="course-card-cover">
+          <img
+            src={coverSrc}
+            alt={course.title}
+            className="course-card-cover-img"
+            loading="lazy"
+          />
+          <span className="course-card-level-tag">{course.level}</span>
         </div>
 
-        <div className="course-card-footer">
-          <button
-            type="button"
-            className="btn-secondary-surface"
-            onClick={() => onSelectCourse(course.id)}
-          >
-            Xem lộ trình
-          </button>
-          <button
-            type="button"
-            className="btn-primary-cobalt"
-            onClick={() => onStartLesson(course, prog.nextUnitIndex, prog.nextKind)}
-          >
-            Vào học ngay
-          </button>
+        <div className="course-card-body">
+          <div className="course-card-meta">{getCourseTargetLabel(course, false)}</div>
+          <h2 className="course-card-title">{course.title}</h2>
+
+          <div className="course-card-progress">
+            <div className="course-card-stats">
+              <span>
+                {course.lessons.length} bài ôn ({prog.total} mục) · {course.estimatedHours} giờ
+              </span>
+              <span className="course-card-ratio">
+                {prog.completed}/{prog.total}
+              </span>
+            </div>
+            <div className="course-progress-track" aria-hidden="true">
+              <div className="course-progress-fill" style={{ width: `${prog.percent}%` }} />
+            </div>
+          </div>
+
+          <div className="course-card-footer">
+            <button
+              type="button"
+              className="btn-secondary-surface"
+              onClick={() => onSelectCourse(course.id)}
+            >
+              Xem lộ trình
+            </button>
+            <button
+              type="button"
+              className="btn-primary-cobalt"
+              onClick={() => onStartLesson(course, prog.nextUnitIndex, prog.nextKind)}
+            >
+              Vào học ngay
+            </button>
+          </div>
         </div>
       </article>
     );

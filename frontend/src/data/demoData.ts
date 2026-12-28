@@ -91,6 +91,7 @@ export interface StudyCourse {
   targetCompany: string | null;
   level: string;
   estimatedHours: number;
+  coverImage?: string;
   outcomes: string[];
   linkedQuestionBankId: string;
   lessons: StudyCourseLessonItem[];
