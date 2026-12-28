@@ -10,7 +10,9 @@ import type {
   TargetLevelKind,
 } from '../data/demoData';
 import type {
+  BatchTestCaseInputDto,
   FlashcardDto,
+  Judge0BatchRunResponseDto,
   SandboxExecutionHistoryDto,
   SandboxRuntimeStatusDto,
   TerminalCommandResponse,
@@ -44,6 +46,7 @@ interface InterviewPageProps {
   executionHistory?: SandboxExecutionHistoryDto[];
   runtimeStatus?: SandboxRuntimeStatusDto | null;
   lastJudge0Report: Judge0RunReport | null;
+  lastBatchReport?: Judge0BatchRunResponseDto | null;
   backendLive: boolean;
   onStartDraggingCol: () => void;
   onStartDraggingRow: () => void;
@@ -66,9 +69,11 @@ interface InterviewPageProps {
   }) => void;
   onSelectFile: (filePath: string) => void;
   onCreateFile: (fileName: string) => void;
+  onDeleteFile?: (filePath: string) => void;
   onChangeCode: (nextCode: string) => void;
   onSaveFile: () => void;
   onChangeLanguage: (languageId: number) => void;
+  onRunBatchTests?: (testCases: BatchTestCaseInputDto[]) => void;
   onChangeTerminalTab: (tab: TerminalTabKind) => void;
   onChangeCustomStdin: (nextStdin: string) => void;
   onExecuteCommand: (command: string) => void;
@@ -103,6 +108,7 @@ export function InterviewPage({
   executionHistory,
   runtimeStatus,
   lastJudge0Report,
+  lastBatchReport = null,
   backendLive,
   onStartDraggingCol,
   onStartDraggingRow,
@@ -115,9 +121,11 @@ export function InterviewPage({
   onRecordHistory,
   onSelectFile,
   onCreateFile,
+  onDeleteFile,
   onChangeCode,
   onSaveFile,
   onChangeLanguage,
+  onRunBatchTests,
   onChangeTerminalTab,
   onChangeCustomStdin,
   onExecuteCommand,
@@ -167,15 +175,18 @@ export function InterviewPage({
           executionHistory={executionHistory}
           runtimeStatus={runtimeStatus}
           lastJudge0Report={lastJudge0Report}
+          lastBatchReport={lastBatchReport}
           backendLive={backendLive}
           onSelectFile={onSelectFile}
           onCreateFile={onCreateFile}
+          onDeleteFile={onDeleteFile}
           onChangeCode={onChangeCode}
           onSaveFile={onSaveFile}
           onChangeLanguage={onChangeLanguage}
           onRunJudge0={() => {
             void onRunJudge0();
           }}
+          onRunBatchTests={onRunBatchTests}
           onStartDraggingRow={onStartDraggingRow}
           onChangeTerminalTab={onChangeTerminalTab}
           onChangeCustomStdin={onChangeCustomStdin}

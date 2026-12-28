@@ -471,6 +471,10 @@ public class LinuxTerminalService {
     }
 
     public TerminalCommandResponse verifyDevOpsWorkspace(SandboxSessionDto session, DevOpsVerifyRequest request) {
+        return verifyDevOpsWorkspace(session, request, null);
+    }
+
+    public TerminalCommandResponse verifyDevOpsWorkspace(SandboxSessionDto session, DevOpsVerifyRequest request, UUID userId) {
         if (request.files() != null && !request.files().isEmpty() && request.files() != session.files()) {
             Map<String, String> snapshot = new LinkedHashMap<>(request.files());
             session.files().clear();
@@ -539,7 +543,8 @@ public class LinuxTerminalService {
                 Math.max(1, total),
                 submission.terminalSummary(),
                 "",
-                ""
+                "",
+                userId
         );
         return response("verify", submission.terminalSummary(), allPassed ? 0 : 1, state.cwd, engineMode, files, submission, null);
     }

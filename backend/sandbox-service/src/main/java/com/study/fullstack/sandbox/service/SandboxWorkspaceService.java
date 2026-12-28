@@ -31,6 +31,7 @@ public class SandboxWorkspaceService {
     private final ObjectMapper objectMapper;
     private final Map<String, SandboxSessionDto> sessions = new ConcurrentHashMap<>();
     private final Map<String, Instant> lastActivityMap = new ConcurrentHashMap<>();
+    private final Map<String, UUID> sessionOwners = new ConcurrentHashMap<>();
 
     public SandboxWorkspaceService(ProgressServiceClient progressServiceClient) {
         this(
@@ -63,7 +64,12 @@ public class SandboxWorkspaceService {
     }
 
     public SandboxSessionDto createSession(CreateSandboxRequest req) {
+        return createSession(req, null);
+    }
+
+    public SandboxSessionDto createSession(CreateSandboxRequest req, UUID ownerUserId) {
         String id = "sbx-" + UUID.randomUUID().toString().substring(0, 8);
+        UUID resolvedOwner = ownerUserId != null ? ownerUserId : DEFAULT_USER_ID;
         String env = req.environment() != null && !req.environment().isBlank() ? req.environment() : "java-gradle";
         String execMode = req.executionMode() != null && !req.executionMode().isBlank()
                 ? req.executionMode()
@@ -95,8 +101,9 @@ public class SandboxWorkspaceService {
                 Instant.now()
         );
         sessions.put(id, session);
+        sessionOwners.put(id, resolvedOwner);
         touchSession(id);
-        persistSessionEntity(session);
+        persistSessionEntity(session, resolvedOwner);
         return session;
     }
 
@@ -126,9 +133,25 @@ public class SandboxWorkspaceService {
         return session;
     }
 
+    public SandboxSessionDto deleteFile(String sandboxId, String path) {
+        SandboxSessionDto session = getSession(sandboxId);
+        if (path == null || path.isBlank()) {
+            throw new IllegalArgumentException("Đường dẫn tệp cần xóa không được để trống.");
+        }
+        String normalized = path.trim();
+        if (session.files().size() <= 1 && session.files().containsKey(normalized)) {
+            throw new IllegalArgumentException("Không thể xóa tệp cuối cùng trong workspace.");
+        }
+        session.files().remove(normalized);
+        touchSession(sandboxId);
+        persistSessionEntity(session);
+        return session;
+    }
+
     public void deleteSession(String sandboxId) {
         SandboxSessionDto removed = sessions.remove(sandboxId);
         lastActivityMap.remove(sandboxId);
+        sessionOwners.remove(sandboxId);
         if (linuxTerminalService.getContainerManager() != null) {
             linuxTerminalService.getContainerManager().destroyContainer(sandboxId);
         }
@@ -169,6 +192,7 @@ public class SandboxWorkspaceService {
         for (String expiredId : expiredIds) {
             sessions.remove(expiredId);
             lastActivityMap.remove(expiredId);
+            sessionOwners.remove(expiredId);
             if (linuxTerminalService.getContainerManager() != null) {
                 linuxTerminalService.getContainerManager().destroyContainer(expiredId);
             }
@@ -204,27 +228,54 @@ public class SandboxWorkspaceService {
     }
 
     public TerminalCommandResponse verifyDevOps(String sandboxId, DevOpsVerifyRequest request) {
+        return verifyDevOps(sandboxId, request, null);
+    }
+
+    public TerminalCommandResponse verifyDevOps(String sandboxId, DevOpsVerifyRequest request, UUID userId) {
         SandboxSessionDto session = getSession(sandboxId);
         touchSession(sandboxId);
-        TerminalCommandResponse resp = linuxTerminalService.verifyDevOpsWorkspace(session, request);
-        persistSessionEntity(session);
+        UUID ownerId = resolveOwnerId(sandboxId, userId);
+        TerminalCommandResponse resp = linuxTerminalService.verifyDevOpsWorkspace(session, request, ownerId);
+        persistSessionEntity(session, ownerId);
         return resp;
     }
 
     public Judge0RunResponse runJudge0(String sandboxId, Judge0RunRequest request) {
+        return runJudge0(sandboxId, request, null);
+    }
+
+    public Judge0RunResponse runJudge0(String sandboxId, Judge0RunRequest request, UUID userId) {
         SandboxSessionDto session = getSession(sandboxId);
         touchSession(sandboxId);
-        Judge0RunResponse result = judge0Service.executeAndGrade(session, request);
-        persistSessionEntity(session);
+        UUID ownerId = resolveOwnerId(sandboxId, userId);
+        Judge0RunResponse result = judge0Service.executeAndGrade(session, request, ownerId);
+        persistSessionEntity(session, ownerId);
         return result;
     }
 
     public Judge0BatchRunResponse runJudge0Batch(String sandboxId, Judge0BatchRunRequest request) {
+        return runJudge0Batch(sandboxId, request, null);
+    }
+
+    public Judge0BatchRunResponse runJudge0Batch(String sandboxId, Judge0BatchRunRequest request, UUID userId) {
         SandboxSessionDto session = getSession(sandboxId);
         touchSession(sandboxId);
-        Judge0BatchRunResponse result = judge0Service.executeBatch(session, request);
-        persistSessionEntity(session);
+        UUID ownerId = resolveOwnerId(sandboxId, userId);
+        Judge0BatchRunResponse result = judge0Service.executeBatch(session, request, ownerId);
+        persistSessionEntity(session, ownerId);
         return result;
+    }
+
+    public UUID getSessionOwnerId(String sandboxId) {
+        return sessionOwners.getOrDefault(sandboxId, DEFAULT_USER_ID);
+    }
+
+    private UUID resolveOwnerId(String sandboxId, UUID explicitUserId) {
+        if (explicitUserId != null) {
+            sessionOwners.putIfAbsent(sandboxId, explicitUserId);
+            return sessionOwners.get(sandboxId);
+        }
+        return sessionOwners.getOrDefault(sandboxId, DEFAULT_USER_ID);
     }
 
     public Map<String, Object> handleJudge0Callback(Judge0CallbackPayload payload, String providedToken) {
@@ -314,6 +365,10 @@ public class SandboxWorkspaceService {
     }
 
     private void persistSessionEntity(SandboxSessionDto session) {
+        persistSessionEntity(session, sessionOwners.getOrDefault(session.sandboxId(), DEFAULT_USER_ID));
+    }
+
+    private void persistSessionEntity(SandboxSessionDto session, UUID ownerUserId) {
         if (sessionRepository == null) {
             return;
         }
@@ -321,7 +376,7 @@ public class SandboxWorkspaceService {
             SandboxSessionEntity entity = sessionRepository.findById(session.sandboxId())
                     .orElseGet(SandboxSessionEntity::new);
             entity.setSandboxId(session.sandboxId());
-            entity.setUserId(DEFAULT_USER_ID);
+            entity.setUserId(ownerUserId != null ? ownerUserId : DEFAULT_USER_ID);
             entity.setLessonSlug(session.lessonSlug());
             entity.setExerciseId(session.exerciseId());
             entity.setEnvironment(session.environment());
@@ -345,6 +400,9 @@ public class SandboxWorkspaceService {
                 files.putAll(objectMapper.readValue(entity.getFilesJson(), new TypeReference<>() {}));
             } catch (Exception ignored) {
             }
+        }
+        if (entity.getUserId() != null) {
+            sessionOwners.putIfAbsent(entity.getSandboxId(), entity.getUserId());
         }
         return new SandboxSessionDto(
                 entity.getSandboxId(),

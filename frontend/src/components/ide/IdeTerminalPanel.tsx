@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { Judge0RunReport } from '../../data/demoData';
 import type {
+  BatchTestCaseInputDto,
+  Judge0BatchRunResponseDto,
   SandboxExecutionHistoryDto,
   SandboxRuntimeStatusDto,
   TerminalCommandResponse,
@@ -32,8 +34,10 @@ interface IdeTerminalPanelProps {
   runtimeStatus?: SandboxRuntimeStatusDto | null;
   onChangeCustomStdin: (nextStdin: string) => void;
   lastJudge0Report: Judge0RunReport | null;
+  lastBatchReport?: Judge0BatchRunResponseDto | null;
   backendLive: boolean;
   onExecuteCommand: (command: string) => void;
+  onRunBatchTests?: (testCases: BatchTestCaseInputDto[]) => void;
   onPtyPayload?: (res: TerminalCommandResponse) => void;
   onFallbackPtyCommand?: (command: string) => Promise<TerminalCommandResponse>;
 }
@@ -62,12 +66,15 @@ export function IdeTerminalPanel({
   runtimeStatus = null,
   onChangeCustomStdin,
   lastJudge0Report,
+  lastBatchReport = null,
   backendLive,
   onExecuteCommand,
+  onRunBatchTests,
   onPtyPayload,
   onFallbackPtyCommand,
 }: IdeTerminalPanelProps) {
   const [terminalInput, setTerminalInput] = useState<string>('');
+  const [batchInput, setBatchInput] = useState<string>('2 3 => 5\n---\n10 -4 => 6');
   const [historyCursor, setHistoryCursor] = useState<number>(-1);
   const [useInteractivePty, setUseInteractivePty] = useState<boolean>(
     executionMode === 'DEVOPS_PTY_SANDBOX'
@@ -337,6 +344,73 @@ export function IdeTerminalPanel({
               <div className="expected-output-box">
                 <div className="field-label">Đầu ra kỳ vọng tham khảo (Expected Output)</div>
                 <pre>{expectedOutput}</pre>
+              </div>
+            )}
+
+            {onRunBatchTests && executionMode !== 'DEVOPS_PTY_SANDBOX' && (
+              <div className="batch-runner-section">
+                <div className="stdin-header-row">
+                  <label htmlFor="judge0-batch-input" className="field-label">
+                    Chạy Batch Test Cases (tách case bằng `---`, dạng `stdin =&gt; expected`)
+                  </label>
+                  <button
+                    type="button"
+                    className="btn-secondary-surface btn-sm-inline"
+                    disabled={isRunning}
+                    onClick={() => {
+                      const blocks = batchInput
+                        .split(/\r?\n---\r?\n/)
+                        .map((b) => b.trim())
+                        .filter(Boolean);
+                      const parsed: BatchTestCaseInputDto[] = blocks.map((block, idx) => {
+                        const arrowIdx = block.indexOf('=>');
+                        if (arrowIdx >= 0) {
+                          return {
+                            name: `Case ${idx + 1}`,
+                            stdin: `${block.slice(0, arrowIdx).trim()}\n`,
+                            expectedOutput: block.slice(arrowIdx + 2).trim(),
+                          };
+                        }
+                        return {
+                          name: `Case ${idx + 1}`,
+                          stdin: `${block}\n`,
+                          expectedOutput: '',
+                        };
+                      });
+                      onRunBatchTests(parsed);
+                    }}
+                  >
+                    {isRunning ? 'Đang chạy...' : 'Chạy Batch Test'}
+                  </button>
+                </div>
+                <textarea
+                  id="judge0-batch-input"
+                  className="stdin-textarea"
+                  value={batchInput}
+                  onChange={(e) => setBatchInput(e.target.value)}
+                  placeholder="2 3 => 5&#10;---&#10;10 -4 => 6"
+                />
+                {lastBatchReport && (
+                  <div className="batch-results-list">
+                    <div className="field-label">
+                      Kết quả Batch ({lastBatchReport.engineMode}): {lastBatchReport.passedCases}/
+                      {lastBatchReport.totalCases} ({lastBatchReport.score}/100)
+                    </div>
+                    {lastBatchReport.cases.map((tc, i) => (
+                      <div key={`${tc.name}-${i}`} className="batch-result-row">
+                        <span className={tc.passed ? 'tc-pass-mark' : 'tc-fail-mark'}>
+                          {tc.passed ? 'PASS' : 'FAIL'}
+                        </span>
+                        <span>{tc.name}</span>
+                        <span className="batch-result-io">
+                          out: {tc.stdout || '(empty)'}
+                          {tc.expectedOutput ? ` / exp: ${tc.expectedOutput}` : ''}
+                        </span>
+                        <span>{tc.timeMs}ms</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>

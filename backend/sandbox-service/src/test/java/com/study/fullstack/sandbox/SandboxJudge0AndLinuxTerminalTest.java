@@ -17,8 +17,10 @@ import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class SandboxJudge0AndLinuxTerminalTest {
 
@@ -515,5 +517,29 @@ class SandboxJudge0AndLinuxTerminalTest {
         int cleaned = workspaceService.cleanupIdleSessions(now);
         assertThat(cleaned).isEqualTo(1);
         assertThat(workspaceService.getSession(fresh.sandboxId()).sandboxId()).isEqualTo(fresh.sandboxId());
+    }
+
+    @Test
+    void deletesWorkspaceFileAndTracksOwnerUserIdWhileBlockingLastFileDelete() {
+        UUID customOwner = UUID.fromString("22222222-2222-2222-2222-222222222202");
+        SandboxSessionDto session = workspaceService.createSession(new CreateSandboxRequest(
+                "java-core-deep-dive",
+                "java-gradle",
+                Map.of(
+                        "Main.java", "public class Main { public static void main(String[] a) {} }",
+                        "Helper.java", "class Helper {}"
+                ),
+                null,
+                "JUDGE0_EXECUTION"
+        ), customOwner);
+
+        assertThat(workspaceService.getSessionOwnerId(session.sandboxId())).isEqualTo(customOwner);
+
+        SandboxSessionDto afterDelete = workspaceService.deleteFile(session.sandboxId(), "Helper.java");
+        assertThat(afterDelete.files()).containsKey("Main.java").doesNotContainKey("Helper.java");
+
+        assertThatThrownBy(() -> workspaceService.deleteFile(session.sandboxId(), "Main.java"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("tệp cuối cùng");
     }
 }

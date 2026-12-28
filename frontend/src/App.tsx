@@ -663,6 +663,7 @@ export function App() {
           executionHistory={ide.executionHistory}
           runtimeStatus={ide.runtimeStatus}
           lastJudge0Report={ide.lastJudge0Report}
+          lastBatchReport={ide.lastBatchReport}
           backendLive={backendLive}
           activeChecks={activeChecks}
           passStates={ide.passStates}
@@ -691,6 +692,7 @@ export function App() {
           onToggleTerminalExpand={split.toggleTerminalExpanded}
           onSelectFile={ide.setActiveFile}
           onCreateFile={ide.createFile}
+          onDeleteFile={(path) => void ide.deleteFile(path)}
           onChangeCode={ide.updateActiveFileContent}
           onSaveFile={() => void ide.saveCurrentFile()}
           onChangeLanguage={ide.setJudge0LanguageId}
@@ -699,6 +701,9 @@ export function App() {
               ...ideRunContext,
               labEnvironment: lesson.labEnvironment,
             });
+          }}
+          onRunBatchTests={(cases) => {
+            void ide.runBatchTests(cases, ideRunContext);
           }}
           onResetStarter={() => void ide.resetStarterFiles()}
           onChangeTerminalTab={ide.setTerminalTab}
@@ -759,6 +764,7 @@ export function App() {
           executionHistory={ide.executionHistory}
           runtimeStatus={ide.runtimeStatus}
           lastJudge0Report={ide.lastJudge0Report}
+          lastBatchReport={ide.lastBatchReport}
           backendLive={backendLive}
           onStartDraggingCol={split.startDraggingCol}
           onStartDraggingRow={split.startDraggingRow}
@@ -771,9 +777,13 @@ export function App() {
           onRecordHistory={handleRecordInterviewHistory}
           onSelectFile={ide.setActiveFile}
           onCreateFile={ide.createFile}
+          onDeleteFile={(path) => void ide.deleteFile(path)}
           onChangeCode={ide.updateActiveFileContent}
           onSaveFile={() => void ide.saveCurrentFile()}
           onChangeLanguage={ide.setJudge0LanguageId}
+          onRunBatchTests={(cases) => {
+            void ide.runBatchTests(cases, ideRunContext);
+          }}
           onChangeTerminalTab={ide.setTerminalTab}
           onChangeCustomStdin={ide.setCustomStdin}
           onExecuteCommand={(cmd) =>

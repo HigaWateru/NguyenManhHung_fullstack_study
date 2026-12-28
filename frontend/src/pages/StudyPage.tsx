@@ -8,6 +8,8 @@ import { SplitWorkspaceLayout } from '../components/layout/SplitWorkspaceLayout'
 import { LessonReadingView, type ReadingLevelFilter } from '../components/LessonReadingView';
 import type { CourseStepNode, Judge0RunReport, StudyCourse } from '../data/demoData';
 import type {
+  BatchTestCaseInputDto,
+  Judge0BatchRunResponseDto,
   LessonDetailDto,
   SandboxExecutionHistoryDto,
   SandboxRuntimeStatusDto,
@@ -53,6 +55,7 @@ interface StudyPageProps {
   executionHistory: SandboxExecutionHistoryDto[];
   runtimeStatus: SandboxRuntimeStatusDto | null;
   lastJudge0Report: Judge0RunReport | null;
+  lastBatchReport?: Judge0BatchRunResponseDto | null;
   backendLive: boolean;
   activeChecks: string[];
   passStates: Array<boolean | null>;
@@ -77,10 +80,12 @@ interface StudyPageProps {
   onToggleTerminalExpand?: () => void;
   onSelectFile: (filePath: string) => void;
   onCreateFile: (fileName: string) => void;
+  onDeleteFile?: (filePath: string) => void;
   onChangeCode: (nextCode: string) => void;
   onSaveFile: () => void;
   onChangeLanguage: (languageId: number) => void;
   onRunTestsAndSubmit: () => void;
+  onRunBatchTests?: (testCases: BatchTestCaseInputDto[]) => void;
   onResetStarter: () => void;
   onChangeTerminalTab: (tab: TerminalTabKind) => void;
   onChangeCustomStdin: (nextStdin: string) => void;
@@ -125,6 +130,7 @@ export function StudyPage({
   executionHistory,
   runtimeStatus,
   lastJudge0Report,
+  lastBatchReport = null,
   backendLive,
   activeChecks,
   passStates,
@@ -148,10 +154,12 @@ export function StudyPage({
   onToggleTerminalExpand,
   onSelectFile,
   onCreateFile,
+  onDeleteFile,
   onChangeCode,
   onSaveFile,
   onChangeLanguage,
   onRunTestsAndSubmit,
+  onRunBatchTests,
   onResetStarter,
   onChangeTerminalTab,
   onChangeCustomStdin,
@@ -259,13 +267,16 @@ export function StudyPage({
                   executionHistory={executionHistory}
                   runtimeStatus={runtimeStatus}
                   lastJudge0Report={lastJudge0Report}
+                  lastBatchReport={lastBatchReport}
                   backendLive={backendLive}
                   onSelectFile={onSelectFile}
                   onCreateFile={onCreateFile}
+                  onDeleteFile={onDeleteFile}
                   onChangeCode={onChangeCode}
                   onSaveFile={onSaveFile}
                   onChangeLanguage={onChangeLanguage}
                   onRunJudge0={onRunTestsAndSubmit}
+                  onRunBatchTests={onRunBatchTests}
                   onStartDraggingRow={onStartDraggingRow}
                   onChangeTerminalTab={onChangeTerminalTab}
                   onChangeCustomStdin={onChangeCustomStdin}

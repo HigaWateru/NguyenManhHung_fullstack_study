@@ -1,5 +1,7 @@
 import type { Judge0RunReport } from '../../data/demoData';
 import type {
+  BatchTestCaseInputDto,
+  Judge0BatchRunResponseDto,
   SandboxExecutionHistoryDto,
   SandboxRuntimeStatusDto,
   TerminalCommandResponse,
@@ -33,13 +35,16 @@ interface WebIdeWorkspaceProps {
   executionHistory?: SandboxExecutionHistoryDto[];
   runtimeStatus?: SandboxRuntimeStatusDto | null;
   lastJudge0Report: Judge0RunReport | null;
+  lastBatchReport?: Judge0BatchRunResponseDto | null;
   backendLive: boolean;
   onSelectFile: (filePath: string) => void;
   onCreateFile: (fileName: string) => void;
+  onDeleteFile?: (filePath: string) => void;
   onChangeCode: (nextCode: string) => void;
   onSaveFile: () => void;
   onChangeLanguage: (languageId: number) => void;
   onRunJudge0: () => void;
+  onRunBatchTests?: (testCases: BatchTestCaseInputDto[]) => void;
   onStartDraggingRow: () => void;
   onChangeTerminalTab: (tab: TerminalTabKind) => void;
   onChangeCustomStdin: (nextStdin: string) => void;
@@ -71,13 +76,16 @@ export function WebIdeWorkspace({
   executionHistory,
   runtimeStatus,
   lastJudge0Report,
+  lastBatchReport = null,
   backendLive,
   onSelectFile,
   onCreateFile,
+  onDeleteFile,
   onChangeCode,
   onSaveFile,
   onChangeLanguage,
   onRunJudge0,
+  onRunBatchTests,
   onStartDraggingRow,
   onChangeTerminalTab,
   onChangeCustomStdin,
@@ -109,6 +117,7 @@ export function WebIdeWorkspace({
           activeFile={activeFile}
           onSelectFile={onSelectFile}
           onCreateFile={onCreateFile}
+          onDeleteFile={onDeleteFile}
         />
 
         <IdeCodeEditor
@@ -147,8 +156,10 @@ export function WebIdeWorkspace({
         runtimeStatus={runtimeStatus}
         onChangeCustomStdin={onChangeCustomStdin}
         lastJudge0Report={lastJudge0Report}
+        lastBatchReport={lastBatchReport}
         backendLive={backendLive}
         onExecuteCommand={onExecuteCommand}
+        onRunBatchTests={onRunBatchTests}
         onPtyPayload={onPtyPayload}
         onFallbackPtyCommand={onFallbackPtyCommand}
       />

@@ -1607,6 +1607,41 @@ samp,
   color: var(--text-primary);
 }
 
+.file-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-delete-btn {
+  margin-left: auto;
+  width: 22px;
+  height: 22px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  opacity: 0.55;
+  transition: opacity 140ms ease, color 140ms ease, border-color 140ms ease, background-color 140ms ease;
+}
+
+.file-tree-item:hover .file-delete-btn,
+.file-delete-btn:focus-visible {
+  opacity: 1;
+}
+
+.file-delete-btn:hover {
+  color: #f87171;
+  border-color: rgba(248, 113, 113, 0.35);
+  background: rgba(248, 113, 113, 0.1);
+}
+
 .file-icon {
   font-family: var(--font-mono);
   font-size: var(--text-sm);
@@ -1878,6 +1913,7 @@ samp,
 
 .stdin-textarea {
   flex: 1;
+  min-height: 76px;
   width: 100%;
   background: var(--bg-ground);
   border: 1px solid var(--border-hairline);
@@ -1887,6 +1923,49 @@ samp,
   font-family: var(--font-mono);
   font-size: var(--text-sm);
   resize: none;
+}
+
+.stdin-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.batch-runner-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-top: 0.25rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.batch-results-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.batch-result-row {
+  display: grid;
+  grid-template-columns: 56px 1fr 1fr 64px;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.35rem 0.55rem;
+  border-radius: 6px;
+  background: var(--bg-ground);
+  border: 1px solid var(--border-hairline);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.batch-result-io {
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ports-table-area {

@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.*;
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/sandboxes")
@@ -26,8 +27,11 @@ public class SandboxRestController {
     }
 
     @PostMapping
-    public ResponseEntity<SandboxSessionDto> createSandbox(@RequestBody CreateSandboxRequest request) {
-        SandboxSessionDto created = sandboxService.createSession(request);
+    public ResponseEntity<SandboxSessionDto> createSandbox(
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
+            @RequestBody CreateSandboxRequest request
+    ) {
+        SandboxSessionDto created = sandboxService.createSession(request, parseUserIdOrNull(headerUserId));
         return ResponseEntity
                 .created(URI.create("/api/v1/sandboxes/" + created.sandboxId()))
                 .body(created);
@@ -51,20 +55,30 @@ public class SandboxRestController {
         return ResponseEntity.ok(sandboxService.upsertFile(sandboxId, request));
     }
 
+    @DeleteMapping("/{sandboxId}/files")
+    public ResponseEntity<SandboxSessionDto> deleteSandboxFile(
+            @PathVariable String sandboxId,
+            @RequestParam("path") String path
+    ) {
+        return ResponseEntity.ok(sandboxService.deleteFile(sandboxId, path));
+    }
+
     @PostMapping("/{sandboxId}/judge0/run")
     public ResponseEntity<Judge0RunResponse> runJudge0(
             @PathVariable String sandboxId,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
             @RequestBody Judge0RunRequest request
     ) {
-        return ResponseEntity.ok(sandboxService.runJudge0(sandboxId, request));
+        return ResponseEntity.ok(sandboxService.runJudge0(sandboxId, request, parseUserIdOrNull(headerUserId)));
     }
 
     @PostMapping("/{sandboxId}/judge0/batch")
     public ResponseEntity<Judge0BatchRunResponse> runJudge0Batch(
             @PathVariable String sandboxId,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
             @RequestBody Judge0BatchRunRequest request
     ) {
-        return ResponseEntity.ok(sandboxService.runJudge0Batch(sandboxId, request));
+        return ResponseEntity.ok(sandboxService.runJudge0Batch(sandboxId, request, parseUserIdOrNull(headerUserId)));
     }
 
     @PutMapping("/judge0/callback")
@@ -78,9 +92,10 @@ public class SandboxRestController {
     @PostMapping("/{sandboxId}/verify")
     public ResponseEntity<TerminalCommandResponse> verifyDevOps(
             @PathVariable String sandboxId,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
             @RequestBody DevOpsVerifyRequest request
     ) {
-        return ResponseEntity.ok(sandboxService.verifyDevOps(sandboxId, request));
+        return ResponseEntity.ok(sandboxService.verifyDevOps(sandboxId, request, parseUserIdOrNull(headerUserId)));
     }
 
     @GetMapping("/{sandboxId}/executions")
@@ -108,5 +123,16 @@ public class SandboxRestController {
     public ResponseEntity<Void> deleteSandbox(@PathVariable String sandboxId) {
         sandboxService.deleteSession(sandboxId);
         return ResponseEntity.noContent().build();
+    }
+
+    private static UUID parseUserIdOrNull(String rawHeader) {
+        if (rawHeader == null || rawHeader.isBlank()) {
+            return null;
+        }
+        try {
+            return UUID.fromString(rawHeader.trim());
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
     }
 }

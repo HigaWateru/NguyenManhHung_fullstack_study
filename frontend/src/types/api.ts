@@ -219,6 +219,34 @@ export interface SandboxRuntimeStatusDto {
   activeSessionsCount?: number;
 }
 
+export interface BatchTestCaseInputDto {
+  name: string;
+  stdin: string;
+  expectedOutput: string;
+}
+
+export interface Judge0BatchCaseResultDto {
+  name: string;
+  statusId: number;
+  statusLabel: string;
+  passed: boolean;
+  stdout: string;
+  expectedOutput: string;
+  stderr: string;
+  timeMs: number;
+}
+
+export interface Judge0BatchRunResponseDto {
+  executionId: string;
+  engineMode: string;
+  languageId: number;
+  passedCases: number;
+  totalCases: number;
+  score: number;
+  cases: Judge0BatchCaseResultDto[];
+  executedAt: string;
+}
+
 export interface TestCaseResultDto {
   name: string;
   passed: boolean;

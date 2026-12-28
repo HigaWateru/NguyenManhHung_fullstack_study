@@ -12,7 +12,9 @@ import {
 } from '../data/demoData';
 import { apiClient } from '../services/apiClient';
 import type {
+  BatchTestCaseInputDto,
   ExerciseVerificationRuleDto,
+  Judge0BatchRunResponseDto,
   LessonDetailDto,
   SandboxExecutionHistoryDto,
   SandboxRuntimeStatusDto,
@@ -51,6 +53,7 @@ export function useIdeWorkspace() {
   const [expectedOutput, setExpectedOutput] = useState<string>('');
   const [linuxQuickCommands, setLinuxQuickCommands] = useState<string[]>([]);
   const [lastJudge0Report, setLastJudge0Report] = useState<Judge0RunReport | null>(null);
+  const [lastBatchReport, setLastBatchReport] = useState<Judge0BatchRunResponseDto | null>(null);
   const [submission, setSubmission] = useState<SubmissionResultDto | null>(null);
   const [executionHistory, setExecutionHistory] = useState<SandboxExecutionHistoryDto[]>([]);
   const [runtimeStatus, setRuntimeStatus] = useState<SandboxRuntimeStatusDto | null>(null);
@@ -170,6 +173,7 @@ export function useIdeWorkspace() {
       setSubmission(null);
       setCurrentScore(null);
       setLastJudge0Report(null);
+      setLastBatchReport(null);
       setPassStates(Array.from({ length: checkLen }, () => null));
       setSaveIndicator('Đã đồng bộ');
       setJudge0LanguageId(effectiveLangId);
@@ -282,6 +286,69 @@ export function useIdeWorkspace() {
       appendTerminal('system', `[Workspace] Đã tạo tệp mới: ${trimmed}`);
     },
     [appendTerminal]
+  );
+
+  const deleteFile = useCallback(
+    async (filePath: string) => {
+      const keys = Object.keys(files);
+      if (keys.length <= 1 || !files[filePath]) {
+        appendTerminal('system', '[Workspace] Không thể xóa tệp cuối cùng trong workspace.');
+        return;
+      }
+      const sbxId = sandbox?.sandboxId || 'sbx-local-dev';
+      const updated = await apiClient.deleteSandboxFile(sbxId, filePath, files);
+      setFiles(updated);
+      if (activeFile === filePath) {
+        const nextActive = Object.keys(updated)[0] || '';
+        setActiveFile(nextActive);
+      }
+      setSaveIndicator('Đã đồng bộ');
+      appendTerminal('system', `[DELETE /sandboxes/${sbxId}/files] Đã xóa ${filePath}`);
+    },
+    [files, activeFile, sandbox, appendTerminal]
+  );
+
+  const runBatchTests = useCallback(
+    async (testCases: BatchTestCaseInputDto[], context: IdeRunContext) => {
+      if (testCases.length === 0) return;
+      context.onEnsureTerminalVisible?.();
+      setIsRunning(true);
+      const sbxId = sandbox?.sandboxId || 'sbx-local-dev';
+      appendTerminal(
+        'prompt',
+        `learner@sandbox:${sandbox?.workingDirectory || `/workspace/${context.lessonSlug}`} $ judge0 batch --cases=${testCases.length}`
+      );
+      try {
+        const res = await apiClient.runJudge0Batch(sbxId, {
+          exerciseId: context.activeStep?.exerciseItem?.id,
+          activeFile,
+          languageId: judge0LanguageId,
+          files,
+          testCases,
+        });
+        if (!res) {
+          appendTerminal('error', '[BATCH] Không kết nối được Backend để chạy Batch Test.');
+          return;
+        }
+        setLastBatchReport(res);
+        setCurrentScore(res.score);
+        const lines = [
+          `[${res.engineMode}] Batch ${res.passedCases}/${res.totalCases} test cases (Score: ${res.score}/100)`,
+          ...res.cases.map(
+            (tc) =>
+              `  ${tc.passed ? 'PASS' : 'FAIL'} ${tc.name} (${tc.timeMs}ms) -> stdout: ${tc.stdout || '(empty)'}${tc.expectedOutput ? ` | expected: ${tc.expectedOutput}` : ''}`
+          ),
+        ];
+        appendTerminal(res.passedCases === res.totalCases ? 'success' : 'error', lines.join('\n'));
+        if (sandbox) {
+          const refreshedHistory = await apiClient.fetchSandboxExecutions(sandbox.sandboxId);
+          setExecutionHistory(refreshedHistory);
+        }
+      } finally {
+        setIsRunning(false);
+      }
+    },
+    [sandbox, activeFile, judge0LanguageId, files, appendTerminal]
   );
 
   const saveCurrentFile = useCallback(async () => {
@@ -716,6 +783,7 @@ export function useIdeWorkspace() {
     expectedOutput,
     linuxQuickCommands,
     lastJudge0Report,
+    lastBatchReport,
     submission,
     executionHistory,
     runtimeStatus,
@@ -728,9 +796,11 @@ export function useIdeWorkspace() {
     loadQuestionPack,
     updateActiveFileContent,
     createFile,
+    deleteFile,
     saveCurrentFile,
     resetStarterFiles,
     runJudge0Execution: runExerciseOrVerify,
+    runBatchTests,
     executeTerminalCommand,
     applyExternalTerminalResult,
   };

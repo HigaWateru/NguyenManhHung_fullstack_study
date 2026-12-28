@@ -98,6 +98,10 @@ public class Judge0ExecutionService {
     }
 
     public Judge0RunResponse executeAndGrade(SandboxSessionDto session, Judge0RunRequest request) {
+        return executeAndGrade(session, request, null);
+    }
+
+    public Judge0RunResponse executeAndGrade(SandboxSessionDto session, Judge0RunRequest request, UUID userId) {
         Map<String, String> files = new LinkedHashMap<>(session.files());
         if (request.files() != null && !request.files().isEmpty()) {
             files.putAll(request.files());
@@ -210,7 +214,8 @@ public class Judge0ExecutionService {
                 Math.max(1, totalCases),
                 stdout,
                 stderr,
-                compileOutput
+                compileOutput,
+                userId
         );
 
         return new Judge0RunResponse(
@@ -331,6 +336,40 @@ public class Judge0ExecutionService {
             String stderr,
             String compileOutput
     ) {
+        return persistExecution(
+                sandboxId,
+                exerciseId,
+                engineMode,
+                languageId,
+                statusId,
+                statusLabel,
+                timeMs,
+                memoryKb,
+                passedCases,
+                totalCases,
+                stdout,
+                stderr,
+                compileOutput,
+                null
+        );
+    }
+
+    public String persistExecution(
+            String sandboxId,
+            String exerciseId,
+            String engineMode,
+            int languageId,
+            int statusId,
+            String statusLabel,
+            int timeMs,
+            int memoryKb,
+            int passedCases,
+            int totalCases,
+            String stdout,
+            String stderr,
+            String compileOutput,
+            UUID userId
+    ) {
         UUID execId = UUID.randomUUID();
         if (executionRepository != null) {
             try {
@@ -338,7 +377,7 @@ public class Judge0ExecutionService {
                 entity.setId(execId);
                 entity.setSandboxId(sandboxId);
                 entity.setExerciseId(exerciseId);
-                entity.setUserId(DEFAULT_USER_ID);
+                entity.setUserId(userId != null ? userId : DEFAULT_USER_ID);
                 entity.setEngineMode(engineMode);
                 entity.setLanguageId(languageId);
                 entity.setStatusId(statusId);
@@ -466,6 +505,10 @@ public class Judge0ExecutionService {
     }
 
     public Judge0BatchRunResponse executeBatch(SandboxSessionDto session, Judge0BatchRunRequest request) {
+        return executeBatch(session, request, null);
+    }
+
+    public Judge0BatchRunResponse executeBatch(SandboxSessionDto session, Judge0BatchRunRequest request, UUID userId) {
         Map<String, String> files = new LinkedHashMap<>(session.files());
         if (request.files() != null && !request.files().isEmpty()) {
             files.putAll(request.files());
@@ -585,7 +628,8 @@ public class Judge0ExecutionService {
                 Math.max(1, total),
                 combinedStdout,
                 "",
-                ""
+                "",
+                userId
         );
 
         return new Judge0BatchRunResponse(

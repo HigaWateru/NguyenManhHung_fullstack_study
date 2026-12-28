@@ -5,17 +5,22 @@ interface IdeFileExplorerProps {
   activeFile: string;
   onSelectFile: (filePath: string) => void;
   onCreateFile: (fileName: string) => void;
+  onDeleteFile?: (filePath: string) => void;
 }
 
 // Áp dụng React.memo để tránh re-render danh sách file khi đang gõ code
 const FileTreeItem = React.memo(function FileTreeItem({
   filePath,
   selected,
+  canDelete,
   onSelect,
+  onDelete,
 }: {
   filePath: string;
   selected: boolean;
+  canDelete: boolean;
   onSelect: (path: string) => void;
+  onDelete?: (path: string) => void;
 }) {
   const isTs = filePath.endsWith('.ts') || filePath.endsWith('.tsx') || filePath.endsWith('.js');
   const isJava = filePath.endsWith('.java');
@@ -30,6 +35,20 @@ const FileTreeItem = React.memo(function FileTreeItem({
     >
       <span className={`file-icon ${iconCls}`}>{icon}</span>
       <span className="file-name">{filePath}</span>
+      {canDelete && onDelete && (
+        <button
+          type="button"
+          className="file-delete-btn"
+          aria-label={`Xóa tệp ${filePath}`}
+          title={`Xóa tệp ${filePath}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onDelete(filePath);
+          }}
+        >
+          ×
+        </button>
+      )}
     </li>
   );
 });
@@ -39,9 +58,11 @@ export function IdeFileExplorer({
   activeFile,
   onSelectFile,
   onCreateFile,
+  onDeleteFile,
 }: IdeFileExplorerProps) {
   const [showNewFileInput, setShowNewFileInput] = useState<boolean>(false);
   const [newFileName, setNewFileName] = useState<string>('');
+  const canDelete = fileNames.length > 1 && Boolean(onDeleteFile);
 
   function handleAddFileSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -83,7 +104,9 @@ export function IdeFileExplorer({
             key={filePath}
             filePath={filePath}
             selected={activeFile === filePath}
+            canDelete={canDelete}
             onSelect={onSelectFile}
+            onDelete={onDeleteFile}
           />
         ))}
       </ul>

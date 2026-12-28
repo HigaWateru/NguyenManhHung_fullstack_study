@@ -7,10 +7,12 @@ import type {
 } from '../data/demoData';
 import { STUDY_COURSES } from '../data/demoData';
 import type {
+  BatchTestCaseInputDto,
   CourseDetailDto,
   CourseSummaryDto,
   ExerciseVerificationRuleDto,
   FlashcardDto,
+  Judge0BatchRunResponseDto,
   Judge0RunResponseDto,
   KnowledgeSearchMode,
   KnowledgeSearchResponseDto,
@@ -1055,6 +1057,53 @@ export const apiClient = {
       return res.data.files;
     } catch {
       return { ...currentFiles, [path]: content };
+    }
+  },
+
+  async deleteSandboxFile(
+    sandboxId: string,
+    path: string,
+    currentFiles: Record<string, string>
+  ): Promise<Record<string, string>> {
+    try {
+      const res = await fetchWithGatewayFallback<SandboxSessionDto>(
+        `/sandboxes/${sandboxId}/files?path=${encodeURIComponent(path)}`,
+        SANDBOX_BASE,
+        { method: 'DELETE' }
+      );
+      return res.data.files;
+    } catch {
+      const next = { ...currentFiles };
+      if (Object.keys(next).length > 1) {
+        delete next[path];
+      }
+      return next;
+    }
+  },
+
+  async runJudge0Batch(
+    sandboxId: string,
+    payload: {
+      exerciseId?: string;
+      activeFile: string;
+      languageId: number;
+      files: Record<string, string>;
+      testCases: BatchTestCaseInputDto[];
+    }
+  ): Promise<Judge0BatchRunResponseDto | null> {
+    try {
+      const res = await fetchWithGatewayFallback<Judge0BatchRunResponseDto>(
+        `/sandboxes/${sandboxId}/judge0/batch`,
+        SANDBOX_BASE,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        }
+      );
+      return res.data;
+    } catch {
+      return null;
     }
   },
 
