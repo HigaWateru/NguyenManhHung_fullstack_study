@@ -4,6 +4,29 @@ Tài liệu này theo dõi toàn bộ lịch sử thay đổi thiết kế và m
 
 ---
 
+## [v0.28.0] - 2026-12-29 — Hoàn Thiện 100% Phân Hệ 4 (`FR-25`): Gateway Rate Limiter, RBAC, Prometheus Observability & Production CI/CD
+
+### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #31)
+- Hoàn thành **100% toàn bộ 4 phân hệ `P0`** (`FR-01`..`FR-10B`, `FR-25`), nâng tổng tiến độ 10 phân hệ lên **~64%**.
+- Triển khai Rate Limiter 4 tầng chạy ngay sau `JwtGatewayGlobalFilter` (order `-50`) để ưu tiên khóa hạn mức theo `X-User-Id` đã xác thực (fallback IP thật), bảo vệ hiệu quả Auth, Judge0 và LLM AI mà không phụ thuộc cứng vào Redis khi chạy local/test.
+
+### ✨ Các thành phần thêm mới & cập nhật (Added / Changed)
+1. **Gateway Rate Limiter, RBAC & Observability (`backend/gateway-service/`):**
+   - Thêm [`GatewayRateLimitProperties.java`](../backend/gateway-service/src/main/java/com/study/fullstack/gateway/config/GatewayRateLimitProperties.java) và [`GatewayRateLimiterGlobalFilter.java`](../backend/gateway-service/src/main/java/com/study/fullstack/gateway/security/GatewayRateLimiterGlobalFilter.java) (`AUTH`, `JUDGE0`, `LLM`, `GENERAL`, Redis Lua atomic script + fallback in-memory, `429` RFC 7807 + `Retry-After` + `X-RateLimit-*` + Micrometer Counter).
+   - Nâng cấp [`JwtGatewayGlobalFilter.java`](../backend/gateway-service/src/main/java/com/study/fullstack/gateway/security/JwtGatewayGlobalFilter.java): bảo vệ `/api/v1/admin/**`, `/api/v1/recruiter/**`, `/api/v1/interviews/**` và kiểm tra RBAC trả `403 Forbidden` RFC 7807.
+   - Thêm [`CorrelationIdGlobalFilter.java`](../backend/gateway-service/src/main/java/com/study/fullstack/gateway/observability/CorrelationIdGlobalFilter.java) (`X-Request-Id` + `gateway.http.requests` Timer), thêm `micrometer-registry-prometheus` vào `libs.versions.toml` / `build.gradle.kts` / `gateway-service/build.gradle.kts`, và expose `/actuator/prometheus`.
+2. **Docker Production, Observability & CI/CD:**
+   - Thêm [`backend/.dockerignore`](../backend/.dockerignore), sửa [`backend/Dockerfile`](../backend/Dockerfile) copy full multi-module workspace và bổ sung `HEALTHCHECK /actuator/health`.
+   - Thêm [`docker/observability/prometheus.yml`](../docker/observability/prometheus.yml) và [`docker-compose.prod.yml`](../docker-compose.prod.yml) (GHCR images + `--profile observability` với Prometheus & Grafana).
+   - Cập nhật [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) (kiểm tra `*.pem`/`*.key`, validate 3 file compose, chạy đủ test các module) và [`.github/workflows/cd.yml`](../.github/workflows/cd.yml) (deploy `docker-compose.prod.yml` kèm health smoke check + tùy chọn Render/Railway deploy hook).
+   - Cập nhật [`.env.example`](../.env.example) với khóa mẫu `GATEWAY_RATE_LIMIT_*`, `GHCR_OWNER`, `IMAGE_TAG`, `GRAFANA_ADMIN_PASSWORD`, `LANGFUSE_*`.
+3. **Kiểm thử tự động:**
+   - Thêm [`GatewaySecurityAndRateLimiterTest.java`](../backend/gateway-service/src/test/java/com/study/fullstack/gateway/GatewaySecurityAndRateLimiterTest.java) (`:gateway-service:test` PASS).
+   - Mở rộng [`UnifiedBackendIntegrationTest.java`](../backend/src/test/java/com/study/fullstack/UnifiedBackendIntegrationTest.java) xác nhận `/actuator/health` & `/actuator/prometheus` trả `200 OK` (`BUILD SUCCESSFUL in 39s`).
+   - Kiểm chứng cả 3 cấu hình `docker compose config --quiet`: `ALL_COMPOSE_CONFIGS_VALID=OK`.
+
+---
+
 ## [v0.27.0] - 2026-12-28 — Hoàn Thiện 100% Phân Hệ 3 (`FR-07`..`FR-10B`): JDK 21 Sandbox Thật, Judge0 Batch/Callback, Sysbox DevOps Manager & `xterm.js` WebSocket PTY
 
 ### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #30)

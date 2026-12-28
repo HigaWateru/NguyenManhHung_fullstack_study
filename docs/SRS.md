@@ -3,8 +3,8 @@
 | Thuộc tính | Nội dung |
 | :--- | :--- |
 | **Tên dự án** | **Fullstack Study, Lab IDE & AI Mock Interview Platform** |
-| **Phiên bản tài liệu** | `2.16.0` (Hoàn thiện **100% Phân hệ 3 (`FR-07`..`FR-10B`)**: `LocalJavaSandboxExecutor` JDK 21 thật, Judge0 batch/callback, `DevOpsContainerManager` Sysbox không `--privileged` + auto-cleanup 20m, `POST /verify`, `nektos/act`, `xterm.js` WebSocket PTY & `docker-compose.judge0-linux.yml`) |
-| **Ngày cập nhật** | 2026-12-28 |
+| **Phiên bản tài liệu** | `2.17.0` (Hoàn thiện **100% Phân hệ 4 (`FR-25`)**: Gateway Redis Lua/Fallback Rate Limiter 4 tầng, RBAC `/admin/**` & `/recruiter/**`, `X-Request-Id` + Micrometer Prometheus, `docker-compose.prod.yml`, `prometheus.yml` & CI/CD nâng cấp) |
+| **Ngày cập nhật** | 2026-12-29 |
 | **Mục tiêu cốt lõi** | Nền tảng toàn diện phục vụ **Ôn tập lý thuyết (`knowledge-base/`)**, **Biên dịch & Thực hành Code trên Web IDE (Judge0)**, **Lab DevOps Terminal tương tác (`xterm.js` + Docker/Sysbox)**, **Phỏng vấn kỹ thuật với AI**, **Ngân hàng Đề Phỏng vấn / AI Screening (`ROLE_RECRUITER`)**, và **Cổng Quản trị Hệ thống (`ROLE_ADMIN`)** trên cùng cổng `5173`, bảo mật bằng **JWT + OAuth2 (Google / GitHub)**. |
 | **Kiến trúc & Công nghệ** | `frontend/` (`:5173`, Unified SPA cho 3 vai trò `ROLE_LEARNER` / `ROLE_RECRUITER` / `ROLE_ADMIN` với `React.lazy` & CSS `.ops-scope`): React 18 + TypeScript + Vite + **`xterm.js`** · Backend: Java 21 + Spring Boot 3.3 + Spring Security 6 (JWT RS256 + OAuth2) + Spring Cloud (Eureka, Config, Gateway, OpenFeign, Resilience4j) + Spring AI + Gradle Multi-Project · **Judge0 CE (Docker `isolate`)** + **DevOps PTY Runner (`docker-java` / `Sysbox` / `hadolint` / `actionlint` / `act`)** · Supabase PostgreSQL (`6 Schemas` + `pgvector`) & Supabase Storage. |
 | **Nguồn tri thức gốc** | Thư mục nội bộ [`knowledge-base/`](../knowledge-base/) (đồng bộ từ [`HigaWateru/docx-readme-onlyread/Knowledge Base`](https://github.com/HigaWateru/docx-readme-onlyread/tree/main/Knowledge%20Base)). |
@@ -388,7 +388,7 @@ flowchart LR
 ### Module G: Video Media (`media-service`) & Hạ tầng Cloud
 
 - **`FR-24` *(P1)*:** Đầu chờ Video (`COMING_SOON`) & gắn URL phát từ Supabase Storage (`course-videos`) / YouTube Embed (`ROLE_ADMIN`).
-- **`FR-25` *(P0)*:** Netflix Eureka (`8761`), Config Server (`8888`, `@RefreshScope`), Spring Cloud Gateway (`8080`, `lb://`, CORS, Rate Limiting theo `userId`/IP bảo vệ Auth, Judge0 và LLM).
+- **`FR-25` *(P0)*:** Netflix Eureka (`8761`), Config Server (`8888`, `@RefreshScope`), Spring Cloud Gateway (`8080`, `lb://`, CORS, strip `X-User-*`/`X-Company-*`, kiểm tra RBAC `403` cho `/api/v1/admin/**` & `/api/v1/recruiter/**`, **`GatewayRateLimiterGlobalFilter` 4 tầng `AUTH`/`JUDGE0`/`LLM`/`GENERAL` theo `X-User-Id`/IP bằng Redis Lua + fallback in-memory trả `429` RFC 7807**, **`CorrelationIdGlobalFilter` `X-Request-Id` + Micrometer Prometheus `/actuator/prometheus`**), [`docker-compose.prod.yml`](../docker-compose.prod.yml) kèm Prometheus/Grafana (`--profile observability`), và CI/CD GitHub Actions (`.github/workflows/{ci,cd}.yml` có validate đa compose, health smoke check và PaaS deploy hook).
 
 ---
 
