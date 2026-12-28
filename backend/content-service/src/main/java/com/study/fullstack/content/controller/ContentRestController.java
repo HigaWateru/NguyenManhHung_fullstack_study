@@ -2,11 +2,18 @@ package com.study.fullstack.content.controller;
 
 import com.study.fullstack.content.model.ContentModels.*;
 import com.study.fullstack.content.service.ContentCatalogService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.context.config.annotation.RefreshScope;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.net.URI;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -75,10 +82,55 @@ public class ContentRestController {
         return ResponseEntity.ok(catalogService.getExercisesByLessonSlug(lessonSlug));
     }
 
+    @GetMapping("/knowledge/search")
+    public ResponseEntity<KnowledgeSearchResponse> searchKnowledgeBase(
+            @RequestParam(defaultValue = "") String q,
+            @RequestParam(defaultValue = "hybrid") String mode,
+            @RequestParam(required = false) String trackSlug,
+            @RequestParam(defaultValue = "10") int limit
+    ) {
+        return ResponseEntity.ok(catalogService.searchKnowledgeBase(q, mode, trackSlug, limit));
+    }
+
     @PostMapping("/knowledge-sync")
     public ResponseEntity<KnowledgeSyncResponse> syncKnowledgeBase(
             @RequestBody(required = false) KnowledgeSyncRequest request
     ) {
         return ResponseEntity.ok(catalogService.syncFromKnowledgeBase(request));
+    }
+
+    @GetMapping("/knowledge-sync/history")
+    public ResponseEntity<SyncHistoryResponse> getSyncHistory() {
+        return ResponseEntity.ok(catalogService.getSyncHistory());
+    }
+
+    @PostMapping(value = "/knowledge-sync/upload-docx", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<KnowledgeSyncResponse> uploadAndSyncDocx(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(required = false, defaultValue = "2-backend") String trackSlug
+    ) {
+        return ResponseEntity.ok(catalogService.uploadAndSyncDocx(file, trackSlug));
+    }
+
+    @PostMapping("/knowledge-sync/github-webhook")
+    public ResponseEntity<?> handleGitHubWebhook(
+            @RequestHeader(value = "X-GitHub-Event", required = false) String eventType,
+            @RequestHeader(value = "X-Hub-Signature-256", required = false) String signature,
+            @RequestBody(required = false) byte[] rawBody,
+            HttpServletRequest servletRequest
+    ) {
+        try {
+            return ResponseEntity.ok(catalogService.handleGitHubWebhook(eventType, signature, rawBody));
+        } catch (SecurityException ex) {
+            ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, ex.getMessage());
+            problem.setTitle("Invalid Webhook Signature");
+            problem.setType(URI.create("https://api.fullstack-study.local/errors/invalid-webhook-signature"));
+            problem.setInstance(URI.create(servletRequest.getRequestURI()));
+            problem.setProperty("errorCode", "invalid-webhook-signature");
+            problem.setProperty("timestamp", Instant.now().toString());
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                    .body(problem);
+        }
     }
 }

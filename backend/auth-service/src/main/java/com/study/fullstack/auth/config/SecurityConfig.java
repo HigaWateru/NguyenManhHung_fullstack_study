@@ -140,9 +140,11 @@ public class SecurityConfig {
                                 "/api/v1/tracks/**",
                                 "/api/v1/courses/**",
                                 "/api/v1/lessons/**",
+                                "/api/v1/knowledge/**",
+                                "/api/v1/knowledge-sync/history",
                                 "/api/v1/config-info/**"
                         ).permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/knowledge-sync").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/knowledge-sync/**").permitAll()
                         .requestMatchers(
                                 "/api/v1/sandboxes/**",
                                 "/ws/sandboxes/**",

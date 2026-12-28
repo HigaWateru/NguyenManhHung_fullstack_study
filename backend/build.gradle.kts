@@ -84,7 +84,8 @@ val runtimeEnvKeys = setOf(
     "JUDGE0_AUTH_TOKEN",
     "REDIS_HOST",
     "REDIS_PORT",
-    "AUTH_RATE_LIMIT_REDIS_ENABLED"
+    "AUTH_RATE_LIMIT_REDIS_ENABLED",
+    "KB_GITHUB_WEBHOOK_SECRET"
 )
 
 allprojects {

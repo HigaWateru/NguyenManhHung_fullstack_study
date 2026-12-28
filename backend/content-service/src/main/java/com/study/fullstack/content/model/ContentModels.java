@@ -121,13 +121,88 @@ public final class ContentModels {
     public record KnowledgeSyncRequest(
             String githubRepoUrl,
             String branch,
-            String folderPath
+            String folderPath,
+            Boolean forceReindex
+    ) {
+        public KnowledgeSyncRequest(String githubRepoUrl, String branch, String folderPath) {
+            this(githubRepoUrl, branch, folderPath, false);
+        }
+    }
+
+    public record SyncDocumentStatusDto(
+            String lessonSlug,
+            String sourcePath,
+            String format,
+            String contentHash,
+            String contentSource,
+            String title,
+            int chunkCount,
+            String lastCommitSha,
+            String lastSyncedAt
+    ) {}
+
+    public record SyncLogDto(
+            String id,
+            String triggerSource,
+            String commitSha,
+            String sourceLabel,
+            int addedCount,
+            int updatedCount,
+            int unchangedCount,
+            int skippedAdminManagedCount,
+            int indexedChunks,
+            String syncedAt
+    ) {}
+
+    public record SyncHistoryResponse(
+            List<SyncLogDto> logs,
+            List<SyncDocumentStatusDto> documents,
+            int totalDocuments,
+            int totalChunks
     ) {}
 
     public record KnowledgeSyncResponse(
             String source,
+            String triggerSource,
+            String commitSha,
             int syncedDocuments,
+            int addedCount,
+            int updatedCount,
+            int unchangedCount,
+            int skippedAdminManagedCount,
+            int indexedChunks,
             List<String> importedTitles,
+            List<SyncDocumentStatusDto> documents,
             String syncedAt
+    ) {}
+
+    public record KnowledgeSearchHitDto(
+            String chunkId,
+            String lessonSlug,
+            String courseSlug,
+            String lessonTitle,
+            String sectionHeading,
+            String sourcePath,
+            String snippet,
+            double score,
+            double fullTextScore,
+            double semanticScore,
+            String matchType
+    ) {}
+
+    public record KnowledgeSearchResponse(
+            String query,
+            String mode,
+            String engine,
+            int totalChunksIndexed,
+            List<KnowledgeSearchHitDto> hits
+    ) {}
+
+    public record GitHubWebhookAckDto(
+            String event,
+            boolean accepted,
+            String message,
+            String commitSha,
+            KnowledgeSyncResponse syncResult
     ) {}
 }

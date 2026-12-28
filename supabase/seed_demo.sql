@@ -195,6 +195,53 @@ ALTER TABLE content.lesson_exercises ADD COLUMN IF NOT EXISTS verification_rules
 ALTER TABLE content.lesson_exercises ADD COLUMN IF NOT EXISTS linux_commands_json TEXT;
 ALTER TABLE content.lesson_exercises ADD COLUMN IF NOT EXISTS sample_stdin TEXT;
 ALTER TABLE content.lesson_exercises ADD COLUMN IF NOT EXISTS expected_output TEXT;
+
+CREATE TABLE IF NOT EXISTS content.kb_sync_documents (
+    lesson_slug VARCHAR(150) PRIMARY KEY,
+    source_path VARCHAR(500) NOT NULL,
+    format VARCHAR(16) NOT NULL,
+    content_hash VARCHAR(64) NOT NULL,
+    content_source VARCHAR(32) NOT NULL DEFAULT 'KB_SYNC',
+    title VARCHAR(255),
+    chunk_count INT NOT NULL DEFAULT 0,
+    last_commit_sha VARCHAR(64),
+    last_synced_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS content.sync_logs (
+    id VARCHAR(64) PRIMARY KEY,
+    trigger_source VARCHAR(32) NOT NULL,
+    commit_sha VARCHAR(64),
+    source_label VARCHAR(300),
+    added_count INT NOT NULL DEFAULT 0,
+    updated_count INT NOT NULL DEFAULT 0,
+    unchanged_count INT NOT NULL DEFAULT 0,
+    skipped_admin_count INT NOT NULL DEFAULT 0,
+    indexed_chunks INT NOT NULL DEFAULT 0,
+    synced_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS content.kb_chunks (
+    id VARCHAR(180) PRIMARY KEY,
+    lesson_slug VARCHAR(150) NOT NULL,
+    course_slug VARCHAR(120) NOT NULL,
+    lesson_title VARCHAR(255) NOT NULL,
+    section_heading VARCHAR(255) NOT NULL,
+    source_path VARCHAR(500),
+    chunk_index INT NOT NULL DEFAULT 0,
+    content TEXT NOT NULL,
+    content_hash VARCHAR(64) NOT NULL,
+    embedding_json TEXT NOT NULL,
+    embedding vector(128),
+    search_tsv tsvector GENERATED ALWAYS AS (
+        to_tsvector('simple', coalesce(lesson_title, '') || ' ' || coalesce(section_heading, '') || ' ' || coalesce(content, ''))
+    ) STORED,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_kb_chunks_lesson_slug ON content.kb_chunks (lesson_slug);
+CREATE INDEX IF NOT EXISTS idx_kb_chunks_course_slug ON content.kb_chunks (course_slug);
+CREATE INDEX IF NOT EXISTS idx_kb_chunks_search_tsv ON content.kb_chunks USING GIN (search_tsv);
 ALTER TABLE content.lesson_exercises ALTER COLUMN checklist_json TYPE TEXT USING checklist_json::TEXT;
 ALTER TABLE content.lesson_exercises ALTER COLUMN starter_files_json TYPE TEXT USING starter_files_json::TEXT;
 

@@ -125,6 +125,9 @@ public class JwtGatewayGlobalFilter implements GlobalFilter, Ordered {
     }
 
     private boolean isProtectedRoute(HttpMethod method, String path) {
+        if ("/api/v1/knowledge-sync/github-webhook".equals(path)) {
+            return false;
+        }
         if (path.startsWith("/api/v1/users/me") || path.startsWith("/api/v1/knowledge-sync")) {
             return true;
         }

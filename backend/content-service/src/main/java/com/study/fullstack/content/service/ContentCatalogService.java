@@ -1,22 +1,32 @@
 package com.study.fullstack.content.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.study.fullstack.common.exception.ResourceNotFoundException;
+import com.study.fullstack.content.entity.KnowledgeSyncDocumentEntity;
+import com.study.fullstack.content.entity.KnowledgeSyncLogEntity;
 import com.study.fullstack.content.entity.LessonExerciseEntity;
 import com.study.fullstack.content.entity.StudyCourseEntity;
 import com.study.fullstack.content.model.ContentModels.*;
+import com.study.fullstack.content.repository.KnowledgeSyncDocumentJpaRepository;
+import com.study.fullstack.content.repository.KnowledgeSyncLogJpaRepository;
 import com.study.fullstack.content.repository.LessonExerciseJpaRepository;
 import com.study.fullstack.content.repository.StudyCourseJpaRepository;
 import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -33,6 +43,9 @@ public class ContentCatalogService {
     private final DocxToMarkdownConverter docxConverter;
     private final StudyCourseJpaRepository studyCourseRepository;
     private final LessonExerciseJpaRepository lessonExerciseRepository;
+    private final KnowledgeSyncDocumentJpaRepository syncDocumentRepository;
+    private final KnowledgeSyncLogJpaRepository syncLogRepository;
+    private final KnowledgeSearchService knowledgeSearchService;
     private final ObjectMapper objectMapper;
 
     private final Map<String, TrackDto> tracks = new LinkedHashMap<>();
@@ -41,12 +54,17 @@ public class ContentCatalogService {
     private final Map<String, List<String>> courseFallbackTracks = new LinkedHashMap<>();
     private final Map<String, LessonDetailDto> lessons = new ConcurrentHashMap<>();
     private final Map<String, List<LessonExerciseDto>> exercisesByLesson = new ConcurrentHashMap<>();
+    private final Map<String, SyncDocumentStatusDto> syncDocuments = new ConcurrentHashMap<>();
+    private final Deque<SyncLogDto> syncLogs = new java.util.concurrent.ConcurrentLinkedDeque<>();
 
     @Value("${study.knowledge-base.local-directory:../knowledge-base}")
     private String localKnowledgeDir;
 
+    @Value("${study.knowledge-base.webhook-secret:}")
+    private String githubWebhookSecret;
+
     public ContentCatalogService(DocxToMarkdownConverter docxConverter) {
-        this(docxConverter, null, null, new ObjectMapper());
+        this(docxConverter, null, null, null, null, new KnowledgeSearchService(), new ObjectMapper());
     }
 
     @Autowired
@@ -54,21 +72,40 @@ public class ContentCatalogService {
             DocxToMarkdownConverter docxConverter,
             @Autowired(required = false) StudyCourseJpaRepository studyCourseRepository,
             @Autowired(required = false) LessonExerciseJpaRepository lessonExerciseRepository,
+            @Autowired(required = false) KnowledgeSyncDocumentJpaRepository syncDocumentRepository,
+            @Autowired(required = false) KnowledgeSyncLogJpaRepository syncLogRepository,
+            @Autowired(required = false) KnowledgeSearchService knowledgeSearchService,
             ObjectMapper objectMapper
     ) {
         this.docxConverter = docxConverter;
         this.studyCourseRepository = studyCourseRepository;
         this.lessonExerciseRepository = lessonExerciseRepository;
-        this.objectMapper = objectMapper;
+        this.syncDocumentRepository = syncDocumentRepository;
+        this.syncLogRepository = syncLogRepository;
+        this.knowledgeSearchService = knowledgeSearchService != null ? knowledgeSearchService : new KnowledgeSearchService();
+        this.objectMapper = objectMapper != null ? objectMapper : new ObjectMapper();
     }
 
     @PostConstruct
     public void initializeCatalog() {
         registerSevenKnowledgeBaseTracks();
         List<StudyCourseSeed> seeds = registerMultiAxisStudyCourses();
+        loadExistingSyncDocuments();
         syncLessonExercisesWithDatabase();
-        syncFromKnowledgeBase(null);
+        syncFromKnowledgeBase(null, "STARTUP", null);
         syncStudyCoursesWithDatabase(seeds);
+    }
+
+    private void loadExistingSyncDocuments() {
+        if (syncDocumentRepository == null) {
+            return;
+        }
+        try {
+            for (KnowledgeSyncDocumentEntity entity : syncDocumentRepository.findAllByOrderByLessonSlugAsc()) {
+                syncDocuments.put(entity.getLessonSlug(), toSyncDocumentDto(entity));
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     private record StudyCourseSeed(
@@ -926,15 +963,52 @@ public class ContentCatalogService {
         );
     }
 
-    public KnowledgeSyncResponse syncFromKnowledgeBase(KnowledgeSyncRequest req) {
-        List<String> imported = new ArrayList<>();
-        Path dir = resolveKnowledgeBaseDirectory();
+    public KnowledgeSearchResponse searchKnowledgeBase(String query, String mode, String trackSlug, int limit) {
+        return knowledgeSearchService.search(query, mode, trackSlug, limit);
+    }
 
+    public SyncHistoryResponse getSyncHistory() {
+        List<SyncLogDto> logs;
+        if (syncLogRepository != null) {
+            logs = syncLogRepository.findTop20ByOrderBySyncedAtDesc().stream()
+                    .map(this::toSyncLogDto)
+                    .toList();
+            if (logs.isEmpty() && !syncLogs.isEmpty()) {
+                logs = new ArrayList<>(syncLogs);
+            }
+        } else {
+            logs = new ArrayList<>(syncLogs);
+        }
+        List<SyncDocumentStatusDto> docs = syncDocuments.values().stream()
+                .sorted(Comparator.comparing(SyncDocumentStatusDto::lessonSlug))
+                .toList();
+        return new SyncHistoryResponse(logs, docs, docs.size(), knowledgeSearchService.getTotalChunkCount());
+    }
+
+    public KnowledgeSyncResponse syncFromKnowledgeBase(KnowledgeSyncRequest req) {
+        return syncFromKnowledgeBase(req, "MANUAL", null);
+    }
+
+    public KnowledgeSyncResponse syncFromKnowledgeBase(
+            KnowledgeSyncRequest req,
+            String triggerSource,
+            String commitSha
+    ) {
+        boolean forceReindex = req != null && Boolean.TRUE.equals(req.forceReindex());
+        List<String> imported = new ArrayList<>();
+        int addedCount = 0;
+        int updatedCount = 0;
+        int unchangedCount = 0;
+        int skippedAdminCount = 0;
+        int indexedChunksTotal = 0;
+        Instant now = Instant.now();
+
+        Path dir = resolveKnowledgeBaseDirectory();
         if (dir != null && Files.exists(dir)) {
             try (Stream<Path> walk = Files.walk(dir, 3)) {
                 List<Path> files = walk.filter(Files::isRegularFile)
                         .filter(p -> {
-                            String name = p.getFileName().toString().toLowerCase();
+                            String name = p.getFileName().toString().toLowerCase(Locale.ROOT);
                             return (name.endsWith(".md") || name.endsWith(".docx"))
                                     && !name.equals("readme.md")
                                     && !name.equals("fullstack-architecture-notes.md");
@@ -947,18 +1021,38 @@ public class ContentCatalogService {
                     String fileName = file.getFileName().toString();
                     String baseName = fileName.replaceFirst("\\.[^.]+$", "");
                     String parentFolder = file.getParent() != null ? file.getParent().getFileName().toString() : "2-Backend";
-                    String courseSlug = courses.containsKey(parentFolder.toLowerCase())
-                            ? parentFolder.toLowerCase()
+                    String courseSlug = courses.containsKey(parentFolder.toLowerCase(Locale.ROOT))
+                            ? parentFolder.toLowerCase(Locale.ROOT)
                             : "2-backend";
+                    String slug = baseName.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-");
+                    boolean isDocx = fileName.toLowerCase(Locale.ROOT).endsWith(".docx");
+                    String sourcePath = "Knowledge Base/" + parentFolder + "/" + fileName;
 
-                    String slug = baseName.toLowerCase().replaceAll("[^a-z0-9]+", "-");
+                    byte[] rawBytes = Files.readAllBytes(file);
+                    String contentHash = KnowledgeSearchService.sha256Hex(rawBytes);
+
+                    SyncDocumentStatusDto previous = syncDocuments.get(slug);
+                    if (previous != null && "ADMIN_MANAGED".equalsIgnoreCase(previous.contentSource()) && !forceReindex) {
+                        skippedAdminCount++;
+                        continue;
+                    }
+                    if (previous != null
+                            && contentHash.equals(previous.contentHash())
+                            && lessons.containsKey(slug)
+                            && !forceReindex) {
+                        unchangedCount++;
+                        imported.add(parentFolder + "/" + fileName);
+                        idx++;
+                        continue;
+                    }
+
                     String markdown;
-                    if (fileName.toLowerCase().endsWith(".docx")) {
-                        try (InputStream in = Files.newInputStream(file)) {
+                    if (isDocx) {
+                        try (InputStream in = new ByteArrayInputStream(rawBytes)) {
                             markdown = docxConverter.convert(in, baseName);
                         }
                     } else {
-                        markdown = Files.readString(file, StandardCharsets.UTF_8)
+                        markdown = new String(rawBytes, StandardCharsets.UTF_8)
                                 .replace("\r\n", "\n")
                                 .replace("\r", "\n");
                     }
@@ -988,7 +1082,7 @@ public class ContentCatalogService {
                             40,
                             "COMING_SOON",
                             null,
-                            "Knowledge Base/" + parentFolder + "/" + fileName,
+                            sourcePath,
                             markdown,
                             env,
                             checklist,
@@ -1010,12 +1104,33 @@ public class ContentCatalogService {
                     );
                     lessons.put(slug, lesson);
                     imported.add(parentFolder + "/" + fileName);
+
+                    int chunkCount = knowledgeSearchService.indexLesson(slug, courseSlug, title, sourcePath, markdown, forceReindex);
+                    indexedChunksTotal += chunkCount;
+
+                    if (previous == null) {
+                        addedCount++;
+                    } else {
+                        updatedCount++;
+                    }
+
+                    persistSyncDocument(new SyncDocumentStatusDto(
+                            slug,
+                            sourcePath,
+                            isDocx ? "DOCX" : "MD",
+                            contentHash,
+                            "KB_SYNC",
+                            title,
+                            chunkCount,
+                            commitSha,
+                            now.toString()
+                    ));
                 }
             } catch (Exception ignored) {
             }
         }
 
-        // Bảo đảm luôn có LessonDetail cho toàn bộ 15 bài học nếu chạy ở môi trường không gắn knowledge-base/
+        // Bảo đảm luôn có LessonDetail + index tìm kiếm cho toàn bộ 15 bài học nếu chạy ở môi trường không gắn knowledge-base/
         for (Map.Entry<String, List<LessonExerciseDto>> entry : exercisesByLesson.entrySet()) {
             String slug = entry.getKey();
             if (!lessons.containsKey(slug) && !entry.getValue().isEmpty()) {
@@ -1023,9 +1138,11 @@ public class ContentCatalogService {
                 String env = "DEVOPS_PTY_SANDBOX".equals(firstEx.executionMode())
                         ? "linux-devops"
                         : (slug.contains("react") || slug.contains("javascript") ? "node-ts" : "java-gradle");
+                String fallbackCourseSlug = env.equals("linux-devops") ? "6-devops" : (env.equals("node-ts") ? "1-frontend" : "2-backend");
+                String fallbackMd = "# " + firstEx.title() + "\n\n" + firstEx.summary();
                 lessons.put(slug, new LessonDetailDto(
                         "les-" + slug,
-                        env.equals("linux-devops") ? "6-devops" : (env.equals("node-ts") ? "1-frontend" : "2-backend"),
+                        fallbackCourseSlug,
                         "Knowledge Base",
                         slug,
                         firstEx.title(),
@@ -1033,21 +1150,336 @@ public class ContentCatalogService {
                         "COMING_SOON",
                         null,
                         "Knowledge Base/" + slug + ".md",
-                        "# " + firstEx.title() + "\n\n" + firstEx.summary(),
+                        fallbackMd,
                         env,
                         firstEx.checklist(),
                         firstEx.starterFiles(),
                         List.of(),
                         entry.getValue()
                 ));
+                int chunkCount = knowledgeSearchService.indexLesson(
+                        slug, fallbackCourseSlug, firstEx.title(), "Knowledge Base/" + slug + ".md", fallbackMd, false
+                );
+                indexedChunksTotal += chunkCount;
+                addedCount++;
             }
         }
 
+        String sourceUrl = (req != null && req.githubRepoUrl() != null && !req.githubRepoUrl().isBlank())
+                ? req.githubRepoUrl().trim()
+                : "https://github.com/HigaWateru/docx-readme-onlyread/tree/main/Knowledge%20Base";
+        String effectiveTrigger = (triggerSource == null || triggerSource.isBlank()) ? "MANUAL" : triggerSource;
+
+        SyncLogDto logDto = persistSyncLog(
+                effectiveTrigger,
+                commitSha,
+                sourceUrl,
+                addedCount,
+                updatedCount,
+                unchangedCount,
+                skippedAdminCount,
+                indexedChunksTotal,
+                now
+        );
+
+        List<SyncDocumentStatusDto> docList = syncDocuments.values().stream()
+                .sorted(Comparator.comparing(SyncDocumentStatusDto::lessonSlug))
+                .toList();
+
         return new KnowledgeSyncResponse(
-                "https://github.com/HigaWateru/docx-readme-onlyread/tree/main/Knowledge%20Base",
+                sourceUrl,
+                effectiveTrigger,
+                commitSha,
                 imported.size(),
+                addedCount,
+                updatedCount,
+                unchangedCount,
+                skippedAdminCount,
+                indexedChunksTotal,
                 imported,
-                Instant.now().toString()
+                docList,
+                logDto.syncedAt()
+        );
+    }
+
+    public KnowledgeSyncResponse uploadAndSyncDocx(MultipartFile file, String trackSlug) {
+        if (file == null || file.isEmpty()) {
+            throw new IllegalArgumentException("Tệp .docx tải lên không được để trống.");
+        }
+        String originalName = file.getOriginalFilename() != null ? file.getOriginalFilename() : "document.docx";
+        if (!originalName.toLowerCase(Locale.ROOT).endsWith(".docx")) {
+            throw new IllegalArgumentException("Chỉ hỗ trợ đồng bộ tài liệu định dạng .docx.");
+        }
+        try {
+            byte[] rawBytes = file.getBytes();
+            String baseName = originalName.replaceFirst("(?i)\\.docx$", "").trim();
+            if (baseName.isEmpty()) {
+                baseName = "uploaded-lesson";
+            }
+            String markdown = docxConverter.convert(new ByteArrayInputStream(rawBytes), baseName);
+            String normalizedTrack = (trackSlug != null && courses.containsKey(trackSlug.trim().toLowerCase(Locale.ROOT)))
+                    ? trackSlug.trim().toLowerCase(Locale.ROOT)
+                    : "2-backend";
+            String slug = baseName.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
+            if (slug.isEmpty()) {
+                slug = "docx-" + System.currentTimeMillis();
+            }
+            String contentHash = KnowledgeSearchService.sha256Hex(rawBytes);
+            String title = extractMarkdownTitle(markdown, baseName);
+            String sourcePath = "Uploaded DOCX/" + originalName;
+            String env = normalizedTrack.startsWith("6-devops")
+                    ? "linux-devops"
+                    : (normalizedTrack.startsWith("1-frontend") ? "node-ts" : "java-gradle");
+            Map<String, String> starterFiles = extractCodeDemoFiles(markdown, baseName, env);
+
+            SyncDocumentStatusDto prev = syncDocuments.get(slug);
+            boolean unchanged = prev != null && contentHash.equals(prev.contentHash()) && lessons.containsKey(slug);
+            int chunkCount = 0;
+            int added = 0;
+            int updated = 0;
+            int unchg = 0;
+            Instant now = Instant.now();
+
+            if (unchanged) {
+                unchg = 1;
+                chunkCount = prev.chunkCount();
+            } else {
+                LessonDetailDto lesson = new LessonDetailDto(
+                        "les-docx-" + slug,
+                        normalizedTrack,
+                        "Chuyên đề: " + normalizedTrack,
+                        slug,
+                        title,
+                        35,
+                        "COMING_SOON",
+                        null,
+                        sourcePath,
+                        markdown,
+                        env,
+                        List.of(
+                                "Đọc nội dung Markdown đã chuyển đổi từ tệp .docx",
+                                "Thực hành chạy thử các khối code được bóc tách sang Web IDE"
+                        ),
+                        starterFiles,
+                        List.of(),
+                        getExercisesByLessonSlug(slug)
+                );
+                lessons.put(slug, lesson);
+                chunkCount = knowledgeSearchService.indexLesson(slug, normalizedTrack, title, sourcePath, markdown, true);
+                persistSyncDocument(new SyncDocumentStatusDto(
+                        slug,
+                        sourcePath,
+                        "DOCX",
+                        contentHash,
+                        "KB_SYNC",
+                        title,
+                        chunkCount,
+                        null,
+                        now.toString()
+                ));
+                if (prev == null) {
+                    added = 1;
+                } else {
+                    updated = 1;
+                }
+            }
+
+            SyncLogDto logDto = persistSyncLog("DOCX_UPLOAD", null, sourcePath, added, updated, unchg, 0, chunkCount, now);
+            return new KnowledgeSyncResponse(
+                    sourcePath,
+                    "DOCX_UPLOAD",
+                    null,
+                    1,
+                    added,
+                    updated,
+                    unchg,
+                    0,
+                    chunkCount,
+                    List.of(sourcePath),
+                    List.of(syncDocuments.get(slug)),
+                    logDto.syncedAt()
+            );
+        } catch (IllegalArgumentException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new IllegalArgumentException("Không thể đọc tệp .docx: " + ex.getMessage());
+        }
+    }
+
+    public GitHubWebhookAckDto handleGitHubWebhook(String eventType, String signatureHeader, byte[] rawBody) {
+        if (githubWebhookSecret != null && !githubWebhookSecret.isBlank()) {
+            if (!verifyGitHubSignature(githubWebhookSecret, signatureHeader, rawBody)) {
+                throw new SecurityException("Chữ ký X-Hub-Signature-256 không hợp lệ.");
+            }
+        }
+        String event = (eventType == null || eventType.isBlank()) ? "push" : eventType.trim().toLowerCase(Locale.ROOT);
+        if ("ping".equals(event)) {
+            return new GitHubWebhookAckDto("ping", true, "pong", null, null);
+        }
+
+        String commitSha = null;
+        String repoUrl = null;
+        if (rawBody != null && rawBody.length > 0) {
+            try {
+                JsonNode root = objectMapper.readTree(rawBody);
+                if (root.hasNonNull("after")) {
+                    commitSha = root.get("after").asText();
+                }
+                if (root.has("repository") && root.get("repository").hasNonNull("html_url")) {
+                    repoUrl = root.get("repository").get("html_url").asText();
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
+        if (!"push".equals(event)) {
+            return new GitHubWebhookAckDto(event, true, "Sự kiện đã nhận (bỏ qua vì không phải push).", commitSha, null);
+        }
+
+        KnowledgeSyncResponse syncResult = syncFromKnowledgeBase(
+                new KnowledgeSyncRequest(repoUrl, "main", "Knowledge Base", false),
+                "GITHUB_WEBHOOK",
+                commitSha
+        );
+        return new GitHubWebhookAckDto(
+                "push",
+                true,
+                "Đã đồng bộ gia tăng từ GitHub Webhook.",
+                commitSha,
+                syncResult
+        );
+    }
+
+    public void setDocumentContentSourceForTest(String lessonSlug, String contentSource) {
+        SyncDocumentStatusDto existing = syncDocuments.get(lessonSlug);
+        if (existing != null) {
+            persistSyncDocument(new SyncDocumentStatusDto(
+                    existing.lessonSlug(),
+                    existing.sourcePath(),
+                    existing.format(),
+                    existing.contentHash(),
+                    contentSource,
+                    existing.title(),
+                    existing.chunkCount(),
+                    existing.lastCommitSha(),
+                    existing.lastSyncedAt()
+            ));
+        }
+    }
+
+    public void setGithubWebhookSecretForTest(String secret) {
+        this.githubWebhookSecret = secret;
+    }
+
+    private boolean verifyGitHubSignature(String secret, String signatureHeader, byte[] rawBody) {
+        if (signatureHeader == null || !signatureHeader.startsWith("sha256=")) {
+            return false;
+        }
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            byte[] computed = mac.doFinal(rawBody != null ? rawBody : new byte[0]);
+            StringBuilder hex = new StringBuilder("sha256=");
+            for (byte b : computed) {
+                hex.append(String.format("%02x", b));
+            }
+            return MessageDigest.isEqual(
+                    hex.toString().getBytes(StandardCharsets.UTF_8),
+                    signatureHeader.trim().getBytes(StandardCharsets.UTF_8)
+            );
+        } catch (Exception ex) {
+            return false;
+        }
+    }
+
+    private void persistSyncDocument(SyncDocumentStatusDto dto) {
+        syncDocuments.put(dto.lessonSlug(), dto);
+        if (syncDocumentRepository != null) {
+            KnowledgeSyncDocumentEntity entity = new KnowledgeSyncDocumentEntity();
+            entity.setLessonSlug(dto.lessonSlug());
+            entity.setSourcePath(dto.sourcePath());
+            entity.setFormat(dto.format());
+            entity.setContentHash(dto.contentHash());
+            entity.setContentSource(dto.contentSource());
+            entity.setTitle(dto.title());
+            entity.setChunkCount(dto.chunkCount());
+            entity.setLastCommitSha(dto.lastCommitSha());
+            entity.setLastSyncedAt(Instant.parse(dto.lastSyncedAt()));
+            syncDocumentRepository.save(entity);
+        }
+    }
+
+    private SyncLogDto persistSyncLog(
+            String triggerSource,
+            String commitSha,
+            String sourceLabel,
+            int added,
+            int updated,
+            int unchanged,
+            int skippedAdmin,
+            int indexedChunks,
+            Instant syncedAt
+    ) {
+        String id = "sync-" + UUID.randomUUID().toString().substring(0, 12);
+        SyncLogDto dto = new SyncLogDto(
+                id,
+                triggerSource,
+                commitSha,
+                sourceLabel,
+                added,
+                updated,
+                unchanged,
+                skippedAdmin,
+                indexedChunks,
+                syncedAt.toString()
+        );
+        syncLogs.addFirst(dto);
+        while (syncLogs.size() > 20) {
+            syncLogs.pollLast();
+        }
+        if (syncLogRepository != null) {
+            KnowledgeSyncLogEntity entity = new KnowledgeSyncLogEntity();
+            entity.setId(id);
+            entity.setTriggerSource(triggerSource);
+            entity.setCommitSha(commitSha);
+            entity.setSourceLabel(sourceLabel);
+            entity.setAddedCount(added);
+            entity.setUpdatedCount(updated);
+            entity.setUnchangedCount(unchanged);
+            entity.setSkippedAdminCount(skippedAdmin);
+            entity.setIndexedChunks(indexedChunks);
+            entity.setSyncedAt(syncedAt);
+            syncLogRepository.save(entity);
+        }
+        return dto;
+    }
+
+    private SyncDocumentStatusDto toSyncDocumentDto(KnowledgeSyncDocumentEntity entity) {
+        return new SyncDocumentStatusDto(
+                entity.getLessonSlug(),
+                entity.getSourcePath(),
+                entity.getFormat(),
+                entity.getContentHash(),
+                entity.getContentSource(),
+                entity.getTitle(),
+                entity.getChunkCount(),
+                entity.getLastCommitSha(),
+                entity.getLastSyncedAt().toString()
+        );
+    }
+
+    private SyncLogDto toSyncLogDto(KnowledgeSyncLogEntity entity) {
+        return new SyncLogDto(
+                entity.getId(),
+                entity.getTriggerSource(),
+                entity.getCommitSha(),
+                entity.getSourceLabel(),
+                entity.getAddedCount(),
+                entity.getUpdatedCount(),
+                entity.getUnchangedCount(),
+                entity.getSkippedAdminCount(),
+                entity.getIndexedChunks(),
+                entity.getSyncedAt().toString()
         );
     }
 

@@ -92,6 +92,18 @@ class UnifiedBackendIntegrationTest {
                 .andExpect(jsonPath("$", hasSize(2)))
                 .andExpect(jsonPath("$[0].executionMode").value("DEVOPS_PTY_SANDBOX"));
 
+        // 2B. FR-05 & FR-06: Knowledge Base hybrid search + sync history endpoints
+        mockMvc.perform(get("/api/v1/knowledge/search")
+                        .param("q", "N+1 hibernate")
+                        .param("mode", "hybrid"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hits", hasSize(greaterThan(0))));
+
+        mockMvc.perform(get("/api/v1/knowledge-sync/history"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalChunks").value(greaterThan(0)))
+                .andExpect(jsonPath("$.logs", hasSize(greaterThan(0))));
+
         // 3. Sandbox + Judge0 + Linux Terminal + Progress module
         mockMvc.perform(get("/api/v1/sandboxes/runtime-status"))
                 .andExpect(status().isOk())
