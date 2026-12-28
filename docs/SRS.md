@@ -3,7 +3,7 @@
 | Thuộc tính | Nội dung |
 | :--- | :--- |
 | **Tên dự án** | **Fullstack Study, Lab IDE & AI Mock Interview Platform** |
-| **Phiên bản tài liệu** | `2.13.0` (Hoàn thiện **100% Phân hệ 1 (`FR-01`..`FR-03`)**: đặt mật khẩu cục bộ cho tài khoản OAuth2 thuần, luồng đăng ký/nâng cấp & xác minh doanh nghiệp `auth.companies`, forwarding `X-Company-Id`/`X-Company-Status` tại Gateway, reset lockout khi hết hạn kèm `Retry-After` `423` và Redis + fallback Rate Limit `429`) |
+| **Phiên bản tài liệu** | `2.15.0` (Hoàn thiện **100% Phân hệ 2 (`FR-04`..`FR-06`)**: nâng cấp bộ chuyển đổi `.docx` Apache POI, đồng bộ gia tăng theo SHA-256 hash + upload `.docx` + GitHub Webhook HMAC-SHA256, tìm kiếm toàn văn `tsvector` & ngữ nghĩa `pgvector` kèm H2 fallback và Modal tìm kiếm `Ctrl+K`) |
 | **Ngày cập nhật** | 2026-12-23 |
 | **Mục tiêu cốt lõi** | Nền tảng toàn diện phục vụ **Ôn tập lý thuyết (`knowledge-base/`)**, **Biên dịch & Thực hành Code trên Web IDE (Judge0)**, **Lab DevOps Terminal tương tác (`xterm.js` + Docker/Sysbox)**, **Phỏng vấn kỹ thuật với AI**, **Ngân hàng Đề Phỏng vấn / AI Screening (`ROLE_RECRUITER`)**, và **Cổng Quản trị Hệ thống (`ROLE_ADMIN`)** trên cùng cổng `5173`, bảo mật bằng **JWT + OAuth2 (Google / GitHub)**. |
 | **Kiến trúc & Công nghệ** | `frontend/` (`:5173`, Unified SPA cho 3 vai trò `ROLE_LEARNER` / `ROLE_RECRUITER` / `ROLE_ADMIN` với `React.lazy` & CSS `.ops-scope`): React 18 + TypeScript + Vite + **`xterm.js`** · Backend: Java 21 + Spring Boot 3.3 + Spring Security 6 (JWT RS256 + OAuth2) + Spring Cloud (Eureka, Config, Gateway, OpenFeign, Resilience4j) + Spring AI + Gradle Multi-Project · **Judge0 CE (Docker `isolate`)** + **DevOps PTY Runner (`docker-java` / `Sysbox` / `hadolint` / `actionlint` / `act`)** · Supabase PostgreSQL (`6 Schemas` + `pgvector`) & Supabase Storage. |
@@ -212,14 +212,15 @@ Vì **Judge0 CE chỉ chạy biên dịch theo từng lượt (`one-shot/batch`)
     3. **Trang Bài tập IDE Độc lập (`EXERCISE`):** Mỗi bài tập trong Bài ôn mở ra **một trang Web IDE chia đôi riêng** (`Split-Workspace` kéo lề: bên trái là đề bài + checklist chấm tự động + kết quả Judge0; bên phải là Web IDE đa file + Terminal + Judge0 Compiler), hoàn thành bài tập tự động tích xanh `✓` trên Sidebar.
     4. **Thanh điều hướng dưới đáy:** Chứa nút `← Bài trước` / `Bài tiếp theo →` đi tuần tự qua mọi bước (`1.1 Bài đọc → 1.2 Bài tập → 2.1 Bài đọc → ...`), tên bài ôn hiện tại, nút **`Thi thử AI cuối khóa`** và nút ẩn/hiện Sidebar.
 - **`FR-04C` — Đọc tài liệu Knowledge Base đa cấp độ *(P0)*:** Duyệt 7 chuyên đề / 15 tài liệu từ `knowledge-base/` với Markdown chuẩn (TOC, bảng, Highlight code, Mermaid) và lọc theo cấp độ `Beginner → Expert`.
-- **`FR-05` *(P0)*:** Đồng bộ tự động `.md` & `.docx` (Apache POI), bóc tách `Code Demo` → starter files, `Checklist` → tiêu chí chấm, `Interview Questions` → Flashcards, và chỉ re-embedding file đổi hash *(yêu cầu `ROLE_ADMIN`)*.
-- **`FR-06` *(P1)*:** Tìm kiếm toàn văn & Tìm kiếm ngữ nghĩa (`pgvector`) trên toàn bộ `knowledge-base/`.
+- **`FR-05` *(P0)*:** Đồng bộ tự động `.md` & `.docx` qua Apache POI (`DocxToMarkdownConverter` giữ đúng thứ tự xen kẽ bảng/đoạn văn, bold/italic/inline code, khối code, danh sách), kiểm tra thay đổi bằng **SHA-256 hash** (`content.kb_sync_documents`, bỏ qua file không đổi và bảo vệ `ADMIN_MANAGED`), lưu lịch sử `content.sync_logs`, hỗ trợ **`POST /api/v1/knowledge-sync/upload-docx`**, **`GET /api/v1/knowledge-sync/history`** và **GitHub Webhook HMAC-SHA256** (`POST /api/v1/knowledge-sync/github-webhook`).
+- **`FR-06` *(P1)*:** Tìm kiếm toàn văn (`tsvector` + GIN) & Tìm kiếm ngữ nghĩa (`pgvector` `vector(128)` / cosine similarity, kèm H2 hybrid fallback đa ngôn ngữ Việt/Anh) trên toàn bộ `content.kb_chunks` qua `GET /api/v1/knowledge/search?q=&mode=hybrid|fulltext|semantic&trackSlug=&limit=`, kết hợp **Modal tìm kiếm nhanh `Ctrl+K`** trên Navbar Frontend (`KnowledgeSearchModal.tsx`).
 
 ---
 
 ### Module C: Web IDE, Judge0 Compiler & Terminal (`sandbox-service` — Port `8082`)
 
 - **`FR-07` *(P0)*:** Giao diện Split-Workspace kéo giãn lề Trái ↔ Phải (`20%–75%`) và Trên ↕ Dưới cho Terminal (`120px–60vh`), ghi nhớ tỷ lệ trong `localStorage`.
+  - **Gợi ý từng bước 3 cấp độ (`Progressive Hints`):** Khung bài tập bên trái tích hợp `ExerciseHintsPanel` (hiện là bản Frontend demo từ `exerciseHintsDemo.ts`) mở dần từ *Cấp 1: Hướng tiếp cận* → *Cấp 2: Cấu trúc & API* → *Cấp 3: Khung mã mẫu* có tô màu cú pháp IDE Dark+, số dòng, nút **Sao chép**, nút **Chèn vào IDE**, và cảnh báo tiêu chí đầu tiên chưa đạt khi chấm lỗi.
 - **`FR-08` *(P0)*:** Web IDE đa file chuẩn VSCode (File Explorer, tạo/xóa/reset starter code, số dòng đồng bộ cuộn, tô màu Dark+ cho Java/TS/JS/SQL/YAML, `Tab`, `Ctrl+S`). *(P1: nâng cấp Monaco Editor)*.
 - **`FR-09` *(P0)*:** Phân tách rõ 2 chế độ khung dưới bên phải:
   - **Output Console (cho bài Code Judge0):** Hiển thị `stdout`, `stderr`, `compile_output`, `time (ms)`, `memory (KB)`, `Custom Input (stdin)` cùng tab `PORTS & EUREKA` theo dõi **Judge0 (`2358`)**.
@@ -421,17 +422,17 @@ flowchart LR
 
 ---
 
-### Module I: Đánh Giá Công Ty & Trải Nghiệm Phỏng Vấn (`FR-29` — `P3`)
+### Module I: Diễn Đàn Thảo Luận & Chia Sẻ Cộng Đồng (`FR-29` — `P3`)
 
-- **Phạm vi hiện tại:** Đã triển khai **bản Frontend Demo thuần** trên cổng `5173` (dùng chung cho cả 3 vai trò `ROLE_LEARNER`, `ROLE_RECRUITER`, `ROLE_ADMIN`, đồng bộ cục bộ qua `localStorage` `fs_company_reviews_demo_v1`, chưa gọi API hoặc lưu PostgreSQL).
+- **Quyết định điều chỉnh phạm vi:** Tạm bỏ qua ý tưởng **Đánh giá Công ty 1–5 sao** khỏi `FR-29` (sẽ chuyển sang chức năng khác phù hợp hơn sau này) và thay thế bằng **Diễn đàn Thảo luận Cộng đồng** theo phong cách mạng xã hội.
+- **Phạm vi hiện tại:** Đã triển khai **bản Frontend Demo thuần** trên cổng `5173` (dùng chung cho cả 3 vai trò `ROLE_LEARNER`, `ROLE_RECRUITER`, `ROLE_ADMIN` qua `CommunityForumView.tsx`, đồng bộ cục bộ bằng `localStorage` `fs_community_forum_demo_v1`, chưa gọi API hoặc lưu PostgreSQL).
 - **Chức năng chi tiết (`FR-29`):**
-  - **Thư mục doanh nghiệp & lọc nhanh:** Tìm theo tên công ty, ngành, công nghệ (`Java`, `React`,...) và mức sao tối thiểu.
-  - **Điểm tổng hợp & 4 tiêu chí con:** Điểm trung bình `1–5` sao, thanh phân bổ `5 -> 1` sao bấm lọc trực tiếp, `% khuyên ứng tuyển`, và 4 tiêu chí (*Quy trình phỏng vấn*, *Chất lượng kỹ thuật*, *Môi trường & văn hóa*, *Lương & phúc lợi*).
-  - **Biểu mẫu đánh giá có cấu trúc:** Tách riêng *Ưu điểm*, *Điểm cần cải thiện*, *Lời khuyên phỏng vấn*, chọn mối quan hệ (*Ứng viên phỏng vấn / Nhân sự hiện tại / Cựu nhân sự*), nhãn xác minh mô phỏng (*Xác minh CV / Làm việc*, *Đã tham gia phỏng vấn*, *Cộng đồng*) và tùy chọn đăng ẩn danh.
-  - **Thảo luận & phân quyền 3 vai trò:** Nút *Hữu ích*, luồng bình luận lồng nhau theo từng bài đánh giá; `ROLE_RECRUITER` được phép **phản hồi chính thức** (không được tự xóa đánh giá); `ROLE_ADMIN` có quyền **Ẩn kiểm duyệt / Hiển thị lại**.
+  - **Bảng tin mạng xã hội (Social Feed):** Hiển thị bài đăng kèm ảnh đại diện chữ cái, nhãn vai trò (*Người học / Nhà tuyển dụng kèm tên công ty / Quản trị viên*), thời gian tương đối, chủ đề (*Hỏi đáp kỹ thuật*, *Kinh nghiệm phỏng vấn*, *Chia sẻ kiến thức*, *Thiết kế hệ thống*, *Góc nghề nghiệp*), **khối mã nguồn monospace** (`java`, `typescript`, `sql`, `yaml`, `bash`) và `#hashtag` bấm để lọc nhanh.
+  - **Trình soạn bài (Composer) & Tương tác:** Cho phép tạo bài đăng có tiêu đề tùy chọn, nội dung, đính kèm đoạn mã nguồn, gắn `#tag`, **đăng ẩn danh** (cho Người học), lọc theo tab chủ đề / *Đã lưu*, tìm kiếm toàn văn, sắp xếp (*Mới nhất / Nhiều lượt thích / Nhiều bình luận*), **Thích**, **Lưu bài** và **bình luận / trả lời lồng nhau 2 cấp**.
+  - **Kiểm duyệt & Cột thông tin bên phải:** Tác giả tự xóa bài của mình; `ROLE_ADMIN` có quyền **Ghim / Bỏ ghim** bài viết và **Ẩn kiểm duyệt / Hiển thị lại** bài viết hoặc bình luận vi phạm. Cột phải hiển thị số liệu tổng quan, **Thẻ đang thịnh hành** và **Nội quy cộng đồng** (cấm sao chép đề `PRIVATE_INVITE` của doanh nghiệp).
 - **Đánh giá thực tế:**
-  - *Điểm hay:* Bổ sung góc nhìn thực tiễn trước khi ứng viên nộp CV (độ sát đề, tốc độ phản hồi HR, văn hóa kỹ thuật); thiết kế nhãn xác minh và phản hồi hai chiều giúp hạn chế cảm tính.
-  - *Điểm dở / Rủi ro:* Dễ gặp *cold-start* (trống dữ liệu khi chưa có cộng đồng thật), rủi ro review ảo / seeding / trả đũa cá nhân hoặc khiếu nại pháp lý, và nguy cơ ứng viên chép nguyên đề `PRIVATE_INVITE` vào phần bình luận. Nên ưu tiên **`P3`** (chỉ làm Backend sau khi nền tảng tự học & phỏng vấn AI có lượng người dùng thật).
+  - *Điểm hay:* Tăng tương tác giữa Người học, Nhà tuyển dụng và Quản trị viên xoay quanh kiến thức thực hành; hỗ trợ đính kèm code snippet, hỏi đáp gọn hơn nhiều so với kênh chat rời rạc và giảm hẳn rủi ro pháp lý bôi nhọ so với chấm sao công ty.
+  - *Điểm dở / Rủi ro:* Vẫn cần lượng người dùng đủ đông để tránh *cold-start*; cần chống spam/đăng nội dung lạc đề và lọc rò rỉ đề `PRIVATE_INVITE`. Giữ ưu tiên **`P3`** (làm Backend sau khi hoàn thiện `P0`–`P2`).
 
 ---
 
@@ -634,6 +635,7 @@ Tất cả REST API tuân thủ **Richardson Maturity Level 2** và chuẩn lỗ
 | `auth-service` | `GET/POST /api/v1/users/me/company` · `PATCH /api/v1/auth/companies/{companyId}/verification` | Auth / `ADMIN` | Tra cứu, đăng ký/nâng cấp hồ sơ doanh nghiệp (`PENDING`, trả JWT mới kèm `companyId`) và Admin xác minh `VERIFIED`/`REJECTED` (`403` RFC 7807 nếu không phải Admin). |
 | `auth-service` | `GET /api/v1/admin/users` · `PATCH .../role` · `PATCH .../status` · `POST .../logout-all` · `GET /api/v1/admin/audit-logs` | `ADMIN` | Quản trị tài khoản, phân quyền RBAC (chặn tự hạ quyền / khóa Admin cuối), khóa/mở khóa, ép đăng xuất và tra cứu Audit Log. |
 | `content-service` | `GET /api/v1/tracks` · `/courses?category=ROLE\|LANGUAGE&role=&language=&level=&q=` · `/courses/{slug}` · `/lessons/{slug}` · `/lessons/{slug}/exercises` · `POST /api/v1/knowledge-sync` | Public / `ADMIN` | Tra cứu Khóa ôn đã `PUBLISHED` (Vị trí/Ngôn ngữ/Cấp độ & `COMPANY_PUBLIC`), Giáo trình, bài học KB, danh sách **21 bài tập theo bài ôn** và đồng bộ tự động `knowledge-base/`. |
+| `content-service` | `GET /api/v1/knowledge/search?q=&mode=hybrid\|fulltext\|semantic` · `GET /api/v1/knowledge-sync/history` · `POST /api/v1/knowledge-sync/upload-docx` · `POST /api/v1/knowledge-sync/github-webhook` | Public / Webhook HMAC | Tìm kiếm lai (`tsvector` + `pgvector` / H2 fallback), lịch sử đồng bộ SHA-256, tải lên `.docx` Apache POI và nhận push webhook từ GitHub (`X-Hub-Signature-256`). |
 | `content-service` | `GET/POST/PUT/DELETE /api/v1/admin/courses/**` · `PUT .../curriculum` · `GET/POST/PUT/DELETE /api/v1/admin/lessons/**` · `/exercises/**` | `ADMIN` | CMS Quản lý Khóa học (`DRAFT/PUBLISHED/ARCHIVED`), sắp xếp giáo trình, biên soạn Bài đọc + Video + Starter Files + Quiz (`ADMIN_MANAGED`) và Reset từ KB. |
 | `sandbox-service` | `GET /api/v1/sandboxes/runtime-status` · `POST /api/v1/sandboxes` · `PUT /files` · `POST /{id}/judge0/run` · `POST /{id}/terminal` · `GET /{id}/executions` · `POST /{id}/submissions` · `WS /ws/sandboxes/{id}/terminal` | Auth | Web IDE workspace, biên dịch **Judge0 CE** (kèm Server-side Fallback Evaluator), **Stateful Linux Terminal** (đồng bộ tệp IDE + `hadolint` / `nginx -t` / `actionlint` / `verify`) & lưu lịch sử thực thi. |
 | `progress-service` | `GET/POST /api/v1/users/me/notes` · `/review-queue` | Auth | Ghi chú cá nhân & thẻ ôn tập Spaced Repetition SM-2. |
@@ -719,7 +721,7 @@ sequenceDiagram
 | **Phase 2B: API Quản trị & Cổng Admin (`frontend/src/admin/` `:5173`)** | 1) Xây dựng **Admin APIs** trên `auth-service` (`FR-26`: CRUD/RBAC users, khóa/mở khóa, force logout, audit logs, duyệt `company_hiring_profiles`) và `content-service` (`FR-27`, `FR-28`: CMS Khóa học `DRAFT/PUBLISHED/ARCHIVED`, nguồn kép `KB_SYNC`/`ADMIN_MANAGED`, Curriculum & Exercise/Quiz Builder).<br>2) Nối giao diện **`frontend/src/admin/`** (đã hợp nhất vào `:5173`) sang gọi API thật thay cho state demo. | 🟡 Đã có UI Demo `:5173`, chờ nối Backend API |
 | **Phase 3: Ngân hàng Đề thi (3 Kênh) + DevOps PTY Lab & IDE Nâng cao** | 1) Triển khai Backend **Module Ngân hàng Đề Phỏng vấn & AI Screening** (`PRIVATE_INVITE`, `PUBLIC_CHALLENGE`, `COMMUNITY_PACK`, Custom Rubric, Hidden Tests, Integrity Signals & Recruiter Dashboard — UI demo đã sẵn sàng).<br>2) Dựng **DevOps Interactive Terminal (`xterm.js` + `docker-java`/Sysbox + `hadolint`/`actionlint`/`nektos/act`)** với chấm bài qua `docker exec` verification scripts.<br>3) Nâng cấp **Monaco Editor** & bổ sung **Sandpack / WebContainers** Live Preview React. | ⚪ Kế hoạch |
 | **Phase 4: Voice Interview, Analytics & Cloud Deploy** | Voice Mode (STT/TTS), Skill Radar Dashboard, Email thông báo lời mời phỏng vấn tự động, Langfuse Tracing & CI/CD Deploy. | ⚪ Kế hoạch |
-| **Phase 5: Đánh giá Công ty & Cộng đồng (`FR-29` — `P3`)** | Chuyển bản Demo UI `CompanyReviewsView` sang Backend thật (`company_reviews`, `review_comments`, `review_helpful_votes`), xác minh phỏng vấn/CV ẩn danh, anti-spam rate limit và hàng đợi kiểm duyệt vi phạm / chống lộ đề `PRIVATE_INVITE`. | 🟡 Đã có Demo UI `:5173`, Backend để `P3` |
+| **Phase 5: Diễn đàn Thảo luận Cộng đồng (`FR-29` — `P3`)** | Chuyển bản Demo UI `CommunityForumView` sang Backend thật (`forum_posts`, `forum_comments`, `forum_reactions`, `forum_bookmarks`), tìm kiếm full-text, anti-spam rate limit và hàng đợi kiểm duyệt nội dung / ngăn rò rỉ đề `PRIVATE_INVITE`. | 🟡 Đã có Demo UI `:5173`, Backend để `P3` |
 
 ### 6.2. Đánh Giá Điểm Hay, Điểm Dở & Mức Độ Ưu Tiên Từng Chức Năng (`P0`–`P3`)
 
@@ -734,7 +736,7 @@ sequenceDiagram
 | **Cổng Quản trị CMS (`frontend/src/admin/`)** | `FR-26`..`FR-28` | **`P1`** | Gộp `:5173` tải lười, nguồn kép `KB_SYNC`/`ADMIN_MANAGED` chống ghi đè, 2 tab duyệt tách bạch. | Chưa nối `/api/v1/admin/**` và bảng `auth.admin_audit_logs` thật; đòi hỏi kiểm tra `@PreAuthorize` chặt. |
 | **Video Media & Streaming Metadata** | `FR-24` | **`P2`** | Có sẵn khung chờ Video, dễ gắn YouTube/HLS nâng trải nghiệm học. | Backend đang lưu RAM; tự host video tốn băng thông lớn hơn nhúng ngoài. |
 | **Ngân hàng Đề Doanh nghiệp & AI Screening** | `FR-20`..`FR-23` | **`P2`** | Mô hình 3 kênh bảo vệ đề riêng tư, Recruiter Portal đã có Demo UI 5 trang. | Khó *cold-start* B2B (cần công ty thật tham gia); yêu cầu lọc DTO chống lộ đề cực chặt. |
-| **Đánh giá Công ty 1–5 sao, Xác minh CV & Bình luận** | `FR-29` | **`P3`** | Minh bạch quy trình tuyển dụng & văn hóa kỹ thuật; có nhãn xác minh, ẩn danh và phản hồi 2 chiều. | *Cold-start* cộng đồng, rủi ro seeding/review ảo/pháp lý và lộ đề `PRIVATE_INVITE` trong bình luận; chỉ nên làm Backend khi đã có người dùng thật. |
+| **Diễn đàn Thảo luận & Chia sẻ Cộng đồng** | `FR-29` | **`P3`** | Giao tiếp dạng mạng xã hội (bài đăng, code snippet, `#hashtag`, thích, lưu bài, bình luận 2 cấp), giảm hẳn rủi ro pháp lý so với chấm sao công ty. | Vẫn có nguy cơ *cold-start*, spam và rò rỉ đề `PRIVATE_INVITE`; chỉ nên làm Backend khi đã có cộng đồng thật. |
 
 > **Quy ước kỹ thuật & Kịch bản Kiểm thử liên quan:** Xem [`AGENTS.md`](../AGENTS.md), [`CHANGELOG.md`](./CHANGELOG.md), [`PROJECT_PLAN.md`](./PROJECT_PLAN.md) và [`DEMO_SEED_GUIDE.md`](./DEMO_SEED_GUIDE.md).
 

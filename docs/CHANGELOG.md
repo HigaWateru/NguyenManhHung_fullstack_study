@@ -4,6 +4,53 @@ Tài liệu này theo dõi toàn bộ lịch sử thay đổi thiết kế và m
 
 ---
 
+## [v0.26.0] - 2026-12-28 — Hoàn Thiện 100% Phân Hệ 2 (`FR-04`..`FR-06`): Apache POI `.docx`, SHA-256/Webhook Sync, Hybrid Search & `Ctrl+K` Modal
+
+### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #29)
+- Đóng toàn bộ các hạng mục tồn đọng của **Phân hệ 2 (`FR-04`..`FR-06`)** (`85%` -> **`100%`**) để kho tri thức `knowledge-base/` tự động đồng bộ gia tăng, hỗ trợ cả `.docx`, và tra cứu nhanh toàn văn/ngữ nghĩa ngay từ trình duyệt (`Ctrl+K`).
+- Dùng thiết kế **dual-engine search (`POSTGRES_TSVECTOR_PGVECTOR` + `H2_HYBRID_VECTOR` fallback)** với vector ngữ nghĩa 128 chiều có mở rộng đồng nghĩa Việt–Anh để chạy tốt trên cả Supabase/PostgreSQL 17 `pgvector` lẫn môi trường H2/unit test mà không phụ thuộc API key LLM.
+
+### ✨ Các thành phần thêm mới & cập nhật (Added / Changed)
+1. **Apache POI `.docx` & Đồng bộ gia tăng (`FR-05`):**
+   - Nâng cấp [`DocxToMarkdownConverter.java`](../backend/content-service/src/main/java/com/study/fullstack/content/service/DocxToMarkdownConverter.java) duyệt `IBodyElement` giữ đúng thứ tự xen kẽ bảng/đoạn văn, Heading 1–4, bold/italic/inline monospace, khối code và blockquote.
+   - Bổ sung 3 entity/repository: `KnowledgeSyncDocumentEntity`, `KnowledgeSyncLogEntity`, `KnowledgeChunkEntity` + cập nhật `V1__init_content_schema.sql`, `docker/postgres/seed_demo.sql`, `supabase/seed_demo.sql`.
+   - Nâng cấp [`ContentCatalogService.java`](../backend/content-service/src/main/java/com/study/fullstack/content/service/ContentCatalogService.java) & [`ContentRestController.java`](../backend/content-service/src/main/java/com/study/fullstack/content/controller/ContentRestController.java): SHA-256 hash sync tôn trọng `ADMIN_MANAGED`, `POST /api/v1/knowledge-sync/upload-docx`, `GET /api/v1/knowledge-sync/history` và `POST /api/v1/knowledge-sync/github-webhook` (`X-Hub-Signature-256` HMAC-SHA256).
+   - Cập nhật route `/api/v1/knowledge/**` tại Gateway (`application.yml`), miễn JWT riêng cho webhook HMAC (`JwtGatewayGlobalFilter.java`), mở permit trong `SecurityConfig.java` và thêm `KB_GITHUB_WEBHOOK_SECRET` vào `.env.example`.
+2. **Tìm kiếm Toàn văn & Ngữ nghĩa (`FR-06`) + Modal `Ctrl+K`:**
+   - Tạo [`KnowledgeSearchService.java`](../backend/content-service/src/main/java/com/study/fullstack/content/service/KnowledgeSearchService.java) (chunking H2/H3, hash per chunk, 128-dim embedding, PostgreSQL `tsvector` GIN + `pgvector` `<=>` và H2 hybrid fallback) qua `GET /api/v1/knowledge/search`.
+   - Tạo [`KnowledgeSearchModal.tsx`](../frontend/src/components/KnowledgeSearchModal.tsx) & [`knowledgeSearch.css`](../frontend/src/components/knowledgeSearch.css), gắn nút tìm kiếm `Ctrl+K` trên [`StudioNavbar.tsx`](../frontend/src/components/layout/StudioNavbar.tsx) và [`App.tsx`](../frontend/src/App.tsx).
+3. **Kiểm thử & Tài liệu:** Mở rộng [`ContentCatalogServiceTest.java`](../backend/content-service/src/test/java/com/study/fullstack/content/ContentCatalogServiceTest.java) (+4 test) và [`UnifiedBackendIntegrationTest.java`](../backend/src/test/java/com/study/fullstack/UnifiedBackendIntegrationTest.java); cập nhật [`docs/PROJECT_PLAN.md`](./PROJECT_PLAN.md) (`100%`), [`docs/SRS.md`](./SRS.md) (`v2.15.0`), và [`AGENTS.md`](../AGENTS.md).
+
+---
+
+## [v0.25.1] - 2026-12-28 — Gợi Ý Từng Bước 3 Cấp Độ Cho Bài Tập Web IDE (`Progressive Hints`)
+
+### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #28)
+- Giúp người học tự gỡ vướng ngay trong khung bài tập Web IDE mà không cần xem toàn bộ lời giải ngay từ đầu, thông qua cơ chế mở dần gợi ý 3 cấp độ (*Hướng tiếp cận* → *Cấu trúc & API* → *Khung mã tham khảo*) kết hợp tô màu cú pháp kiểu IDE và thao tác chèn nhanh vào editor.
+
+### ✨ Các thành phần thêm mới & cập nhật (Added / Changed)
+- Tạo [`exerciseHintsDemo.ts`](../frontend/src/data/exerciseHintsDemo.ts) chứa bộ gợi ý 3 cấp độ cho 12 chuyên đề cốt lõi (`spring-boot-microservices`, `spring-data-jpa-hibernate`, `transactions-isolation-locking`, `index-query-optimization`, `java-core-deep-dive`, `react-core`, `javascript-typescript`, `docker-containerization`, `ci-cd-aws-deployment`, `microservices-master-guide`, `message-broker-kafka-rabbitmq`, `ai-integration-foundation`) kèm bộ sinh gợi ý động theo `activeChecks`.
+- Tạo [`ExerciseHintsPanel.tsx`](../frontend/src/components/ide/ExerciseHintsPanel.tsx) và [`exerciseHints.css`](../frontend/src/components/ide/exerciseHints.css) tái sử dụng `highlightCodeToHtml` (Dark+ syntax highlight, số dòng, nút **Sao chép**, nút **Chèn vào IDE**, tự reset khi đổi bài tập và nhắc tiêu chí đầu tiên chưa đạt).
+- Tích hợp vào [`ExercisePromptPane.tsx`](../frontend/src/components/ide/ExercisePromptPane.tsx) và [`StudyPage.tsx`](../frontend/src/pages/StudyPage.tsx).
+- Đồng bộ [`docs/SRS.md`](./SRS.md) (`FR-07`) và [`docs/PROJECT_PLAN.md`](./PROJECT_PLAN.md) (Phân hệ 3).
+
+---
+
+## [v0.25.0] - 2026-12-28 — Chuyển Hướng `FR-29` Sang Diễn Đàn Thảo Luận Cộng Đồng (Social Forum Demo UI)
+
+### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #27)
+- Sau khi đánh giá thực tế, phần **Đánh giá Công ty 1–5 sao** không phù hợp đặt chung ở giai đoạn hiện tại (rủi ro review ảo/pháp lý và cần tách hướng thiết kế riêng sau này).
+- Chuyển hướng **`FR-29`** sang **Diễn đàn Thảo luận & Chia sẻ Cộng đồng** theo mô hình bảng tin mạng xã hội (bài đăng, code snippet, `#hashtag`, thích, lưu bài, bình luận/trả lời 2 cấp, ẩn danh, ghim và ẩn kiểm duyệt) để phục vụ trực tiếp nhu cầu hỏi đáp kỹ thuật giữa Người học, Nhà tuyển dụng và Quản trị viên.
+
+### ✨ Các thành phần thêm mới & cập nhật (Added / Changed)
+1. **Frontend Demo Diễn đàn Cộng đồng (`FR-29` — `P3`, không gọi API Backend):**
+   - Tạo [`communityForumDemo.ts`](../frontend/src/data/communityForumDemo.ts) (6 bài đăng mẫu bám sát chủ đề dự án, hàm tính thẻ thịnh hành, định dạng thời gian tương đối và lưu đồng bộ qua `localStorage` `fs_community_forum_demo_v1`).
+   - Tạo [`CommunityForumView.tsx`](../frontend/src/components/CommunityForumView.tsx), [`ForumPage.tsx`](../frontend/src/pages/ForumPage.tsx) và [`communityForum.css`](../frontend/src/components/communityForum.css) hỗ trợ Sáng/Tối, trình soạn bài kèm code snippet & ẩn danh, lọc chủ đề/thẻ `#hashtag`/đã lưu, sắp xếp, thích, lưu bài, bình luận 2 cấp và quyền *Ghim bài* / *Ẩn kiểm duyệt* cho `ROLE_ADMIN`.
+   - Đấu nối vào cả 3 cổng trên `:5173`: Người học ([`StudioNavbar.tsx`](../frontend/src/components/layout/StudioNavbar.tsx), [`LeftNavDrawer.tsx`](../frontend/src/components/layout/LeftNavDrawer.tsx), [`App.tsx`](../frontend/src/App.tsx)), Nhà tuyển dụng ([`RecruiterShell.tsx`](../frontend/src/recruiter/components/RecruiterShell.tsx), [`RecruiterPortalApp.tsx`](../frontend/src/recruiter/RecruiterPortalApp.tsx)), và Quản trị viên ([`AdminShell.tsx`](../frontend/src/admin/components/AdminShell.tsx), [`AdminConsoleApp.tsx`](../frontend/src/admin/AdminConsoleApp.tsx)).
+2. **Đồng bộ Tài liệu:** Cập nhật [`docs/SRS.md`](./SRS.md) (`v2.14.0`), [`docs/PROJECT_PLAN.md`](./PROJECT_PLAN.md), [`docs/DEMO_SEED_GUIDE.md`](./DEMO_SEED_GUIDE.md) (Kịch bản #9), [`docs/README.md`](./README.md) và [`AGENTS.md`](../AGENTS.md).
+
+---
+
 ## [v0.24.0] - 2026-12-23 — Hoàn Thiện 100% Phân Hệ 1 (`FR-01`..`FR-03`): OAuth2 Set Password, Doanh Nghiệp `PENDING -> VERIFIED`, Lockout Reset & Redis Rate Limit
 
 ### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #26)

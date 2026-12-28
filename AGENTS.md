@@ -8,7 +8,7 @@ Tài liệu này định nghĩa các quy ước bắt buộc dành cho lập tr�
 
 | Tài liệu | Vai trò |
 | :--- | :--- |
-| [`docs/SRS.md`](./docs/SRS.md) | Đặc tả yêu cầu phần mềm chuẩn (`v2.12.0`), kiến trúc Microservices, Cổng Quản trị `frontend/src/admin/`, Cổng Tuyển dụng `frontend/src/recruiter/`, `FR-18B` Đánh giá Level & Phù hợp Công ty, `FR-29` Đánh giá Công ty, bảng ưu tiên `P0`–`P3`, schema DB & API contracts. |
+| [`docs/SRS.md`](./docs/SRS.md) | Đặc tả yêu cầu phần mềm chuẩn (`v2.15.0`), kiến trúc Microservices, Cổng Quản trị `frontend/src/admin/`, Cổng Tuyển dụng `frontend/src/recruiter/`, `FR-18B` Đánh giá Level & Phù hợp Công ty, `FR-29` Diễn đàn Thảo luận Cộng đồng, bảng ưu tiên `P0`–`P3`, schema DB & API contracts. |
 | [`docs/CHANGELOG.md`](./docs/CHANGELOG.md) | Nhật ký thay đổi & Quyết định Kiến trúc (**ADR**). |
 | [`docs/DEMO_SEED_GUIDE.md`](./docs/DEMO_SEED_GUIDE.md) | Tài khoản QA, mã mời (`PRIVATE_INVITE`), hướng dẫn nạp SQL Seed & 9 kịch bản kiểm thử. |
 | [`docs/CONFIGURATION_KEYS_GUIDE.md`](./docs/CONFIGURATION_KEYS_GUIDE.md) | Biến môi trường `.env`, khóa OAuth2, AI key, Supabase Pooler & RS256. |
