@@ -37,11 +37,11 @@ spring:
         - id: auth-service-route
           uri: lb://AUTH-SERVICE
           predicates:
-            - Path=/api/v1/auth/**,/api/v1/users/me/profile,/api/v1/users/me/avatar,/api/v1/users/me/password,/api/v1/users/me/preferences,/api/v1/users/me/company,/oauth2/**,/login/oauth2/**,/.well-known/jwks.json
+            - Path=/api/v1/auth/**,/api/v1/admin/users/**,/api/v1/admin/companies/**,/api/v1/admin/audit-logs/**,/api/v1/users/me/profile,/api/v1/users/me/avatar,/api/v1/users/me/password,/api/v1/users/me/preferences,/api/v1/users/me/company,/oauth2/**,/login/oauth2/**,/.well-known/jwks.json
         - id: content-service-route
           uri: lb://CONTENT-SERVICE
           predicates:
-            - Path=/api/v1/tracks/**,/api/v1/courses/**,/api/v1/lessons/**,/api/v1/knowledge/**,/api/v1/knowledge-sync/**,/api/v1/config-info/**
+            - Path=/api/v1/tracks/**,/api/v1/courses/**,/api/v1/lessons/**,/api/v1/knowledge/**,/api/v1/knowledge-sync/**,/api/v1/admin/courses/**,/api/v1/admin/lessons/**,/api/v1/config-info/**
         - id: sandbox-service-rest-route
           uri: lb://SANDBOX-SERVICE
           predicates:
@@ -50,6 +50,10 @@ spring:
           uri: lb:ws://SANDBOX-SERVICE
           predicates:
             - Path=/ws/sandboxes/**
+        - id: interview-service-route
+          uri: lb://INTERVIEW-SERVICE
+          predicates:
+            - Path=/api/v1/interviews/**,/api/v1/question-banks/**,/api/v1/recruiter/**,/api/v1/admin/hiring-profiles/**,/api/v1/users/me/career-fit
         - id: progress-service-route
           uri: lb://PROGRESS-SERVICE
           predicates:
@@ -62,6 +66,23 @@ spring:
 app:
   security:
     jwks-uri: ${AUTH_JWKS_URI:http://localhost:8086/.well-known/jwks.json}
+  rate-limit:
+    enabled: ${GATEWAY_RATE_LIMIT_ENABLED:true}
+    redis-enabled: ${GATEWAY_RATE_LIMIT_REDIS_ENABLED:true}
+    redis-timeout-ms: ${GATEWAY_RATE_LIMIT_REDIS_TIMEOUT_MS:400}
+    auth-max-requests: ${GATEWAY_RATE_LIMIT_AUTH_MAX:20}
+    auth-window-seconds: ${GATEWAY_RATE_LIMIT_AUTH_WINDOW_SECONDS:60}
+    judge0-max-requests: ${GATEWAY_RATE_LIMIT_JUDGE0_MAX:30}
+    judge0-window-seconds: ${GATEWAY_RATE_LIMIT_JUDGE0_WINDOW_SECONDS:60}
+    llm-max-requests: ${GATEWAY_RATE_LIMIT_LLM_MAX:25}
+    llm-window-seconds: ${GATEWAY_RATE_LIMIT_LLM_WINDOW_SECONDS:60}
+    general-max-requests: ${GATEWAY_RATE_LIMIT_GENERAL_MAX:180}
+    general-window-seconds: ${GATEWAY_RATE_LIMIT_GENERAL_WINDOW_SECONDS:60}
+  observability:
+    langfuse:
+      enabled: ${LANGFUSE_ENABLED:false}
+      host: ${LANGFUSE_HOST:https://cloud.langfuse.com}
+      public-key: ${LANGFUSE_PUBLIC_KEY:}
 
 eureka:
   client:
@@ -76,7 +97,10 @@ management:
   health:
     redis:
       enabled: false
+  metrics:
+    tags:
+      application: ${spring.application.name}
   endpoints:
     web:
       exposure:
-        include: health,info,gateway,metrics
+        include: health,info,gateway,metrics,prometheus

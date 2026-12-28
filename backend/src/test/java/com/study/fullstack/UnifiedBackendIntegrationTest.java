@@ -15,6 +15,7 @@ import java.util.Map;
 
 import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -22,7 +23,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = {
-        "app.auth.rate-limit-redis-enabled=false"
+        "app.auth.rate-limit-redis-enabled=false",
+        "management.prometheus.metrics.export.enabled=true",
+        "management.endpoint.prometheus.enabled=true"
 })
 @AutoConfigureMockMvc
 class UnifiedBackendIntegrationTest {
@@ -186,6 +189,11 @@ class UnifiedBackendIntegrationTest {
                 .andExpect(jsonPath("$.exitCode").value(0))
                 .andExpect(jsonPath("$.updatedFiles['lab-note.txt']").exists());
 
+        mockMvc.perform(delete("/api/v1/sandboxes/" + sandboxId + "/files")
+                        .param("path", "lab-note.txt"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.files['lab-note.txt']").doesNotExist());
+
         mockMvc.perform(get("/api/v1/sandboxes/" + sandboxId + "/executions"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(greaterThan(0))));
@@ -203,5 +211,13 @@ class UnifiedBackendIntegrationTest {
         mockMvc.perform(get("/api/v1/media/lessons/spring-boot-microservices/video"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.lessonSlug").value("spring-boot-microservices"));
+
+        // 5. FR-25 Observability: Actuator health & Prometheus scrape endpoint
+        mockMvc.perform(get("/actuator/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+
+        mockMvc.perform(get("/actuator/prometheus"))
+                .andExpect(status().isOk());
     }
 }

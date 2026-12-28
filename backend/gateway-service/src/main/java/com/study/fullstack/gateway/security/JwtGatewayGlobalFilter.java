@@ -95,10 +95,19 @@ public class JwtGatewayGlobalFilter implements GlobalFilter, Ordered {
         String rawToken = authHeader.substring(7).trim();
         return verifyJwt(rawToken)
                 .flatMap(claims -> {
+                    String rolesHeader = rolesClaim(claims);
+                    if (path.startsWith("/api/v1/admin/") && !hasRole(rolesHeader, "ROLE_ADMIN")) {
+                        return forbidden(sanitizedExchange, "Tuyến quản trị chỉ dành cho tài khoản quản trị viên.");
+                    }
+                    if (path.startsWith("/api/v1/recruiter/")
+                            && !hasRole(rolesHeader, "ROLE_RECRUITER")
+                            && !hasRole(rolesHeader, "ROLE_ADMIN")) {
+                        return forbidden(sanitizedExchange, "Tuyến tuyển dụng chỉ dành cho nhà tuyển dụng hoặc quản trị viên.");
+                    }
                     ServerHttpRequest.Builder reqBuilder = sanitizedRequest.mutate()
                             .header(HEADER_USER_ID, claims.getSubject() != null ? claims.getSubject() : "")
                             .header(HEADER_USER_EMAIL, stringClaim(claims, "email"))
-                            .header(HEADER_USER_ROLES, rolesClaim(claims));
+                            .header(HEADER_USER_ROLES, rolesHeader);
                     String companyId = stringClaim(claims, "companyId");
                     String companyStatus = stringClaim(claims, "companyStatus");
                     if (!companyId.isEmpty()) {
@@ -128,10 +137,26 @@ public class JwtGatewayGlobalFilter implements GlobalFilter, Ordered {
         if ("/api/v1/knowledge-sync/github-webhook".equals(path)) {
             return false;
         }
-        if (path.startsWith("/api/v1/users/me") || path.startsWith("/api/v1/knowledge-sync")) {
+        if (path.startsWith("/api/v1/users/me")
+                || path.startsWith("/api/v1/knowledge-sync")
+                || path.startsWith("/api/v1/admin/")
+                || path.startsWith("/api/v1/recruiter/")
+                || path.startsWith("/api/v1/interviews/")) {
             return true;
         }
         return path.startsWith("/api/v1/media") && !HttpMethod.GET.equals(method);
+    }
+
+    private boolean hasRole(String rolesHeader, String requiredRole) {
+        if (rolesHeader == null || rolesHeader.isBlank()) {
+            return false;
+        }
+        for (String role : rolesHeader.split(",")) {
+            if (requiredRole.equals(role.trim())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private Mono<JWTClaimsSet> verifyJwt(String rawToken) {
@@ -193,18 +218,33 @@ public class JwtGatewayGlobalFilter implements GlobalFilter, Ordered {
     }
 
     private Mono<Void> unauthorized(ServerWebExchange exchange, String detail) {
-        exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
+        return writeProblemResponse(exchange, HttpStatus.UNAUTHORIZED, "Unauthorized", "unauthorized", detail);
+    }
+
+    private Mono<Void> forbidden(ServerWebExchange exchange, String detail) {
+        return writeProblemResponse(exchange, HttpStatus.FORBIDDEN, "Forbidden", "forbidden", detail);
+    }
+
+    private Mono<Void> writeProblemResponse(
+            ServerWebExchange exchange,
+            HttpStatus status,
+            String title,
+            String errorCode,
+            String detail
+    ) {
+        exchange.getResponse().setStatusCode(status);
         exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_PROBLEM_JSON);
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, detail);
-        problem.setTitle("Unauthorized");
-        problem.setType(URI.create("https://api.fullstack-study.local/errors/unauthorized"));
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
+        problem.setTitle(title);
+        problem.setType(URI.create("https://api.fullstack-study.local/errors/" + errorCode));
         problem.setInstance(URI.create(exchange.getRequest().getURI().getPath()));
+        problem.setProperty("errorCode", errorCode);
         problem.setProperty("timestamp", Instant.now().toString());
         byte[] bytes;
         try {
             bytes = objectMapper.writeValueAsBytes(problem);
         } catch (Exception ex) {
-            bytes = ("{\"status\":401,\"title\":\"Unauthorized\",\"detail\":\"" + detail + "\"}")
+            bytes = ("{\"status\":" + status.value() + ",\"title\":\"" + title + "\",\"detail\":\"" + detail + "\"}")
                     .getBytes(StandardCharsets.UTF_8);
         }
         DataBuffer buffer = exchange.getResponse().bufferFactory().wrap(bytes);
