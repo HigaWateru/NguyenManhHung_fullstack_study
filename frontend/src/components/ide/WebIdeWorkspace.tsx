@@ -2,6 +2,7 @@ import type { Judge0RunReport } from '../../data/demoData';
 import type {
   SandboxExecutionHistoryDto,
   SandboxRuntimeStatusDto,
+  TerminalCommandResponse,
 } from '../../types/api';
 import { IdeCodeEditor } from './IdeCodeEditor';
 import { IdeFileExplorer } from './IdeFileExplorer';
@@ -10,6 +11,7 @@ import { IdeToolbar } from './IdeToolbar';
 import type { TerminalLogLine, TerminalTabKind } from './types';
 
 interface WebIdeWorkspaceProps {
+  sandboxId?: string | null;
   lessonSlug: string;
   files: Record<string, string>;
   activeFile: string;
@@ -42,9 +44,12 @@ interface WebIdeWorkspaceProps {
   onChangeTerminalTab: (tab: TerminalTabKind) => void;
   onChangeCustomStdin: (nextStdin: string) => void;
   onExecuteCommand: (command: string) => void;
+  onPtyPayload?: (res: TerminalCommandResponse) => void;
+  onFallbackPtyCommand?: (command: string) => Promise<TerminalCommandResponse>;
 }
 
 export function WebIdeWorkspace({
+  sandboxId = null,
   lessonSlug,
   files,
   activeFile,
@@ -77,6 +82,8 @@ export function WebIdeWorkspace({
   onChangeTerminalTab,
   onChangeCustomStdin,
   onExecuteCommand,
+  onPtyPayload,
+  onFallbackPtyCommand,
 }: WebIdeWorkspaceProps) {
   const fileNames = Object.keys(files);
   const activeCode = files[activeFile] ?? '';
@@ -117,6 +124,11 @@ export function WebIdeWorkspace({
       </div>
 
       <IdeTerminalPanel
+        sandboxId={sandboxId}
+        executionMode={executionMode}
+        files={files}
+        activeFile={activeFile}
+        languageId={judge0LanguageId}
         terminalHeightPx={terminalHeightPx}
         isDraggingRow={isDraggingRow}
         onStartDraggingRow={onStartDraggingRow}
@@ -137,6 +149,8 @@ export function WebIdeWorkspace({
         lastJudge0Report={lastJudge0Report}
         backendLive={backendLive}
         onExecuteCommand={onExecuteCommand}
+        onPtyPayload={onPtyPayload}
+        onFallbackPtyCommand={onFallbackPtyCommand}
       />
     </section>
   );

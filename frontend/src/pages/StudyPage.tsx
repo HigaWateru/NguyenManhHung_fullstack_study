@@ -13,6 +13,7 @@ import type {
   SandboxRuntimeStatusDto,
   StudyNoteDto,
   SubmissionResultDto,
+  TerminalCommandResponse,
 } from '../types/api';
 
 interface StudyPageProps {
@@ -29,6 +30,7 @@ interface StudyPageProps {
   noteInput: string;
   videoUrlInput: string;
   // Split & IDE props
+  sandboxId?: string | null;
   splitContainerRef: React.RefObject<HTMLElement>;
   leftWidthPercent: number;
   isDraggingCol: boolean;
@@ -83,9 +85,12 @@ interface StudyPageProps {
   onChangeTerminalTab: (tab: TerminalTabKind) => void;
   onChangeCustomStdin: (nextStdin: string) => void;
   onExecuteCommand: (command: string) => void;
+  onPtyPayload?: (res: TerminalCommandResponse) => void;
+  onFallbackPtyCommand?: (command: string) => Promise<TerminalCommandResponse>;
 }
 
 export function StudyPage({
+  sandboxId = null,
   course,
   steps,
   activeStepIndex,
@@ -151,6 +156,8 @@ export function StudyPage({
   onChangeTerminalTab,
   onChangeCustomStdin,
   onExecuteCommand,
+  onPtyPayload,
+  onFallbackPtyCommand,
 }: StudyPageProps) {
   const isCompleted = completedStepKeys.includes(activeStep.stepKey);
 
@@ -230,6 +237,7 @@ export function StudyPage({
               }
               rightPane={
                 <WebIdeWorkspace
+                  sandboxId={sandboxId}
                   lessonSlug={lesson.slug}
                   files={files}
                   activeFile={activeFile}
@@ -262,6 +270,8 @@ export function StudyPage({
                   onChangeTerminalTab={onChangeTerminalTab}
                   onChangeCustomStdin={onChangeCustomStdin}
                   onExecuteCommand={onExecuteCommand}
+                  onPtyPayload={onPtyPayload}
+                  onFallbackPtyCommand={onFallbackPtyCommand}
                 />
               }
             />

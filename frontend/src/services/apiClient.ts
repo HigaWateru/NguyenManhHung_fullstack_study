@@ -37,6 +37,11 @@ const SANDBOX_BASE = import.meta.env.VITE_SANDBOX_API_URL || 'http://localhost:8
 const PROGRESS_BASE = import.meta.env.VITE_PROGRESS_API_URL || 'http://localhost:8083/api/v1';
 const MEDIA_BASE = import.meta.env.VITE_MEDIA_API_URL || 'http://localhost:8084/api/v1';
 
+export function getSandboxWebSocketUrl(sandboxId: string): string {
+  const wsOrigin = GATEWAY_ORIGIN.replace(/^http/i, 'ws');
+  return `${wsOrigin}/ws/sandboxes/${encodeURIComponent(sandboxId)}/terminal?protocol=json`;
+}
+
 interface LocalNoteEntity extends BaseEntity {
   lessonSlug: string;
   content: string;
@@ -1154,6 +1159,13 @@ export const apiClient = {
           ? 'actionlint .github/workflows/ci.yml: 0 errors found.'
           : 'actionlint: thiếu jobs: hoặc runs-on: trong workflow YAML.';
         exitCode = ok ? 0 : 1;
+      } else if (cmd === 'act' || cmd.startsWith('act ')) {
+        const wf = Object.entries(nextFiles).find(([k]) => k.includes('workflows'))?.[1] || '';
+        const ok = wf.includes('on:') && wf.includes('jobs:') && wf.includes('runs-on:');
+        output = ok
+          ? 'INFO[0000] nektos/act dry-run\n[push/build] *DRYRUN* Success - workflow verified.'
+          : 'act: thiếu cấu hình on:/jobs:/runs-on: trong .github/workflows/*.yml';
+        exitCode = ok ? 0 : 1;
       } else if (
         cmd === 'run' ||
         cmd === 'judge0' ||
@@ -1190,6 +1202,41 @@ export const apiClient = {
         updatedFiles: nextFiles,
         executedAt: new Date().toISOString(),
       };
+    }
+  },
+
+  async verifyDevOpsSandbox(
+    sandboxId: string,
+    lessonSlug: string,
+    files: Record<string, string>,
+    payload: {
+      exerciseId?: string;
+      checklist?: string[];
+      verificationRules?: ExerciseVerificationRuleDto[];
+    }
+  ): Promise<TerminalCommandResponse> {
+    try {
+      const res = await fetchWithGatewayFallback<TerminalCommandResponse>(
+        `/sandboxes/${sandboxId}/verify`,
+        SANDBOX_BASE,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            exerciseId: payload.exerciseId,
+            checklist: payload.checklist,
+            verificationRules: payload.verificationRules,
+            files,
+          }),
+        }
+      );
+      return res.data;
+    } catch {
+      return this.runTerminalCommand(sandboxId, 'verify', lessonSlug, 'linux-devops', files, {
+        exerciseId: payload.exerciseId,
+        checklist: payload.checklist,
+        verificationRules: payload.verificationRules,
+      });
     }
   },
 

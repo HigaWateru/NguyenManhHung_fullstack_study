@@ -1,0 +1,81 @@
+.xterm-pty-shell {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  background: #0f1115;
+  overflow: hidden;
+}
+
+.xterm-pty-status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.3rem 0.75rem;
+  font-size: 0.8125rem;
+  font-family: var(--font-mono);
+  background: #14171e;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  color: #cbd5e1;
+}
+
+.xterm-pty-status-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.xterm-pty-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #f59e0b;
+  flex-shrink: 0;
+}
+
+.xterm-pty-dot.is-live {
+  background: #10b981;
+}
+
+.xterm-pty-status-meta {
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.xterm-pty-reconnect-btn {
+  padding: 0.18rem 0.55rem;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: #1b202b;
+  color: #e2e8f0;
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.xterm-pty-reconnect-btn:hover {
+  border-color: #2563eb;
+  background: #232a38;
+}
+
+.xterm-pty-host {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  padding: 0.4rem 0.55rem;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.xterm-pty-host .xterm {
+  height: 100%;
+}
+
+.xterm-pty-host .xterm-viewport {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.3) transparent;
+}

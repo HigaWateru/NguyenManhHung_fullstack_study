@@ -212,6 +212,11 @@ export interface SandboxRuntimeStatusDto {
   judge0BaseUrl: string;
   linuxTerminalMode: string;
   supportedEngines: string[];
+  localJdk21Available?: boolean;
+  sysboxPtyAvailable?: boolean;
+  sysboxRuntime?: string;
+  idleTimeoutMinutes?: number;
+  activeSessionsCount?: number;
 }
 
 export interface TestCaseResultDto {

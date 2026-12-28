@@ -18,6 +18,7 @@ import type {
   SandboxRuntimeStatusDto,
   SandboxSessionDto,
   SubmissionResultDto,
+  TerminalCommandResponse,
 } from '../types/api';
 import { runLocalJsTsInWorker } from '../utils/localJsRunner';
 
@@ -609,6 +610,40 @@ export function useIdeWorkspace() {
     ]
   );
 
+  const applyExternalTerminalResult = useCallback(
+    async (res: TerminalCommandResponse, context: IdeRunContext) => {
+      if (res.updatedFiles && Object.keys(res.updatedFiles).length > 0) {
+        setFiles(res.updatedFiles);
+        if (!res.updatedFiles[activeFile]) {
+          const firstRemaining = Object.keys(res.updatedFiles)[0] || '';
+          setActiveFile(firstRemaining);
+        }
+      }
+      if (res.judge0Report || res.submission) {
+        const report: Judge0RunReport | null = res.judge0Report
+          ? {
+              statusId: res.judge0Report.statusId,
+              statusLabel: res.judge0Report.statusLabel,
+              engineMode: res.judge0Report.engineMode,
+              timeMs: res.judge0Report.timeMs,
+              memoryKb: res.judge0Report.memoryKb,
+              stdout: res.judge0Report.stdout,
+              stderr: res.judge0Report.stderr,
+              compileOutput: res.judge0Report.compileOutput,
+              passedCases: res.judge0Report.passedCases,
+              totalCases: res.judge0Report.totalCases,
+            }
+          : null;
+        applySubmissionEvaluation(context, res.submission ?? null, report);
+        if (sandbox) {
+          const refreshedHistory = await apiClient.fetchSandboxExecutions(sandbox.sandboxId);
+          setExecutionHistory(refreshedHistory);
+        }
+      }
+    },
+    [activeFile, applySubmissionEvaluation, sandbox]
+  );
+
   const runExerciseOrVerify = useCallback(
     async (
       context: IdeRunContext & {
@@ -618,26 +653,51 @@ export function useIdeWorkspace() {
       }
     ): Promise<Judge0RunReport> => {
       if (executionMode === 'DEVOPS_PTY_SANDBOX') {
-        await executeTerminalCommand('verify', {
-          ...context,
-          labEnvironment: context.labEnvironment || 'linux-devops',
-        });
-        return {
-          statusId: 3,
-          statusLabel: 'Accepted',
-          engineMode: 'LINUX_TERMINAL',
-          timeMs: 65,
-          memoryKb: 18432,
-          stdout: 'Linux verification completed. Xem chi tiết ở Terminal & Kết quả.',
-          stderr: '',
-          compileOutput: '',
-          passedCases: Math.max(1, context.activeChecks.length),
-          totalCases: Math.max(1, context.activeChecks.length),
-        };
+        context.onEnsureTerminalVisible?.();
+        setTerminalTab('pty');
+        setIsRunning(true);
+        const sbxId = sandbox?.sandboxId || 'sbx-local-dev';
+        const workDir = sandbox?.workingDirectory || `/workspace/${context.lessonSlug}`;
+        appendTerminal('prompt', `learner@sandbox:${workDir} $ verify`);
+        try {
+          const res = await apiClient.verifyDevOpsSandbox(sbxId, context.lessonSlug, files, {
+            exerciseId: context.activeStep?.exerciseItem?.id,
+            checklist: context.activeChecks,
+            verificationRules:
+              context.verificationRules || context.activeStep?.exerciseItem?.verificationRules,
+          });
+          if (res.output && res.output.trim()) {
+            appendTerminal(res.exitCode === 0 ? 'success' : 'error', res.output);
+          }
+          await applyExternalTerminalResult(res, context);
+          const passed = res.submission?.testResults.filter((t) => t.passed).length ?? 0;
+          const total = res.submission?.testResults.length ?? Math.max(1, context.activeChecks.length);
+          return {
+            statusId: res.exitCode === 0 ? 3 : 4,
+            statusLabel: res.exitCode === 0 ? 'Accepted' : 'Wrong Answer',
+            engineMode: res.engineMode || 'LINUX_TERMINAL',
+            timeMs: 65,
+            memoryKb: 18432,
+            stdout: res.output || 'Linux verification completed.',
+            stderr: '',
+            compileOutput: '',
+            passedCases: passed,
+            totalCases: total,
+          };
+        } finally {
+          setIsRunning(false);
+        }
       }
       return runJudge0Execution(context);
     },
-    [executionMode, executeTerminalCommand, runJudge0Execution]
+    [
+      executionMode,
+      sandbox,
+      files,
+      appendTerminal,
+      applyExternalTerminalResult,
+      runJudge0Execution,
+    ]
   );
 
   return {
@@ -672,5 +732,6 @@ export function useIdeWorkspace() {
     resetStarterFiles,
     runJudge0Execution: runExerciseOrVerify,
     executeTerminalCommand,
+    applyExternalTerminalResult,
   };
 }

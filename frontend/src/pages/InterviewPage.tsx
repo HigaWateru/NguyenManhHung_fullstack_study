@@ -13,10 +13,12 @@ import type {
   FlashcardDto,
   SandboxExecutionHistoryDto,
   SandboxRuntimeStatusDto,
+  TerminalCommandResponse,
   TrackDto,
 } from '../types/api';
 
 interface InterviewPageProps {
+  sandboxId?: string | null;
   tracks: TrackDto[];
   activePack: QuestionBankPack | null;
   lessonSlug: string;
@@ -70,9 +72,12 @@ interface InterviewPageProps {
   onChangeTerminalTab: (tab: TerminalTabKind) => void;
   onChangeCustomStdin: (nextStdin: string) => void;
   onExecuteCommand: (command: string) => void;
+  onPtyPayload?: (res: TerminalCommandResponse) => void;
+  onFallbackPtyCommand?: (command: string) => Promise<TerminalCommandResponse>;
 }
 
 export function InterviewPage({
+  sandboxId = null,
   tracks,
   activePack,
   lessonSlug,
@@ -116,6 +121,8 @@ export function InterviewPage({
   onChangeTerminalTab,
   onChangeCustomStdin,
   onExecuteCommand,
+  onPtyPayload,
+  onFallbackPtyCommand,
 }: InterviewPageProps) {
   return (
     <SplitWorkspaceLayout
@@ -138,6 +145,7 @@ export function InterviewPage({
       }
       rightPane={
         <WebIdeWorkspace
+          sandboxId={sandboxId}
           lessonSlug={lessonSlug}
           files={files}
           activeFile={activeFile}
@@ -172,6 +180,8 @@ export function InterviewPage({
           onChangeTerminalTab={onChangeTerminalTab}
           onChangeCustomStdin={onChangeCustomStdin}
           onExecuteCommand={onExecuteCommand}
+          onPtyPayload={onPtyPayload}
+          onFallbackPtyCommand={onFallbackPtyCommand}
         />
       }
     />

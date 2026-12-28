@@ -3,10 +3,17 @@ import type { Judge0RunReport } from '../../data/demoData';
 import type {
   SandboxExecutionHistoryDto,
   SandboxRuntimeStatusDto,
+  TerminalCommandResponse,
 } from '../../types/api';
 import type { TerminalLogLine, TerminalTabKind } from './types';
+import { XtermPtyTerminal, type QueuedPtyCommand } from './XtermPtyTerminal';
 
 interface IdeTerminalPanelProps {
+  sandboxId?: string | null;
+  executionMode?: 'JUDGE0_EXECUTION' | 'DEVOPS_PTY_SANDBOX';
+  files?: Record<string, string>;
+  activeFile?: string;
+  languageId?: number;
   terminalHeightPx: number;
   isDraggingRow: boolean;
   onStartDraggingRow: () => void;
@@ -27,9 +34,16 @@ interface IdeTerminalPanelProps {
   lastJudge0Report: Judge0RunReport | null;
   backendLive: boolean;
   onExecuteCommand: (command: string) => void;
+  onPtyPayload?: (res: TerminalCommandResponse) => void;
+  onFallbackPtyCommand?: (command: string) => Promise<TerminalCommandResponse>;
 }
 
 export function IdeTerminalPanel({
+  sandboxId = null,
+  executionMode = 'JUDGE0_EXECUTION',
+  files = {},
+  activeFile = '',
+  languageId = 91,
   terminalHeightPx,
   isDraggingRow,
   onStartDraggingRow,
@@ -50,16 +64,34 @@ export function IdeTerminalPanel({
   lastJudge0Report,
   backendLive,
   onExecuteCommand,
+  onPtyPayload,
+  onFallbackPtyCommand,
 }: IdeTerminalPanelProps) {
   const [terminalInput, setTerminalInput] = useState<string>('');
   const [historyCursor, setHistoryCursor] = useState<number>(-1);
+  const [useInteractivePty, setUseInteractivePty] = useState<boolean>(
+    executionMode === 'DEVOPS_PTY_SANDBOX'
+  );
+  const [queuedPtyCmd, setQueuedPtyCmd] = useState<QueuedPtyCommand | null>(null);
   const outputAreaRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (outputAreaRef.current && terminalTab === 'pty') {
+    setUseInteractivePty(executionMode === 'DEVOPS_PTY_SANDBOX');
+  }, [executionMode, sandboxId]);
+
+  useEffect(() => {
+    if (outputAreaRef.current && terminalTab === 'pty' && !useInteractivePty) {
       outputAreaRef.current.scrollTop = outputAreaRef.current.scrollHeight;
     }
-  }, [terminalLogs, terminalTab, isRunning]);
+  }, [terminalLogs, terminalTab, isRunning, useInteractivePty]);
+
+  function handleQuickCommand(cmd: string) {
+    if (terminalTab === 'pty' && useInteractivePty && onFallbackPtyCommand) {
+      setQueuedPtyCmd({ id: Date.now() + Math.random(), command: cmd });
+      return;
+    }
+    onExecuteCommand(cmd);
+  }
 
   function handleTerminalSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -91,6 +123,8 @@ export function IdeTerminalPanel({
     }
   }
 
+  const ptyAvailable = Boolean(onPtyPayload && onFallbackPtyCommand);
+
   return (
     <>
       <div
@@ -106,11 +140,26 @@ export function IdeTerminalPanel({
           <div className="terminal-tabs">
             <button
               type="button"
-              className={`terminal-tab-btn ${terminalTab === 'pty' ? 'active' : ''}`}
-              onClick={() => onChangeTerminalTab('pty')}
+              className={`terminal-tab-btn ${terminalTab === 'pty' && !useInteractivePty ? 'active' : ''}`}
+              onClick={() => {
+                setUseInteractivePty(false);
+                onChangeTerminalTab('pty');
+              }}
             >
-              Terminal &amp; Kết quả
+              Output Console
             </button>
+            {ptyAvailable && (
+              <button
+                type="button"
+                className={`terminal-tab-btn ${terminalTab === 'pty' && useInteractivePty ? 'active' : ''}`}
+                onClick={() => {
+                  setUseInteractivePty(true);
+                  onChangeTerminalTab('pty');
+                }}
+              >
+                PTY Terminal (xterm.js)
+              </button>
+            )}
             <button
               type="button"
               className={`terminal-tab-btn ${terminalTab === 'judge0' ? 'active' : ''}`}
@@ -140,7 +189,7 @@ export function IdeTerminalPanel({
               <button
                 key={quickCmd}
                 type="button"
-                onClick={() => onExecuteCommand(quickCmd)}
+                onClick={() => handleQuickCommand(quickCmd)}
               >
                 {quickCmd}
               </button>
@@ -150,13 +199,13 @@ export function IdeTerminalPanel({
                 {isExpanded ? 'Thu gọn' : 'Mở rộng'}
               </button>
             )}
-            <button type="button" onClick={() => onExecuteCommand('clear')}>
+            <button type="button" onClick={() => handleQuickCommand('clear')}>
               clear
             </button>
           </div>
         </div>
 
-        {lastJudge0Report && (terminalTab === 'pty' || terminalTab === 'judge0') && (
+        {lastJudge0Report && (terminalTab === 'pty' || terminalTab === 'judge0') && !useInteractivePty && (
           <div
             className={`judge0-metric-strip ${lastJudge0Report.statusId !== 3 ? 'error' : ''}`}
           >
@@ -166,7 +215,22 @@ export function IdeTerminalPanel({
           </div>
         )}
 
-        {terminalTab === 'pty' && (
+        {terminalTab === 'pty' && useInteractivePty && onPtyPayload && onFallbackPtyCommand && (
+          <XtermPtyTerminal
+            sandboxId={sandboxId}
+            workingDirectory={workingDirectory}
+            files={files}
+            activeFile={activeFile}
+            languageId={languageId}
+            stdin={customStdin}
+            expectedOutput={expectedOutput}
+            queuedCommand={queuedPtyCmd}
+            onPtyPayload={onPtyPayload}
+            onFallbackCommand={onFallbackPtyCommand}
+          />
+        )}
+
+        {terminalTab === 'pty' && !useInteractivePty && (
           <>
             <div className="terminal-output-area" ref={outputAreaRef}>
               {terminalLogs.length === 0 && !isRunning ? (
@@ -194,7 +258,7 @@ export function IdeTerminalPanel({
                 value={terminalInput}
                 onChange={(e) => setTerminalInput(e.target.value)}
                 onKeyDown={handleTerminalKeyDown}
-                placeholder="Gõ lệnh Linux (ls -la, cat, grep, touch, hadolint, nginx -t, verify, judge0 run)..."
+                placeholder="Gõ lệnh Linux (ls -la, cat, grep, touch, hadolint, nginx -t, act -n, verify, judge0 run)..."
               />
             </form>
           </>
@@ -233,7 +297,7 @@ export function IdeTerminalPanel({
             ) : (
               <div className="judge0-empty-msg">
                 Chưa có lần chạy Judge0 nào trong phiên này. Nhấn "Chạy Judge0" hoặc gõ
-                "judge0 run" trong Terminal &amp; Kết quả.
+                "judge0 run" trong Output Console.
               </div>
             )}
 
@@ -288,19 +352,38 @@ export function IdeTerminalPanel({
             <div className="ports-row">
               <span>Judge0 CE : 2358</span>
               <span className={runtimeStatus?.judge0Reachable ? 'port-up' : 'port-warn'}>
-                {runtimeStatus?.judge0Reachable ? 'Live Isolate' : 'Fallback Evaluator'}
+                {runtimeStatus?.judge0Reachable ? 'Live Isolate' : 'Fallback Mode'}
               </span>
-              <span>Biên dịch Java, TS, JS, SQL (network disabled, cpu &lt;= 5s)</span>
+              <span>Biên dịch Java, TS, JS, SQL (batch + callback, cpu &lt;= 5s)</span>
             </div>
             <div className="ports-row">
-              <span>Linux Terminal Shell</span>
+              <span>Local JDK 21 Sandbox</span>
+              <span className={runtimeStatus?.localJdk21Available ? 'port-up' : 'port-warn'}>
+                {runtimeStatus?.localJdk21Available ? 'Sẵn sàng' : 'Chưa bật'}
+              </span>
+              <span>Biên dịch javac/java cô lập khi Judge0 WSL2 chưa sẵn sàng</span>
+            </div>
+            <div className="ports-row">
+              <span>DevOps PTY (xterm.js + Sysbox)</span>
+              <span className={runtimeStatus?.sysboxPtyAvailable ? 'port-up' : 'port-warn'}>
+                {runtimeStatus?.sysboxPtyAvailable ? 'Sysbox Live' : 'POSIX Fallback'}
+              </span>
+              <span>
+                Runtime {runtimeStatus?.sysboxRuntime || 'sysbox-runc'} (không privileged, tự hủy sau{' '}
+                {runtimeStatus?.idleTimeoutMinutes ?? 20} phút idle)
+              </span>
+            </div>
+            <div className="ports-row">
+              <span>SQL H2 PG / JS Worker</span>
               <span className="port-up">Sẵn sàng</span>
-              <span>Stateful POSIX shell đồng bộ file IDE + hadolint / nginx -t / actionlint</span>
+              <span>Thực thi SQL PostgreSQL-mode &amp; JS/TS Web Worker tắt mạng</span>
             </div>
             <div className="ports-row">
               <span>sandbox-service : 8082</span>
               <span className="port-up">{backendLive ? 'Đã nối Backend' : 'Local Mode'}</span>
-              <span>Lưu phiên sandbox &amp; lịch sử judge0_executions trên PostgreSQL</span>
+              <span>
+                WebSocket PTY /ws/sandboxes/*/terminal ({runtimeStatus?.activeSessionsCount ?? 0} phiên)
+              </span>
             </div>
             <div className="ports-row">
               <span>gateway-service : 8080</span>

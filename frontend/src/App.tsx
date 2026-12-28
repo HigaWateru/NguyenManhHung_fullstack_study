@@ -633,6 +633,7 @@ export function App() {
           activeStepIndex={activeStepIndex}
           activeStep={activeStep}
           lesson={lesson}
+          sandboxId={ide.sandbox?.sandboxId || null}
           completedStepKeys={completedCourseLessons}
           sidebarOpen={sidebarOpen}
           levelFilter={levelFilter}
@@ -708,9 +709,31 @@ export function App() {
               labEnvironment: lesson.labEnvironment,
             })
           }
+          onPtyPayload={(res) => {
+            void ide.applyExternalTerminalResult(res, ideRunContext);
+          }}
+          onFallbackPtyCommand={(cmd) =>
+            apiClient.runTerminalCommand(
+              ide.sandbox?.sandboxId || 'sbx-local-dev',
+              cmd,
+              lesson.slug,
+              lesson.labEnvironment,
+              ide.files,
+              {
+                exerciseId: activeStep?.exerciseItem?.id,
+                checklist: activeChecks,
+                verificationRules: activeStep?.exerciseItem?.verificationRules,
+                languageId: ide.judge0LanguageId,
+                activeFile: ide.activeFile,
+                stdin: ide.customStdin,
+                expectedOutput: activeStep?.exerciseItem?.expectedOutput ?? ide.expectedOutput,
+              }
+            )
+          }
         />
       ) : activeView === 'interview' ? (
         <InterviewPage
+          sandboxId={ide.sandbox?.sandboxId || null}
           tracks={tracks}
           activePack={activeBankPack}
           lessonSlug={lesson.slug}
@@ -758,6 +781,27 @@ export function App() {
               ...ideRunContext,
               labEnvironment: lesson.labEnvironment,
             })
+          }
+          onPtyPayload={(res) => {
+            void ide.applyExternalTerminalResult(res, ideRunContext);
+          }}
+          onFallbackPtyCommand={(cmd) =>
+            apiClient.runTerminalCommand(
+              ide.sandbox?.sandboxId || 'sbx-local-dev',
+              cmd,
+              lesson.slug,
+              lesson.labEnvironment,
+              ide.files,
+              {
+                exerciseId: activeStep?.exerciseItem?.id,
+                checklist: activeChecks,
+                verificationRules: activeStep?.exerciseItem?.verificationRules,
+                languageId: ide.judge0LanguageId,
+                activeFile: ide.activeFile,
+                stdin: ide.customStdin,
+                expectedOutput: activeStep?.exerciseItem?.expectedOutput ?? ide.expectedOutput,
+              }
+            )
           }
         />
       ) : activeView === 'courses' ? (
