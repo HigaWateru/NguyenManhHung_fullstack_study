@@ -4,6 +4,28 @@ Tài liệu này theo dõi toàn bộ lịch sử thay đổi thiết kế và m
 
 ---
 
+## [v0.27.0] - 2026-12-28 — Hoàn Thiện 100% Phân Hệ 3 (`FR-07`..`FR-10B`): JDK 21 Sandbox Thật, Judge0 Batch/Callback, Sysbox DevOps Manager & `xterm.js` WebSocket PTY
+
+### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #30)
+- Đóng toàn bộ hạng mục tồn đọng của **Phân hệ 3 (`FR-07`..`FR-10B`)** (`85%` -> **`100%`**), nâng mức hoàn thành MVP Tự học (`P0`, Phân hệ 1–4) lên **95%** (~62% toàn hệ thống).
+- Khi Judge0 CE (`:2358`) gặp giới hạn cgroups trên Docker Desktop WSL2, bổ sung **`LocalJavaSandboxExecutor`** để biên dịch & chạy **Java 21 thật** cô lập (trong khi vẫn giữ overlay [`docker-compose.judge0-linux.yml`](../docker-compose.judge0-linux.yml) cho host Linux production).
+- Tích hợp **`DevOpsContainerManager`** ép buộc `--runtime=sysbox-runc` (cấm tuyệt đối `--privileged`), tự động thu hồi phiên idle sau 20 phút, và gắn **`xterm.js`** WebSocket JSON PTY vào cả `StudyPage` lẫn `InterviewPage`.
+
+### ✨ Các thành phần thêm mới & cập nhật (Added / Changed)
+1. **Backend `sandbox-service` (`LocalJavaSandboxExecutor`, Judge0 Batch/Callback, `DevOpsContainerManager`):**
+   - Thêm [`LocalJavaSandboxExecutor.java`](../backend/sandbox-service/src/main/java/com/study/fullstack/sandbox/service/LocalJavaSandboxExecutor.java) biên dịch `javac` / chạy `java -Xmx128m` (timeout `<= 5s`, `stdin`/`stdout`/`stderr`, chặn API nguy hiểm `Runtime.getRuntime`, `ProcessBuilder`, `java.nio.file`, `java.net`, `System.exit`, reflection).
+   - Nâng cấp [`Judge0ExecutionService.java`](../backend/sandbox-service/src/main/java/com/study/fullstack/sandbox/service/Judge0ExecutionService.java) & [`SandboxRestController.java`](../backend/sandbox-service/src/main/java/com/study/fullstack/sandbox/controller/SandboxRestController.java): thêm `POST /api/v1/sandboxes/{id}/judge0/batch`, `PUT /api/v1/sandboxes/judge0/callback` (kiểm tra `X-Auth-Token`), `POST /api/v1/sandboxes/{id}/verify`, và mở rộng `/runtime-status`.
+   - Thêm [`DevOpsContainerManager.java`](../backend/sandbox-service/src/main/java/com/study/fullstack/sandbox/service/DevOpsContainerManager.java), `@Scheduled` cleanup idle 20 phút trong [`SandboxWorkspaceService.java`](../backend/sandbox-service/src/main/java/com/study/fullstack/sandbox/service/SandboxWorkspaceService.java), và lệnh `act` (`nektos/act` dry-run / `--list`) cùng sửa lỗi map aliasing trong [`LinuxTerminalService.java`](../backend/sandbox-service/src/main/java/com/study/fullstack/sandbox/service/LinuxTerminalService.java).
+   - Nâng cấp [`TerminalWebSocketConfig.java`](../backend/sandbox-service/src/main/java/com/study/fullstack/sandbox/websocket/TerminalWebSocketConfig.java) hỗ trợ giao thức JSON (`?protocol=json`: `command`, `resize`, `ctrl_c`, `ping`) giữ tương thích ngược plain-text.
+   - Bổ sung [`docker/devops-sandbox/Dockerfile`](../docker/devops-sandbox/Dockerfile) (non-root `USER learner`, `hadolint`, `actionlint`, `nektos/act`, `nginx`, `docker-cli`) và [`docker-compose.judge0-linux.yml`](../docker-compose.judge0-linux.yml).
+2. **Frontend `xterm.js` Interactive WebSocket PTY:**
+   - Cài đặt `@xterm/xterm` và `@xterm/addon-fit`; thêm [`XtermPtyTerminal.tsx`](../frontend/src/components/ide/XtermPtyTerminal.tsx) & [`xtermPty.css`](../frontend/src/components/ide/xtermPty.css) theo chuẩn `Architectural Mineral` (`TRANSITION_ALL=0`, `EM_DASH=0`, `TINY_FONT=0`).
+   - Cập nhật [`IdeTerminalPanel.tsx`](../frontend/src/components/ide/IdeTerminalPanel.tsx), [`WebIdeWorkspace.tsx`](../frontend/src/components/ide/WebIdeWorkspace.tsx), [`useIdeWorkspace.ts`](../frontend/src/hooks/useIdeWorkspace.ts), [`apiClient.ts`](../frontend/src/services/apiClient.ts), [`StudyPage.tsx`](../frontend/src/pages/StudyPage.tsx), [`InterviewPage.tsx`](../frontend/src/pages/InterviewPage.tsx) và [`App.tsx`](../frontend/src/App.tsx).
+3. **Kiểm thử tự động:**
+   - Mở rộng [`SandboxJudge0AndLinuxTerminalTest.java`](../backend/sandbox-service/src/test/java/com/study/fullstack/sandbox/SandboxJudge0AndLinuxTerminalTest.java) (9/9 pass) và [`UnifiedBackendIntegrationTest.java`](../backend/src/test/java/com/study/fullstack/UnifiedBackendIntegrationTest.java) (pass); Frontend `tsc --noEmit` & `vite build` đạt (`exit 0`).
+
+---
+
 ## [v0.26.0] - 2026-12-28 — Hoàn Thiện 100% Phân Hệ 2 (`FR-04`..`FR-06`): Apache POI `.docx`, SHA-256/Webhook Sync, Hybrid Search & `Ctrl+K` Modal
 
 ### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #29)

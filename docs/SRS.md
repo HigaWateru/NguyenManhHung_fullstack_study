@@ -3,8 +3,8 @@
 | Thuộc tính | Nội dung |
 | :--- | :--- |
 | **Tên dự án** | **Fullstack Study, Lab IDE & AI Mock Interview Platform** |
-| **Phiên bản tài liệu** | `2.15.0` (Hoàn thiện **100% Phân hệ 2 (`FR-04`..`FR-06`)**: nâng cấp bộ chuyển đổi `.docx` Apache POI, đồng bộ gia tăng theo SHA-256 hash + upload `.docx` + GitHub Webhook HMAC-SHA256, tìm kiếm toàn văn `tsvector` & ngữ nghĩa `pgvector` kèm H2 fallback và Modal tìm kiếm `Ctrl+K`) |
-| **Ngày cập nhật** | 2026-12-23 |
+| **Phiên bản tài liệu** | `2.16.0` (Hoàn thiện **100% Phân hệ 3 (`FR-07`..`FR-10B`)**: `LocalJavaSandboxExecutor` JDK 21 thật, Judge0 batch/callback, `DevOpsContainerManager` Sysbox không `--privileged` + auto-cleanup 20m, `POST /verify`, `nektos/act`, `xterm.js` WebSocket PTY & `docker-compose.judge0-linux.yml`) |
+| **Ngày cập nhật** | 2026-12-28 |
 | **Mục tiêu cốt lõi** | Nền tảng toàn diện phục vụ **Ôn tập lý thuyết (`knowledge-base/`)**, **Biên dịch & Thực hành Code trên Web IDE (Judge0)**, **Lab DevOps Terminal tương tác (`xterm.js` + Docker/Sysbox)**, **Phỏng vấn kỹ thuật với AI**, **Ngân hàng Đề Phỏng vấn / AI Screening (`ROLE_RECRUITER`)**, và **Cổng Quản trị Hệ thống (`ROLE_ADMIN`)** trên cùng cổng `5173`, bảo mật bằng **JWT + OAuth2 (Google / GitHub)**. |
 | **Kiến trúc & Công nghệ** | `frontend/` (`:5173`, Unified SPA cho 3 vai trò `ROLE_LEARNER` / `ROLE_RECRUITER` / `ROLE_ADMIN` với `React.lazy` & CSS `.ops-scope`): React 18 + TypeScript + Vite + **`xterm.js`** · Backend: Java 21 + Spring Boot 3.3 + Spring Security 6 (JWT RS256 + OAuth2) + Spring Cloud (Eureka, Config, Gateway, OpenFeign, Resilience4j) + Spring AI + Gradle Multi-Project · **Judge0 CE (Docker `isolate`)** + **DevOps PTY Runner (`docker-java` / `Sysbox` / `hadolint` / `actionlint` / `act`)** · Supabase PostgreSQL (`6 Schemas` + `pgvector`) & Supabase Storage. |
 | **Nguồn tri thức gốc** | Thư mục nội bộ [`knowledge-base/`](../knowledge-base/) (đồng bộ từ [`HigaWateru/docx-readme-onlyread/Knowledge Base`](https://github.com/HigaWateru/docx-readme-onlyread/tree/main/Knowledge%20Base)). |
@@ -226,13 +226,15 @@ Vì **Judge0 CE chỉ chạy biên dịch theo từng lượt (`one-shot/batch`)
   - **Output Console (cho bài Code Judge0):** Hiển thị `stdout`, `stderr`, `compile_output`, `time (ms)`, `memory (KB)`, `Custom Input (stdin)` cùng tab `PORTS & EUREKA` theo dõi **Judge0 (`2358`)**.
   - **Interactive PTY Terminal (`xterm.js` over WebSocket cho bài DevOps/CLI):** Hỗ trợ gõ lệnh shell thật giữ nguyên trạng thái thư mục, biến môi trường, Ctrl+C và tiến trình chạy trong container.
 - **`FR-10` — Biên dịch & Chạy Code Thực tế qua Judge0 Engine *(P0)*:**
-  - Gửi submission đơn (`POST /submissions?base64_encoded=true`) hoặc hàng loạt (`POST /submissions/batch`) kèm `language_id`, `stdin`, `expected_output`, `cpu_time_limit ≤ 5s`, `memory_limit ≤ 256MB`.
-  - Nhận kết quả qua Callback Webhook (`PUT /api/v1/sandboxes/judge0/callback`) hoặc polling có timeout; chuẩn hóa trạng thái **Accepted (`3`)**, **Wrong Answer (`4`)**, **TLE (`5`)**, **Compilation Error (`6`)**, **Runtime Error (`7–12`)**.
-  - Hỗ trợ `Custom Input (stdin)` chạy thử tự do; đồng bộ điểm sang `progress-service` qua OpenFeign + Resilience4j Circuit Breaker; fallback Rule-based khi Judge0 ngoại tuyến.
+  - Gửi submission đơn (`POST /api/v1/sandboxes/{id}/judge0/run` / Judge0 `POST /submissions?base64_encoded=true`) hoặc hàng loạt (`POST /api/v1/sandboxes/{id}/judge0/batch`) kèm `language_id`, `stdin`, `expected_output`, `cpu_time_limit ≤ 5s`, `memory_limit ≤ 256MB`.
+  - Nhận kết quả qua Callback Webhook (`PUT /api/v1/sandboxes/judge0/callback`, kiểm tra `X-Auth-Token`) hoặc polling có timeout; chuẩn hóa trạng thái **Accepted (`3`)**, **Wrong Answer (`4`)**, **TLE (`5`)**, **Compilation Error (`6`)**, **Runtime Error (`7–12`)**.
+  - Khi Judge0 CE (`:2358`) ngoại tuyến hoặc lỗi cgroups WSL2 (`statusId >= 13`), tự động chuyển sang **`LocalJavaSandboxExecutor` (`LOCAL_JDK21_SANDBOX`)** biên dịch & chạy **Java 21 thật** cô lập (`-Xmx128m`, timeout `<= 5s`, chặn API nguy hiểm `Runtime.getRuntime`/`ProcessBuilder`/`java.nio.file`/`java.net`) hoặc **`SqlSandboxExecutor` (H2 PostgreSQL Mode)** / Web Worker JS/TS. Hỗ trợ overlay Linux production tại [`docker-compose.judge0-linux.yml`](../docker-compose.judge0-linux.yml).
+  - Hỗ trợ `Custom Input (stdin)` chạy thử tự do; đồng bộ điểm sang `progress-service` qua OpenFeign + Resilience4j Circuit Breaker; fallback Rule-based cho framework snippet Spring/JPA.
 - **`FR-10B` — Lab Terminal Tương tác cho DevOps, Docker & CI/CD (`xterm.js` + Sysbox) *(P1)*:**
-  - Khi mở bài tập thuộc chuyên đề `6-DevOps`, `sandbox-service` khởi tạo container Ubuntu/Alpine tạm thời cho từng phiên người dùng qua **`docker-java`** trên runtime **Sysbox** (cô lập user namespace, cho phép chạy `docker build`, `docker compose`, `systemctl`/`nginx` thật mà **không cần `--privileged`**), tự hủy khi hết phiên hoặc idle quá 20 phút.
-  - Container tích hợp sẵn bộ công cụ ôn tập CI/CD cục bộ: **`hadolint`** (lint `Dockerfile`), **`actionlint`** (validate `.github/workflows/*.yml`) và **`nektos/act`** (chạy thử workflow GitHub Actions ngay trong container).
-  - **Chấm bài DevOps tự động (`POST /api/v1/sandboxes/{id}/verify`):** Chạy tập Verification Script qua `docker exec` (VD: `hadolint Dockerfile`, `actionlint .github/workflows/ci.yml`, `nginx -t && curl -sf http://localhost:80`, kiểm tra file build output) và ánh xạ kết quả Pass/Fail trực tiếp lên **Auto-Grader Checklist** giống bài IDE.
+  - Frontend tích hợp **`xterm.js` + `@xterm/addon-fit`** kết nối **WebSocket JSON PTY** (`/ws/sandboxes/{id}/terminal?protocol=json`, hỗ trợ `resize`, `ctrl_c`, `ping`, đồng bộ `updatedFiles`/`submission`/`judge0Report` và REST fallback).
+  - `sandbox-service` quản lý vòng đời container tạm thời qua **`DevOpsContainerManager`** trên runtime **Sysbox (`--runtime=sysbox-runc`, tuyệt đối cấm `--privileged`, `--cpus<=1`, `--memory<=1024m`, `--pids-limit`, `--user=1000:1000`)**, tự động dọn dẹp (`@Scheduled`) sau **20 phút idle**.
+  - Image non-root [`docker/devops-sandbox/Dockerfile`](../docker/devops-sandbox/Dockerfile) tích hợp sẵn **`hadolint`**, **`actionlint`**, **`nektos/act`**, `nginx`, `git`, `docker-cli` (kèm fallback mô phỏng `act -n` / `act --list` / linter trên máy chưa cài Sysbox).
+  - **Chấm bài DevOps tự động (`POST /api/v1/sandboxes/{id}/verify`):** Chạy tập Verification Script qua `docker exec` (nếu Sysbox sẵn sàng) hoặc rule evaluator và ánh xạ kết quả Pass/Fail trực tiếp lên **Auto-Grader Checklist** giống bài IDE.
 
 ---
 
