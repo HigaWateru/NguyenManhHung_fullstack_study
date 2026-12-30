@@ -29,7 +29,6 @@ interface CommunityForumViewProps {
 }
 
 type SortMode = 'newest' | 'popular' | 'discussed';
-type RailActivityTab = 'authored' | 'saved';
 
 function getInitials(name: string, anonymous?: boolean): string {
   if (anonymous) return '?';
@@ -290,25 +289,6 @@ function ShieldIcon() {
   );
 }
 
-function FileTextIcon({ size = 15 }: { size?: number }) {
-  return (
-    <svg {...svgProps(size)}>
-      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-      <polyline points="14 2 14 8 20 8" />
-      <line x1="16" y1="13" x2="8" y2="13" />
-      <line x1="16" y1="17" x2="8" y2="17" />
-    </svg>
-  );
-}
-
-function ActivityIcon() {
-  return (
-    <svg {...svgProps(16)}>
-      <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
-    </svg>
-  );
-}
-
 function CategoryIcon({ category }: { category: ForumCategory }) {
   switch (category) {
     case 'ALL':
@@ -372,9 +352,10 @@ export function CommunityForumView({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [sortMode, setSortMode] = useState<SortMode>('newest');
-  const [railActivityTab, setRailActivityTab] = useState<RailActivityTab>('authored');
+  const [highlightedCommentId, setHighlightedCommentId] = useState<string | null>(null);
   const [copiedPostId, setCopiedPostId] = useState<string | null>(null);
   const copyTimerRef = useRef<number | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
 
   // Composer state
   const [composerOpen, setComposerOpen] = useState<boolean>(false);
@@ -425,6 +406,9 @@ export function CommunityForumView({
       window.removeEventListener('storage', handleStorage);
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
+      }
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
       }
     };
   }, []);
@@ -478,42 +462,62 @@ export function CommunityForumView({
     });
   }, [posts, activeCategory, searchQuery, selectedTag, sortMode, isAdmin, actorEmail]);
 
-  const myPosts = useMemo(
-    () =>
-      posts
-        .filter((p) => (!p.hidden || isAdmin) && p.authorEmail.toLowerCase() === actorEmail.toLowerCase())
-        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
-    [posts, isAdmin, actorEmail]
+  const myPersonalComments = useMemo(() => {
+    const items: Array<{
+      postId: string;
+      postTitle: string;
+      parentAuthorName: string | null;
+      comment: ForumComment;
+    }> = [];
+    for (const post of posts) {
+      if (post.hidden && !isAdmin) continue;
+      const visibleComments = post.comments.filter((c) => !c.hidden || isAdmin);
+      for (const comment of visibleComments) {
+        if (comment.authorEmail.toLowerCase() !== actorEmail.toLowerCase()) continue;
+        const parent = comment.parentId
+          ? visibleComments.find((c) => c.id === comment.parentId) || null
+          : null;
+        items.push({
+          postId: post.id,
+          postTitle: post.title,
+          parentAuthorName: parent ? parent.authorName : null,
+          comment,
+        });
+      }
+    }
+    return items.sort(
+      (a, b) => new Date(b.comment.createdAt).getTime() - new Date(a.comment.createdAt).getTime()
+    );
+  }, [posts, isAdmin, actorEmail]);
+
+  const myPersonalCommentsLikes = useMemo(
+    () => myPersonalComments.reduce((sum, item) => sum + item.comment.likedBy.length, 0),
+    [myPersonalComments]
   );
 
-  const myPostsCommentCount = useMemo(
-    () =>
-      myPosts.reduce(
-        (sum, p) => sum + p.comments.filter((c) => !c.hidden || isAdmin).length,
-        0
-      ),
-    [myPosts, isAdmin]
-  );
-
-  const savedPosts = useMemo(
-    () =>
-      posts
-        .filter((p) => (!p.hidden || isAdmin) && p.bookmarkedBy.includes(actorEmail))
-        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
-    [posts, isAdmin, actorEmail]
-  );
-
-  function jumpToPost(postId: string) {
+  function jumpToComment(postId: string, commentId: string) {
     setActiveCategory('ALL');
     setSelectedTag(null);
     setSearchQuery('');
     setExpandedPosts((prev) => ({ ...prev, [postId]: true }));
+    setHighlightedCommentId(commentId);
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current);
+    }
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedCommentId((curr) => (curr === commentId ? null : curr));
+    }, 2200);
     window.setTimeout(() => {
-      const el = document.getElementById(`forum-post-${postId}`);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const commentEl = document.getElementById(`forum-comment-${commentId}`);
+      if (commentEl) {
+        commentEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
       }
-    }, 60);
+      const postEl = document.getElementById(`forum-post-${postId}`);
+      if (postEl) {
+        postEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 80);
   }
 
   function handleCopyCode(postId: string, code: string) {
@@ -574,7 +578,6 @@ export function CommunityForumView({
 
     updatePosts((prev) => [newPost, ...prev]);
     setExpandedPosts((prev) => ({ ...prev, [newPost.id]: true }));
-    setRailActivityTab('authored');
     setDraftTitle('');
     setDraftContent('');
     setDraftCode('');
@@ -775,7 +778,12 @@ export function CommunityForumView({
         key={comment.id}
         className={`forum-comment-node depth-${cappedDepth}`}
       >
-        <div className={`forum-comment-item ${comment.hidden ? 'is-hidden-mod' : ''}`}>
+        <div
+          id={`forum-comment-${comment.id}`}
+          className={`forum-comment-item ${comment.hidden ? 'is-hidden-mod' : ''} ${
+            highlightedCommentId === comment.id ? 'is-highlighted' : ''
+          }`}
+        >
           {renderAvatar(comment.authorName, comment.authorRole, comment.anonymous, true)}
           <div className="forum-comment-body">
             <div className="forum-comment-bubble">
@@ -1352,115 +1360,59 @@ export function CommunityForumView({
         </div>
 
         {/* Right Sidebar Rail */}
-        <aside className="forum-rail" aria-label="Hoạt động của bạn và thông tin diễn đàn">
+        <aside className="forum-rail" aria-label="Bình luận của cá nhân và thông tin diễn đàn">
           <div className="forum-rail-card">
             <h3 className="forum-rail-title-row">
-              <ActivityIcon />
-              <span>Hoạt động của bạn</span>
+              <CommentIcon size={16} />
+              <span>Bình luận của cá nhân</span>
             </h3>
 
-            <div className="forum-stats-grid">
-              <button
-                type="button"
-                className={`forum-stat-btn ${railActivityTab === 'authored' ? 'is-active' : ''}`}
-                onClick={() => setRailActivityTab('authored')}
-              >
-                <span className="forum-stat-value">{myPosts.length}</span>
-                <span className="forum-stat-label">
-                  <FileTextIcon size={13} />
-                  <span>Bài đã đăng</span>
-                </span>
-              </button>
-
-              <button
-                type="button"
-                className={`forum-stat-btn ${railActivityTab === 'authored' ? 'is-active' : ''}`}
-                onClick={() => setRailActivityTab('authored')}
-              >
-                <span className="forum-stat-value">{myPostsCommentCount}</span>
+            <div className="forum-personal-stats">
+              <div className="forum-personal-stat-card">
+                <span className="forum-stat-value">{myPersonalComments.length}</span>
                 <span className="forum-stat-label">
                   <CommentIcon size={13} />
-                  <span>Bình luận</span>
+                  <span>Bình luận đã viết</span>
                 </span>
-              </button>
+              </div>
 
-              <button
-                type="button"
-                className={`forum-stat-btn ${railActivityTab === 'saved' ? 'is-active' : ''}`}
-                onClick={() => setRailActivityTab('saved')}
-              >
-                <span className="forum-stat-value">{savedPosts.length}</span>
+              <div className="forum-personal-stat-card">
+                <span className="forum-stat-value">{myPersonalCommentsLikes}</span>
                 <span className="forum-stat-label">
-                  <BookmarkIcon size={13} />
-                  <span>Đã lưu</span>
+                  <HeartIcon size={13} />
+                  <span>Lượt thích nhận</span>
                 </span>
-              </button>
+              </div>
             </div>
 
-            {railActivityTab === 'authored' ? (
-              myPosts.length === 0 ? (
-                <p className="forum-activity-empty">
-                  Bạn chưa đăng bài viết nào. Hãy mở khung soạn thảo để bắt đầu thảo luận.
-                </p>
-              ) : (
-                <div className="forum-activity-list">
-                  {myPosts.map((post) => {
-                    const postComments = post.comments.filter((c) => !c.hidden || isAdmin);
-                    const latestComment =
-                      postComments.length > 0 ? postComments[postComments.length - 1] : null;
-                    return (
-                      <button
-                        key={post.id}
-                        type="button"
-                        className="forum-activity-item"
-                        onClick={() => jumpToPost(post.id)}
-                      >
-                        <span className="forum-activity-title">{post.title}</span>
-                        <span className="forum-activity-meta">
-                          <CommentIcon size={13} />
-                          <span>{postComments.length} bình luận</span>
-                        </span>
-                        {latestComment && (
-                          <span className="forum-activity-snippet">
-                            {latestComment.authorName}: {latestComment.content}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              )
-            ) : savedPosts.length === 0 ? (
+            {myPersonalComments.length === 0 ? (
               <p className="forum-activity-empty">
-                Chưa có bài viết nào được lưu. Bấm biểu tượng Lưu bài để xem lại nhanh tại đây.
+                Bạn chưa viết bình luận nào. Hãy tham gia thảo luận trong các bài viết để theo dõi lịch sử bình luận tại đây.
               </p>
             ) : (
               <div className="forum-activity-list">
-                {savedPosts.map((post) => {
-                  const postComments = post.comments.filter((c) => !c.hidden || isAdmin);
-                  return (
-                    <button
-                      key={post.id}
-                      type="button"
-                      className="forum-activity-item"
-                      onClick={() => jumpToPost(post.id)}
-                    >
-                      <span className="forum-activity-title">{post.title}</span>
-                      <span className="forum-activity-meta">
-                        <span>{post.authorName}</span>
-                        <span>· {postComments.length} bình luận</span>
-                      </span>
-                    </button>
-                  );
-                })}
-                <button
-                  type="button"
-                  className="forum-view-all-btn"
-                  onClick={() => setActiveCategory('SAVED')}
-                >
-                  <BookmarkIcon size={13} />
-                  <span>Xem tất cả bài đã lưu</span>
-                </button>
+                {myPersonalComments.map((item) => (
+                  <button
+                    key={item.comment.id}
+                    type="button"
+                    className="forum-activity-item"
+                    onClick={() => jumpToComment(item.postId, item.comment.id)}
+                  >
+                    <span className="forum-personal-comment-text">
+                      {item.parentAuthorName && (
+                        <span className="forum-reply-mention">@{item.parentAuthorName}</span>
+                      )}
+                      {item.comment.content}
+                    </span>
+                    <span className="forum-personal-comment-post">
+                      Trong bài: {item.postTitle}
+                    </span>
+                    <span className="forum-activity-meta">
+                      <span>{formatForumTime(item.comment.createdAt)}</span>
+                      <span>· {item.comment.likedBy.length} thích</span>
+                    </span>
+                  </button>
+                ))}
               </div>
             )}
           </div>

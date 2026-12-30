@@ -1,4 +1,5 @@
 import React from 'react';
+import { NotificationBellMenu } from '../../components/layout/NotificationBellMenu';
 import type { ThemeMode } from '../../hooks/useTheme';
 import type { AuthUser } from '../../types/auth';
 import type { AdminSectionId } from '../types/admin';
@@ -143,6 +144,11 @@ export function AdminShell({
             </div>
 
             <div className="topbar-right">
+              <NotificationBellMenu
+                user={user}
+                role="ADMIN"
+                onNavigate={(target) => onSelectSection(target as AdminSectionId)}
+              />
               <button type="button" className="btn-ghost" onClick={onToggleTheme}>
                 {theme === 'dark' ? 'Giao diện Sáng' : 'Giao diện Tối'}
               </button>

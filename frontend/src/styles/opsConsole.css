@@ -263,6 +263,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
+  position: relative;
+  z-index: 40;
 }
 
 .ops-scope .topbar-left {

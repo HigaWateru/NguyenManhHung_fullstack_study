@@ -4,6 +4,7 @@ import type { ThemeMode } from '../../hooks/useTheme';
 import type { AuthSessionMode, AuthUser } from '../../types/auth';
 import { AccountMenu } from './AccountMenu';
 import { LeftNavDrawer } from './LeftNavDrawer';
+import { NotificationBellMenu } from './NotificationBellMenu';
 import { ThemeToggleButton } from './ThemeToggleButton';
 
 export type WorkspaceView = 'courses' | 'study' | 'interview' | 'banks' | 'forum' | 'progress' | 'profile';
@@ -111,6 +112,11 @@ export function StudioNavbar({
               <span className="kb-nav-kbd">Ctrl+K</span>
             </button>
           )}
+          <NotificationBellMenu
+            user={user}
+            role="LEARNER"
+            onNavigate={(target) => onSelectView(target as WorkspaceView)}
+          />
           <ThemeToggleButton theme={theme} onToggle={onToggleTheme} />
           <AccountMenu
             user={user}
