@@ -87,8 +87,17 @@ export function XtermPtyTerminal({
     cwdRef.current = workingDirectory;
   }, [workingDirectory]);
 
+  function formatPrompt(): string {
+    return `\x1b[38;2;16;185;129mlearner@sandbox\x1b[0m:\x1b[38;2;96;165;250m${cwdRef.current}\x1b[0m$ `;
+  }
+
   function writePrompt(term: Terminal) {
-    term.write(`\r\n\x1b[38;2;16;185;129mlearner@sandbox\x1b[0m:\x1b[38;2;96;165;250m${cwdRef.current}\x1b[0m$ `);
+    term.write(`\r\n${formatPrompt()}`);
+  }
+
+  function clearScreenAndPrompt(term: Terminal) {
+    lineBufferRef.current = '';
+    term.write(`\x1b[2J\x1b[3J\x1b[H${formatPrompt()}`);
   }
 
   function replaceCurrentLine(term: Terminal, nextText: string) {
@@ -106,9 +115,6 @@ export function XtermPtyTerminal({
     const term = termRef.current;
     if (!term) return;
     const cmd = rawCmd.trim();
-    if (echoCommand) {
-      term.write(cmd);
-    }
     if (!cmd) {
       writePrompt(term);
       return;
@@ -120,9 +126,13 @@ export function XtermPtyTerminal({
     historyCursorRef.current = -1;
 
     if (cmd === 'clear') {
-      term.clear();
-      term.write(`\x1b[38;2;16;185;129mlearner@sandbox\x1b[0m:\x1b[38;2;96;165;250m${cwdRef.current}\x1b[0m$ `);
+      clearScreenAndPrompt(term);
       return;
+    }
+
+    if (echoCommand) {
+      replaceCurrentLine(term, cmd);
+      lineBufferRef.current = '';
     }
 
     term.write('\r\n');
@@ -237,9 +247,7 @@ export function XtermPtyTerminal({
           return;
         }
         if (ch === '\u000c') {
-          term.clear();
-          lineBufferRef.current = '';
-          term.write(`\x1b[38;2;16;185;129mlearner@sandbox\x1b[0m:\x1b[38;2;96;165;250m${cwdRef.current}\x1b[0m$ `);
+          clearScreenAndPrompt(term);
           return;
         }
         if (data === '\x1b[A') {
