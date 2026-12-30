@@ -142,3 +142,42 @@ VITE_MEDIA_API_URL=http://localhost:8084/api/v1
    - **Bước 3:** Bật `gateway-service` (Port `8080`) và kiểm tra tại `http://localhost:8761` xem toàn bộ các service đã hiện trạng thái **`UP`** trên bảng điều khiển Eureka chưa.
    - **Bước 4:** Chạy `npm run dev` trong thư mục `frontend/` và truy cập `http://localhost:5173`. Khi kết nối thành công với Gateway + Eureka, huy hiệu góc phải trên cùng của web sẽ chuyển sang màu xanh lá: **`● Eureka + Gateway Live`**.
 
+---
+
+## 6. Cấu Hình Combo 2: Giọng Nói Cục Bộ Docker (`Faster-Whisper` + `Piper TTS`) & AI `Google Gemini 2.5 Flash`
+
+Mô hình lai tối ưu máy cá nhân và miễn phí 100%:
+- **Toàn bộ tác vụ AI** (hội thoại phỏng vấn 6 bước, chấm Rubric JSON, phân tích code IDE, giải thích `FR-18B` & embeddings ngữ nghĩa) chạy qua **Google AI API (`gemini-2.5-flash` + `text-embedding-004`)**, **không cần cài Ollama hay GPU local**.
+- **Xử lý giọng nói (STT & TTS)** chạy cục bộ bằng Docker (`--profile ai-local`): **`Faster-Whisper`** (`:8000`) và **`Piper TTS`** (`:8002`).
+
+### Bước 1: Điền `GEMINI_API_KEY` trong `.env`
+```dotenv
+AI_PROVIDER=gemini
+GEMINI_API_KEY=AIzaSy...
+GEMINI_CHAT_MODEL=gemini-2.5-flash
+GEMINI_EMBEDDING_MODEL=text-embedding-004
+
+WHISPER_STT_PORT=8000
+WHISPER_STT_BASE_URL=http://localhost:8000
+WHISPER_STT_MODEL=Systran/faster-whisper-small
+
+PIPER_TTS_PORT=8002
+PIPER_TTS_BASE_URL=http://localhost:8002
+PIPER_TTS_VOICE_VI=vi_VN-vais1000-medium
+PIPER_TTS_VOICE_EN=en_US-lessac-medium
+```
+
+### Bước 2: Khởi chạy dịch vụ giọng nói cục bộ
+```powershell
+.\scripts\init-local-ai.ps1
+```
+*(Tương đương `docker compose --profile ai-local up -d --build`. Piper TTS tự tải giọng `vi_VN-vais1000-medium` & `en_US-lessac-medium` ở lần đọc đầu tiên vào volume `piper_voices`.)*
+
+### Bước 3: Kiểm tra trạng thái trên giao diện
+Mở tab **Phỏng vấn AI**, dải trạng thái đầu trang sẽ hiển thị xanh cho:
+- `gemini-2.5-flash: Sẵn sàng`
+- `Faster-Whisper STT: Sẵn sàng`
+- `Piper TTS: Sẵn sàng`
+
+*(Nếu chưa bật Docker hoặc chưa nạp key, hệ thống tự động chuyển sang bộ RAG nội bộ và giọng nói trình duyệt để bạn vẫn thao tác bình thường.)*
+

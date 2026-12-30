@@ -4,6 +4,60 @@ Tài liệu này theo dõi toàn bộ lịch sử thay đổi thiết kế và m
 
 ---
 
+## [v0.33.0] - 2026-12-30 — Chuyển Sang Combo 2 Voice Local (`Faster-Whisper` + `Piper TTS` + `MediaRecorder` VAD) & Google Gemini 2.5 Flash Cho Toàn Bộ AI
+
+### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #36)
+- Giải quyết triệt để tình trạng chậm và dễ ngắt của Web Speech API bằng bộ thu âm `MediaRecorder` + Web Audio RMS **VAD** kết hợp container Docker **`Faster-Whisper` STT** và **`Piper TTS`** (`--profile ai-local`, không tốn phí).
+- Theo yêu cầu tối ưu phần cứng máy cá nhân, toàn bộ tác vụ AI (hội thoại 6 bước, chấm Rubric JSON mode, review code IDE, giải thích `FR-18B` & embeddings ngữ nghĩa) chuyển hẳn sang **Google AI API (`gemini-2.5-flash` + `text-embedding-004`)**, không cần cài hoặc chạy Ollama local.
+
+### ✨ Các thành phần thêm mới & cập nhật (Added / Changed)
+1. **Docker & Cấu hình (`ai-local`):**
+   - Tạo [`docker/piper-tts/Dockerfile`](../docker/piper-tts/Dockerfile), [`docker/piper-tts/server.py`](../docker/piper-tts/server.py) (`vi_VN-vais1000-medium` & `en_US-lessac-medium`, cổng `8002`) và [`scripts/init-local-ai.ps1`](../scripts/init-local-ai.ps1).
+   - Cập nhật [`docker-compose.yml`](../docker-compose.yml) (thêm `faster-whisper` `:8000` & `piper-tts` `:8002`, bỏ `ollama`), [`.env.example`](../.env.example), [`backend/build.gradle.kts`](../backend/build.gradle.kts) và `application.yml` (`AI_PROVIDER=gemini`, multipart `10MB/12MB`).
+2. **Backend `interview-service`:**
+   - Cập nhật [`InterviewAiProperties.java`](../backend/interview-service/src/main/java/com/study/fullstack/interview/config/InterviewAiProperties.java), [`InterviewModels.java`](../backend/interview-service/src/main/java/com/study/fullstack/interview/model/InterviewModels.java) (`VoiceSttResponseDto`, `LocalAiStatusDto`), [`InterviewLlmGateway.java`](../backend/interview-service/src/main/java/com/study/fullstack/interview/service/InterviewLlmGateway.java) (Gemini 2.5 Flash chat + JSON grading + `text-embedding-004` + Faster-Whisper multipart STT + Piper WAV TTS), [`CareerFitAssessmentEngine.java`](../backend/interview-service/src/main/java/com/study/fullstack/interview/service/CareerFitAssessmentEngine.java), [`InterviewOrchestrationService.java`](../backend/interview-service/src/main/java/com/study/fullstack/interview/service/InterviewOrchestrationService.java) và [`InterviewRestController.java`](../backend/interview-service/src/main/java/com/study/fullstack/interview/controller/InterviewRestController.java) (`GET /voice/status`, `POST /voice/stt`, `POST /voice/tts`).
+3. **Frontend & Tài liệu:**
+   - Nâng cấp [`useInterviewVoice.ts`](../frontend/src/hooks/useInterviewVoice.ts) (`MediaRecorder` + RMS VAD + fallback `SpeechRecognition`), [`InterviewPanel.tsx`](../frontend/src/components/InterviewPanel.tsx) (dải trạng thái Gemini / Faster-Whisper / Piper, thước âm lượng mic, nút chuyển nguồn STT & hiển thị độ trễ `ms`), [`interviewStudio.css`](../frontend/src/components/interviewStudio.css), [`apiClient.ts`](../frontend/src/services/apiClient.ts) & [`api.ts`](../frontend/src/types/api.ts).
+   - Cập nhật [`CONFIGURATION_KEYS_GUIDE.md`](./CONFIGURATION_KEYS_GUIDE.md), [`SRS.md`](./SRS.md) (`v2.21.0`), [`PROJECT_PLAN.md`](./PROJECT_PLAN.md) & [`README.md`](./README.md).
+
+---
+
+## [v0.32.0] - 2026-12-30 — Lấp Đầy Các Điểm Còn Thiếu Của Phân Hệ 6 (`FR-14`..`FR-19` & `FR-18B`)
+
+### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #35)
+- Hoàn thiện các chi tiết chuyên sâu còn thiếu sau bản v0.31.0 để khớp trọn vẹn đặc tả `FR-14`..`FR-19` và `FR-18B` (gồm chọn ngôn ngữ code đồng bộ IDE, phân tích từng câu, `@Tool` 3 bước có phân tích Big-O tĩnh, `aiExplanation` Hybrid, nút làm thử đề công khai, 1-click `flashcards/sync`, xem lại transcript/scorecard lịch sử và đồng bộ bảng tổng hợp `PROJECT_PLAN.md`).
+
+### ✨ Các thành phần thêm mới & cập nhật (Added / Changed)
+1. **Backend `interview-service`:**
+   - Thêm `QuestionAnalysisDto`, `FlashcardSyncResponseDto` và trường `scorecard` vào `InterviewSessionDto` tại [`InterviewModels.java`](../backend/interview-service/src/main/java/com/study/fullstack/interview/model/InterviewModels.java).
+   - Nâng cấp [`DefaultInterviewClientsConfig.java`](../backend/interview-service/src/main/java/com/study/fullstack/interview/client/DefaultInterviewClientsConfig.java) gọi HTTP thật sang `:8081`/`:8082`/`:8083` kèm fallback an toàn.
+   - Nâng cấp [`InterviewLlmGateway.java`](../backend/interview-service/src/main/java/com/study/fullstack/interview/service/InterviewLlmGateway.java): truyền lịch sử đa lượt (8 lượt gần nhất) vào LLM, phân tích tĩnh Big-O/patterns (`O(n^2)`, `Map/Set`, `FOR UPDATE`, `AbortController`) khi review code IDE, và thêm `generateCareerFitExplanation` (`FR-18B` Hybrid).
+   - Nâng cấp [`CareerFitAssessmentEngine.java`](../backend/interview-service/src/main/java/com/study/fullstack/interview/service/CareerFitAssessmentEngine.java), [`InterviewOrchestrationService.java`](../backend/interview-service/src/main/java/com/study/fullstack/interview/service/InterviewOrchestrationService.java) và [`InterviewRestController.java`](../backend/interview-service/src/main/java/com/study/fullstack/interview/controller/InterviewRestController.java): sinh `questionAnalyses`, ghi đủ 3 tool (`read_workspace_files`, `execute_code_with_judge0`, `retrieve_kb_context`), trả `scorecard` khi `GET /sessions/{id}` (`FR-19`) và thêm `POST /sessions/{id}/flashcards/sync` (`FR-18`).
+2. **Frontend `FR-14`, `FR-18`, `FR-18B`, `FR-19`:**
+   - Thêm chọn **Ngôn ngữ lập trình** đồng bộ Web IDE trong [`InterviewPanel.tsx`](../frontend/src/components/InterviewPanel.tsx), hiển thị **Phân tích từng câu trả lời**, nối nút 1-click **Thêm câu yếu vào Flashcards SM-2** gọi `POST /flashcards/sync` và nút **Làm thử đề công khai** (`linkedChallengeBankId`).
+   - Nâng cấp [`ProgressView.tsx`](../frontend/src/components/ProgressView.tsx) & [`interviewStudio.css`](../frontend/src/components/interviewStudio.css): nhấn từng dòng lịch sử để **xem lại transcript đầy đủ, phân tích từng câu, citation KB & nút Nghe lại TTS**.
+3. **Kiểm thử & Đồng bộ tài liệu:** Mở rộng [`InterviewOrchestrationAndCareerFitTest.java`](../backend/interview-service/src/test/java/com/study/fullstack/interview/InterviewOrchestrationAndCareerFitTest.java) (test chặn tool thứ 6 trả `429`, `questionAnalyses`, replay `scorecard`, `flashcards/sync`) và đồng bộ [`PROJECT_PLAN.md`](./PROJECT_PLAN.md), [`SRS.md`](./SRS.md), [`README.md`](./README.md).
+
+---
+
+## [v0.31.0] - 2026-12-30 — Hoàn Thiện 100% Phân Hệ 6 (`FR-14`..`FR-19` & `FR-18B`): `interview-service`, Quy Trình Phỏng Vấn Tự Nhiên & 2 Chế Độ Đánh Máy / Giọng Nói
+
+### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #34)
+- Hoàn thiện trọn vẹn **Phân hệ 6 (`FR-14`..`FR-19` & `FR-18B`)**, nâng tổng tiến độ toàn dự án lên **~79%** (Phân hệ 1–6 đều đạt **100%**).
+- Tách rõ **2 chế độ giao tiếp phỏng vấn**: **Đánh máy (`TYPING`)** và **Giọng nói (`VOICE`)** kèm **giọng đọc Nhà tuyển dụng AI** (hỗ trợ 2 nhân vật, Tiếng Việt/Anh, optional OpenAI TTS + fallback `SpeechSynthesis`) và micro nhận diện giọng nói trực tiếp cho ứng viên, theo **quy trình phỏng vấn tự nhiên 6 giai đoạn**.
+
+### ✨ Các thành phần thêm mới & cập nhật (Added / Changed)
+1. **Backend `backend/interview-service` (port `8085` + Unified JVM `:8080`):**
+   - Thêm 5 JPA entities & repositories schema `interview.*` (`interview_sessions`, `interview_messages`, `interview_evaluations`, `company_hiring_profiles`, `user_career_readiness`) + DDL idempotent trong [`docker/postgres/seed_demo.sql`](../docker/postgres/seed_demo.sql) & [`supabase/seed_demo.sql`](../supabase/seed_demo.sql).
+   - Thêm [`InterviewLlmGateway.java`](../backend/interview-service/src/main/java/com/study/fullstack/interview/service/InterviewLlmGateway.java) (bọc `<candidate_answer>`/`<candidate_code>`, hỗ trợ OpenAI Chat/TTS, Gemini & fallback RAG tự nhiên), [`CareerFitAssessmentEngine.java`](../backend/interview-service/src/main/java/com/study/fullstack/interview/service/CareerFitAssessmentEngine.java) (`FR-18B` `OWNER_ONLY`, cô lập `PRIVATE_INVITE`), [`InterviewOrchestrationService.java`](../backend/interview-service/src/main/java/com/study/fullstack/interview/service/InterviewOrchestrationService.java) (SSE Streaming, `maxToolSteps <= 5`) và [`InterviewRestController.java`](../backend/interview-service/src/main/java/com/study/fullstack/interview/controller/InterviewRestController.java).
+   - Nối `@Primary` in-process adapters trong [`FullstackBackendApplication.java`](../backend/src/main/java/com/study/fullstack/FullstackBackendApplication.java), mở route trong [`SecurityConfig.java`](../backend/auth-service/src/main/java/com/study/fullstack/auth/config/SecurityConfig.java).
+2. **Frontend Dual-Mode Interview & `FR-18B` UI:**
+   - Thêm [`useInterviewVoice.ts`](../frontend/src/hooks/useInterviewVoice.ts) (TTS Nhà tuyển dụng + STT micro) & [`interviewStudio.css`](../frontend/src/components/interviewStudio.css).
+   - Nâng cấp [`InterviewPanel.tsx`](../frontend/src/components/InterviewPanel.tsx), [`InterviewPage.tsx`](../frontend/src/pages/InterviewPage.tsx), [`ProgressView.tsx`](../frontend/src/components/ProgressView.tsx), [`ProgressPage.tsx`](../frontend/src/pages/ProgressPage.tsx), [`apiClient.ts`](../frontend/src/services/apiClient.ts), [`api.ts`](../frontend/src/types/api.ts) và [`App.tsx`](../frontend/src/App.tsx).
+3. **Kiểm thử:** Thêm [`InterviewOrchestrationAndCareerFitTest.java`](../backend/interview-service/src/test/java/com/study/fullstack/interview/InterviewOrchestrationAndCareerFitTest.java) & mở rộng [`UnifiedBackendIntegrationTest.java`](../backend/src/test/java/com/study/fullstack/UnifiedBackendIntegrationTest.java).
+
+---
+
 ## [v0.30.0] - 2026-12-30 — Tinh Gọn Phòng Học, Kéo Giãn Danh Sách Bài Học, Bình Luận Cá Nhân (`FR-29`) & Trung Tâm Thông Báo Kiểu Facebook (`FR-30` Demo UI)
 
 ### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #33)

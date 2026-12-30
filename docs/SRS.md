@@ -3,7 +3,7 @@
 | Thuộc tính | Nội dung |
 | :--- | :--- |
 | **Tên dự án** | **Fullstack Study, Lab IDE & AI Mock Interview Platform** |
-| **Phiên bản tài liệu** | `2.19.0` (Cập nhật UX **Phòng học `FR-04B`** kéo giãn độ rộng Sidebar & tinh gọn nút; đổi cột phải **Diễn đàn `FR-29`** sang **Bình luận của cá nhân**; bổ sung Demo UI **Trung tâm Thông báo kiểu Facebook `FR-30`** trên cả 3 cổng `:5173`) |
+| **Phiên bản tài liệu** | `2.21.0` (Chuyển **AI Interview `FR-14`..`FR-19`** sang kiến trúc **Combo 2 Hybrid**: toàn bộ AI chạy **Google Gemini 2.5 Flash + `text-embedding-004`**, giọng nói chạy **Docker `Faster-Whisper` STT + `Piper TTS` + Frontend `MediaRecorder` VAD**) |
 | **Ngày cập nhật** | 2026-12-30 |
 | **Mục tiêu cốt lõi** | Nền tảng toàn diện phục vụ **Ôn tập lý thuyết (`knowledge-base/`)**, **Biên dịch & Thực hành Code trên Web IDE (Judge0)**, **Lab DevOps Terminal tương tác (`xterm.js` + Docker/Sysbox)**, **Phỏng vấn kỹ thuật với AI**, **Ngân hàng Đề Phỏng vấn / AI Screening (`ROLE_RECRUITER`)**, và **Cổng Quản trị Hệ thống (`ROLE_ADMIN`)** trên cùng cổng `5173`, bảo mật bằng **JWT + OAuth2 (Google / GitHub)**. |
 | **Kiến trúc & Công nghệ** | `frontend/` (`:5173`, Unified SPA cho 3 vai trò `ROLE_LEARNER` / `ROLE_RECRUITER` / `ROLE_ADMIN` với `React.lazy` & CSS `.ops-scope`): React 18 + TypeScript + Vite + **`xterm.js`** · Backend: Java 21 + Spring Boot 3.3 + Spring Security 6 (JWT RS256 + OAuth2) + Spring Cloud (Eureka, Config, Gateway, OpenFeign, Resilience4j) + Spring AI + Gradle Multi-Project · **Judge0 CE (Docker `isolate`)** + **DevOps PTY Runner (`docker-java` / `Sysbox` / `hadolint` / `actionlint` / `act`)** · Supabase PostgreSQL (`6 Schemas` + `pgvector`) & Supabase Storage. |
@@ -287,7 +287,13 @@ Vì **Judge0 CE chỉ chạy biên dịch theo từng lượt (`one-shot/batch`)
       When Ứng viên làm bài trong phiên PRIVATE_INVITE của Công ty A
       Then Hệ thống không gợi ý danh sách các công ty khác ở Scorecard và cũng không đưa dữ liệu đề PRIVATE_INVITE vào thuật toán gợi ý công ty của các ứng viên khác
     ```
-- **`FR-19` *(P2)*:** Lịch sử phiên phỏng vấn & chế độ **Voice Mode (STT/TTS)**.
+- **`FR-19` *(P2 — Đã hoàn thiện)*:** **Lịch sử phiên phỏng vấn & 2 chế độ Giao tiếp (Đánh máy / Giọng nói):**
+  - **Quy trình phỏng vấn tự nhiên 6 giai đoạn:** `GREETING_INTRO` (Chào hỏi & Giới thiệu bản thân) → `CAREER_GOALS` (Mục tiêu & Động lực) → `CORE_TECHNICAL` (Chuyên môn gắn RAG Citation) → `LIVE_CODING_DESIGN` (Thực hành Web IDE / Thiết kế hệ thống) → `CANDIDATE_QA` (Ứng viên đặt câu hỏi ngược lại) → `WRAP_UP_SCORECARD` (Tổng kết & Bảng điểm).
+  - **Chế độ Phỏng vấn đánh máy (`TYPING`):** Khung hội thoại SSE Streaming, gợi ý, chuyển bước chủ động và tích hợp trực tiếp `@Tool` Judge0.
+  - **Chế độ Phỏng vấn bằng giọng nói (`VOICE` — Combo 2):**
+    - **Thu âm & STT ổn định:** Frontend dùng `MediaRecorder` + Web Audio RMS **VAD** (hiển thị thước mức âm micro trực tiếp, tự dừng sau ~1.8s im lặng), gửi tệp âm thanh lên `POST /api/v1/interviews/voice/stt` → container Docker **`Faster-Whisper` (`Systran/faster-whisper-small`, CPU `int8`, cổng `8000`)**; hỗ trợ chuyển nhanh về nhận diện trình duyệt khi chưa bật Docker.
+    - **Giọng Nhà tuyển dụng (TTS):** Backend gọi container Docker **`Piper TTS` (`vi_VN-vais1000-medium` / `en_US-lessac-medium`, cổng `8002`, `audio/wav`)** qua `POST /api/v1/interviews/voice/tts`, fallback sang OpenAI TTS hoặc Web Speech `SpeechSynthesis`.
+    - **Toàn bộ tác vụ AI (không cần Ollama local):** Chat hội thoại 6 bước, chấm Rubric/tự luận JSON mode (`temperature = 0.15`), review code IDE, giải thích `FR-18B` và embeddings ngữ nghĩa (`text-embedding-004`) đều chạy bằng **Google Gemini 2.5 Flash (`GEMINI_API_KEY`)**, kèm `GET /api/v1/interviews/voice/status` hiển thị trạng thái kết nối trực tiếp trên giao diện.
 
 ---
 
@@ -749,7 +755,7 @@ sequenceDiagram
 | **Web IDE, Monaco, Judge0 & SQL/Linux Sandbox** | `FR-07`..`FR-10B` | **`P0`** *(PTY: `P2`)* | Monaco IntelliSense thật, SQL chạy H2 PG trong RAM, JS/TS Web Worker không tốn server. | Judge0 Docker vướng cgroups trên WSL2; Sysbox PTY nặng hạ tầng & phức tạp bảo mật (nên giữ `P2`). |
 | **Hạ tầng Spring Cloud, Gateway & CI/CD** | `FR-25` | **`P0`** *(CD/RL: `P1`)* | Schema-per-Service rõ ràng, Gateway strip `X-User-*`, có chế độ chạy gộp 1 JVM `bootRun`. | Nhiều module nặng RAM khi dev local; Redis Rate Limit và CD cloud chưa chạy thật. |
 | **Tiến độ, Quiz, Ghi chú & Flashcards SM-2** | `FR-11`..`FR-13` | **`P1`** | Khép kín chu trình học tập và nhắc ôn dài hạn theo đường cong quên. | Backend hiện lưu `ConcurrentHashMap` (mất dữ liệu khi restart, chưa tách theo `X-User-Id`). |
-| **Phỏng vấn AI (`RAG` + `@Tool`) & `FR-18B`** | `FR-14`..`FR-19` | **`P1`** *(Voice: `P2`)* | Tạo khác biệt lớn nhất: AI chấm code thật qua Judge0, trích dẫn KB, định vị Level riêng tư (`OWNER_ONLY`). | Chưa dựng `interview-service`; tốn token LLM, rủi ro prompt injection; Voice STT/TTS không thiết yếu (`P2`). |
+| **Phỏng vấn AI (`RAG` + `@Tool` + `Voice`) & `FR-18B`** | `FR-14`..`FR-19` | **`P1`** *(Voice: `P2`)* | Đã hoàn thành **100%**: `interview-service` (`:8085` + Unified `:8080`), 6 bước tự nhiên, 2 chế độ Đánh máy & Giọng nói (TTS/STT), SSE multi-turn, `@Tool` 3 bước `maxToolSteps<=5` + phân tích Big-O, `questionAnalyses`, `flashcards/sync`, xem lại lịch sử & `FR-18B` Hybrid (`OWNER_ONLY`). | Khi chưa cấu hình `OPENAI_API_KEY`/`GEMINI_API_KEY` sẽ chạy bộ RAG nội bộ & giọng trình duyệt `SpeechSynthesis`. |
 | **Cổng Quản trị CMS (`frontend/src/admin/`)** | `FR-26`..`FR-28` | **`P1`** | Gộp `:5173` tải lười, nguồn kép `KB_SYNC`/`ADMIN_MANAGED` chống ghi đè, 2 tab duyệt tách bạch. | Chưa nối `/api/v1/admin/**` và bảng `auth.admin_audit_logs` thật; đòi hỏi kiểm tra `@PreAuthorize` chặt. |
 | **Video Media & Streaming Metadata** | `FR-24` | **`P2`** | Có sẵn khung chờ Video, dễ gắn YouTube/HLS nâng trải nghiệm học. | Backend đang lưu RAM; tự host video tốn băng thông lớn hơn nhúng ngoài. |
 | **Ngân hàng Đề Doanh nghiệp & AI Screening** | `FR-20`..`FR-23` | **`P2`** | Mô hình 3 kênh bảo vệ đề riêng tư, Recruiter Portal đã có Demo UI 5 trang. | Khó *cold-start* B2B (cần công ty thật tham gia); yêu cầu lọc DTO chống lộ đề cực chặt. |
