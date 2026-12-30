@@ -311,3 +311,184 @@ export interface SkillRadarSummaryDto {
   tracks: SkillRadarTrackDto[];
 }
 
+export type InterviewCommunicationMode = 'TYPING' | 'VOICE';
+export type InterviewLanguageCode = 'vi' | 'en';
+export type InterviewerPersonaId = 'RECRUITER_FEMALE' | 'TECH_LEAD_MALE';
+export type InterviewPhaseId =
+  | 'GREETING_INTRO'
+  | 'CAREER_GOALS'
+  | 'CORE_TECHNICAL'
+  | 'LIVE_CODING_DESIGN'
+  | 'CANDIDATE_QA'
+  | 'WRAP_UP_SCORECARD';
+
+export interface InterviewMessageDto {
+  id: string;
+  turnOrder: number;
+  role: 'assistant' | 'user' | 'tool';
+  phase: InterviewPhaseId;
+  inputChannel: string;
+  content: string;
+  citationSlug?: string | null;
+  citationLabel?: string | null;
+  createdAt: string;
+}
+
+export interface InterviewSessionDto {
+  sessionId: string;
+  title: string;
+  trackSlug: string;
+  targetRole: string;
+  targetLevel: string;
+  mode: string;
+  communicationMode: InterviewCommunicationMode;
+  interviewLanguage: InterviewLanguageCode;
+  interviewerPersona: InterviewerPersonaId;
+  programmingLanguage: string;
+  currentPhase: InterviewPhaseId;
+  difficultyLevel: number;
+  toolStepsUsed: number;
+  maxToolSteps: number;
+  tokensUsed: number;
+  tokenBudget: number;
+  tabSwitchCount: number;
+  bankId?: string | null;
+  bankVisibility?: string | null;
+  status: string;
+  overallScore?: number | null;
+  recommendation?: string | null;
+  startedAt: string;
+  finishedAt?: string | null;
+  messages: InterviewMessageDto[];
+  scorecard?: InterviewScorecardDto | null;
+}
+
+export interface InterviewSandboxToolReportDto {
+  statusLabel: string;
+  passedCases: number;
+  totalCases: number;
+  timeMs: number;
+  memoryKb: number;
+  stdout: string;
+  stderr: string;
+}
+
+export interface InterviewTurnResponseDto {
+  sessionId: string;
+  currentPhase: InterviewPhaseId;
+  difficultyLevel: number;
+  toolStepsUsed: number;
+  tokensUsed: number;
+  providerUsed: string;
+  assistantMessage: InterviewMessageDto;
+  judge0Report?: InterviewSandboxToolReportDto | null;
+}
+
+export interface InterviewHistorySummaryDto {
+  id: string;
+  title: string;
+  mode: string;
+  communicationMode: string;
+  level: string;
+  score: number;
+  recommendation: string;
+  estimatedLevel: string;
+  dateLabel: string;
+  status: string;
+}
+
+export interface LevelGapDto {
+  skillArea: string;
+  actualScore: number;
+  targetScore: number;
+  currentBand: string;
+  recommendation: string;
+  lessonSlug: string;
+}
+
+export interface ArchetypeFitDto {
+  id: string;
+  name: string;
+  fitScore: number;
+  tier: string;
+  reason: string;
+}
+
+export interface CompanyFitDto {
+  profileId: string;
+  companyName: string;
+  positionTitle: string;
+  targetLevel: string;
+  fitScore: number;
+  tier: string;
+  matchedStack: string;
+  linkedChallengeBankId?: string | null;
+  reason: string;
+}
+
+export interface CareerFitAssessmentDto {
+  estimatedLevel: string;
+  levelConfidence: number;
+  targetLevel: string;
+  targetComparison: string;
+  companyFitHidden: boolean;
+  privacyNote: string;
+  levelGaps: LevelGapDto[];
+  archetypeFits: ArchetypeFitDto[];
+  companyFits: CompanyFitDto[];
+  aiExplanation: string;
+}
+
+export interface QuestionAnalysisDto {
+  turnNumber: number;
+  phase: string;
+  questionPrompt: string;
+  candidateSummary: string;
+  score: number;
+  maxScore: number;
+  strength: string;
+  improvement: string;
+}
+
+export interface InterviewScorecardDto {
+  sessionId: string;
+  overallScore: number;
+  recommendation: string;
+  rubric: Array<{ name: string; score: number; maxScore: number; comment: string }>;
+  knowledgeGaps: Array<{ topic: string; advice: string; lessonSlug: string }>;
+  weakFlashcards: FlashcardDto[];
+  questionAnalyses?: QuestionAnalysisDto[];
+  careerFit: CareerFitAssessmentDto;
+  completedAt: string;
+}
+
+export interface CareerReadinessDto {
+  estimatedLevel: string;
+  levelConfidence: number;
+  weightedScore: number;
+  evaluatedSessions: number;
+  targetComparison: string;
+  levelGaps: LevelGapDto[];
+  archetypeFits: ArchetypeFitDto[];
+  companyFits: CompanyFitDto[];
+  aiExplanation: string;
+  updatedAt: string;
+}
+
+export interface VoiceSttResponseDto {
+  text: string;
+  engine: string;
+  language: string;
+  latencyMs: number;
+}
+
+export interface LocalAiStatusDto {
+  activeProvider: string;
+  geminiConfigured: boolean;
+  geminiChatModel: string;
+  geminiEmbeddingModel: string;
+  whisperReady: boolean;
+  whisperModel: string;
+  piperReady: boolean;
+}
+

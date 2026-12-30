@@ -54,6 +54,8 @@ interface InterviewPageProps {
   onClearActivePack: () => void;
   onRunJudge0: () => Promise<Judge0RunReport>;
   onOpenKbLesson: (lessonSlug: string) => void;
+  onOpenCourses?: () => void;
+  onOpenChallengeBank?: (bankId: string) => void;
   onAddFlashcards: (cards: FlashcardDto[]) => void;
   onApplyToCompany: (
     pack: QuestionBankPack,
@@ -67,6 +69,7 @@ interface InterviewPageProps {
     score: number;
     recommendation: string;
   }) => void;
+  onInterviewCompleted?: () => void;
   onSelectFile: (filePath: string) => void;
   onCreateFile: (fileName: string) => void;
   onDeleteFile?: (filePath: string) => void;
@@ -116,9 +119,12 @@ export function InterviewPage({
   onClearActivePack,
   onRunJudge0,
   onOpenKbLesson,
+  onOpenCourses,
+  onOpenChallengeBank,
   onAddFlashcards,
   onApplyToCompany,
   onRecordHistory,
+  onInterviewCompleted,
   onSelectFile,
   onCreateFile,
   onDeleteFile,
@@ -142,13 +148,21 @@ export function InterviewPage({
         <InterviewPanel
           tracks={tracks}
           activePack={activePack}
+          sandboxId={sandboxId}
+          files={files}
+          activeFile={activeFile}
+          judge0LanguageId={judge0LanguageId}
           onClearActivePack={onClearActivePack}
           onRunJudge0={onRunJudge0}
           lastJudge0Report={lastJudge0Report}
           onOpenKbLesson={onOpenKbLesson}
+          onOpenCourses={onOpenCourses}
+          onOpenChallengeBank={onOpenChallengeBank}
+          onChangeLanguage={onChangeLanguage}
           onAddFlashcards={onAddFlashcards}
           onApplyToCompany={onApplyToCompany}
           onRecordHistory={onRecordHistory}
+          onInterviewCompleted={onInterviewCompleted}
         />
       }
       rightPane={

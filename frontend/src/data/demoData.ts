@@ -21,7 +21,12 @@ export interface Judge0RunReport {
 }
 
 export type BankVisibility = 'PUBLIC_CHALLENGE' | 'COMMUNITY_PACK' | 'PRIVATE_INVITE';
-export type InterviewModeKind = 'THEORY_QA' | 'LIVE_CODING' | 'SYSTEM_DESIGN' | 'MIXED_FULL_LOOP';
+export type InterviewModeKind =
+  | 'THEORY_QA'
+  | 'LIVE_CODING'
+  | 'SYSTEM_DESIGN'
+  | 'BEHAVIORAL_AGILE'
+  | 'MIXED_FULL_LOOP';
 export type TargetLevelKind = 'Fresher' | 'Junior' | 'Middle' | 'Senior';
 export type HrStageKind = 'Đã nộp' | 'Danh sách ngắn' | 'Mời vòng Tech Lead' | 'Từ chối';
 export type StudyCourseCategory = 'ROLE' | 'LANGUAGE' | 'COMPANY';

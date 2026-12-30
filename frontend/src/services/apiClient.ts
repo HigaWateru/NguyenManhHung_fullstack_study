@@ -8,11 +8,21 @@ import type {
 import { STUDY_COURSES } from '../data/demoData';
 import type {
   BatchTestCaseInputDto,
+  CareerReadinessDto,
   CourseDetailDto,
   CourseSummaryDto,
   ExerciseVerificationRuleDto,
   FlashcardDto,
+  InterviewCommunicationMode,
+  InterviewHistorySummaryDto,
+  InterviewLanguageCode,
+  InterviewScorecardDto,
+  InterviewSessionDto,
+  InterviewTurnResponseDto,
+  InterviewerPersonaId,
+  LocalAiStatusDto,
   Judge0BatchRunResponseDto,
+  VoiceSttResponseDto,
   Judge0RunResponseDto,
   KnowledgeSearchMode,
   KnowledgeSearchResponseDto,
@@ -40,6 +50,7 @@ const CONTENT_BASE = import.meta.env.VITE_CONTENT_API_URL || 'http://localhost:8
 const SANDBOX_BASE = import.meta.env.VITE_SANDBOX_API_URL || 'http://localhost:8082/api/v1';
 const PROGRESS_BASE = import.meta.env.VITE_PROGRESS_API_URL || 'http://localhost:8083/api/v1';
 const MEDIA_BASE = import.meta.env.VITE_MEDIA_API_URL || 'http://localhost:8084/api/v1';
+const INTERVIEW_BASE = import.meta.env.VITE_INTERVIEW_API_URL || 'http://localhost:8085/api/v1';
 
 export function getSandboxWebSocketUrl(sandboxId: string): string {
   const wsOrigin = GATEWAY_ORIGIN.replace(/^http/i, 'ws');
@@ -1691,6 +1702,317 @@ export const apiClient = {
         totalChunksIndexed: Object.keys(FALLBACK_LESSONS).length,
         hits,
       };
+    }
+  },
+
+  async startInterviewSession(payload: {
+    title?: string;
+    trackSlug: string;
+    targetRole: string;
+    targetLevel: string;
+    mode: string;
+    communicationMode: InterviewCommunicationMode;
+    interviewLanguage: InterviewLanguageCode;
+    interviewerPersona: InterviewerPersonaId;
+    programmingLanguage: string;
+    sandboxId?: string | null;
+    bankId?: string | null;
+    bankVisibility?: string | null;
+    initialQuestion?: string | null;
+    lessonSlug?: string | null;
+    citationLabel?: string | null;
+  }): Promise<InterviewSessionDto | null> {
+    try {
+      const { data } = await fetchWithGatewayFallback<InterviewSessionDto>(
+        '/interviews/sessions',
+        INTERVIEW_BASE,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        }
+      );
+      return data;
+    } catch {
+      return null;
+    }
+  },
+
+  async fetchInterviewHistory(): Promise<InterviewHistorySummaryDto[] | null> {
+    try {
+      const { data } = await fetchWithGatewayFallback<InterviewHistorySummaryDto[]>(
+        '/interviews/sessions',
+        INTERVIEW_BASE
+      );
+      return data;
+    } catch {
+      return null;
+    }
+  },
+
+  async fetchInterviewSessionDetail(sessionId: string): Promise<InterviewSessionDto | null> {
+    try {
+      const { data } = await fetchWithGatewayFallback<InterviewSessionDto>(
+        `/interviews/sessions/${encodeURIComponent(sessionId)}`,
+        INTERVIEW_BASE
+      );
+      return data;
+    } catch {
+      return null;
+    }
+  },
+
+  async syncInterviewFlashcards(
+    sessionId: string
+  ): Promise<{ sessionId: string; syncedCount: number } | null> {
+    try {
+      const { data } = await fetchWithGatewayFallback<{
+        sessionId: string;
+        syncedCount: number;
+      }>(
+        `/interviews/sessions/${encodeURIComponent(sessionId)}/flashcards/sync`,
+        INTERVIEW_BASE,
+        { method: 'POST' }
+      );
+      return data;
+    } catch {
+      return null;
+    }
+  },
+
+  async sendInterviewMessageStream(
+    sessionId: string,
+    payload: {
+      content: string;
+      inputChannel: InterviewCommunicationMode;
+      codeSnapshot?: string | null;
+      tabSwitchCount?: number;
+    },
+    callbacks: {
+      onMeta?: (meta: { currentPhase?: string; difficultyLevel?: number; providerUsed?: string }) => void;
+      onToken?: (chunk: string) => void;
+      onDone?: (turn: InterviewTurnResponseDto) => void;
+    }
+  ): Promise<InterviewTurnResponseDto | null> {
+    try {
+      const res = await fetch(
+        `${GATEWAY_BASE}/interviews/sessions/${encodeURIComponent(sessionId)}/messages/stream`,
+        buildAuthInit({
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+          body: JSON.stringify(payload),
+        })
+      );
+      if (!res.ok || !res.body) {
+        throw new Error(`SSE HTTP ${res.status}`);
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let buffer = '';
+      let finalTurn: InterviewTurnResponseDto | null = null;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const events = buffer.split('\n\n');
+        buffer = events.pop() || '';
+        for (const rawEvent of events) {
+          let eventName = 'message';
+          const dataLines: string[] = [];
+          for (const line of rawEvent.split('\n')) {
+            if (line.startsWith('event:')) {
+              eventName = line.slice(6).trim();
+            } else if (line.startsWith('data:')) {
+              dataLines.push(line.slice(5).trim());
+            }
+          }
+          if (dataLines.length === 0) continue;
+          const dataStr = dataLines.join('\n');
+          try {
+            const parsed = JSON.parse(dataStr);
+            if (eventName === 'meta') {
+              callbacks.onMeta?.(parsed);
+            } else if (eventName === 'token' && typeof parsed.text === 'string') {
+              callbacks.onToken?.(parsed.text);
+            } else if (eventName === 'done') {
+              finalTurn = parsed as InterviewTurnResponseDto;
+              callbacks.onDone?.(finalTurn);
+            }
+          } catch {
+            // ignore malformed event chunks
+          }
+        }
+      }
+      return finalTurn;
+    } catch {
+      // Fallback to non-streaming endpoint if SSE proxy buffers or fails
+      try {
+        const { data } = await fetchWithGatewayFallback<InterviewTurnResponseDto>(
+          `/interviews/sessions/${encodeURIComponent(sessionId)}/messages`,
+          INTERVIEW_BASE,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          }
+        );
+        callbacks.onDone?.(data);
+        return data;
+      } catch {
+        return null;
+      }
+    }
+  },
+
+  async advanceInterviewPhase(sessionId: string): Promise<InterviewTurnResponseDto | null> {
+    try {
+      const { data } = await fetchWithGatewayFallback<InterviewTurnResponseDto>(
+        `/interviews/sessions/${encodeURIComponent(sessionId)}/advance-phase`,
+        INTERVIEW_BASE,
+        { method: 'POST' }
+      );
+      return data;
+    } catch {
+      return null;
+    }
+  },
+
+  async requestInterviewHint(sessionId: string): Promise<InterviewTurnResponseDto | null> {
+    try {
+      const { data } = await fetchWithGatewayFallback<InterviewTurnResponseDto>(
+        `/interviews/sessions/${encodeURIComponent(sessionId)}/hint`,
+        INTERVIEW_BASE,
+        { method: 'POST' }
+      );
+      return data;
+    } catch {
+      return null;
+    }
+  },
+
+  async reviewInterviewIdeCode(
+    sessionId: string,
+    payload: {
+      sandboxId?: string | null;
+      languageId?: number;
+      activeFile?: string;
+      files?: Record<string, string>;
+      stdin?: string;
+      expectedOutput?: string;
+    }
+  ): Promise<InterviewTurnResponseDto | null> {
+    try {
+      const { data } = await fetchWithGatewayFallback<InterviewTurnResponseDto>(
+        `/interviews/sessions/${encodeURIComponent(sessionId)}/tools/review-code`,
+        INTERVIEW_BASE,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        }
+      );
+      return data;
+    } catch {
+      return null;
+    }
+  },
+
+  async finishInterviewSession(
+    sessionId: string,
+    payload: {
+      tabSwitchCount?: number;
+      judge0PassedCases?: number;
+      judge0TotalCases?: number;
+      judge0TimeMs?: number;
+      judge0MemoryKb?: number;
+      judge0StatusLabel?: string;
+    }
+  ): Promise<InterviewScorecardDto | null> {
+    try {
+      const { data } = await fetchWithGatewayFallback<InterviewScorecardDto>(
+        `/interviews/sessions/${encodeURIComponent(sessionId)}/finish`,
+        INTERVIEW_BASE,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        }
+      );
+      return data;
+    } catch {
+      return null;
+    }
+  },
+
+  async fetchCareerReadiness(): Promise<CareerReadinessDto | null> {
+    try {
+      const { data } = await fetchWithGatewayFallback<CareerReadinessDto>(
+        '/users/me/career-fit',
+        INTERVIEW_BASE
+      );
+      return data;
+    } catch {
+      return null;
+    }
+  },
+
+  async fetchLocalAiStatus(): Promise<LocalAiStatusDto | null> {
+    try {
+      const { data } = await fetchWithGatewayFallback<LocalAiStatusDto>(
+        '/interviews/voice/status',
+        INTERVIEW_BASE
+      );
+      return data;
+    } catch {
+      return null;
+    }
+  },
+
+  async transcribeCandidateVoice(
+    audioBlob: Blob,
+    language: InterviewLanguageCode
+  ): Promise<VoiceSttResponseDto | null> {
+    try {
+      const form = new FormData();
+      form.append('audio', audioBlob, 'recording.webm');
+      form.append('language', language);
+      const res = await fetch(
+        `${GATEWAY_BASE}/interviews/voice/stt`,
+        buildAuthInit({
+          method: 'POST',
+          body: form,
+        })
+      );
+      if (!res.ok) {
+        return null;
+      }
+      return (await res.json()) as VoiceSttResponseDto;
+    } catch {
+      return null;
+    }
+  },
+
+  async synthesizeRecruiterVoice(
+    text: string,
+    persona: InterviewerPersonaId,
+    language: InterviewLanguageCode
+  ): Promise<Blob | null> {
+    try {
+      const res = await fetch(
+        `${GATEWAY_BASE}/interviews/voice/tts`,
+        buildAuthInit({
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text, persona, language }),
+        })
+      );
+      if (res.status === 200) {
+        return await res.blob();
+      }
+      return null;
+    } catch {
+      return null;
     }
   },
 };

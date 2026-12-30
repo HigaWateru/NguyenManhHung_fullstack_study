@@ -50,6 +50,7 @@ import { apiClient, FALLBACK_LESSONS } from './services/apiClient';
 import { authService } from './services/authService';
 import './styles.css';
 import type {
+  CareerReadinessDto,
   FlashcardDto,
   LessonDetailDto,
   StudyNoteDto,
@@ -165,6 +166,7 @@ export function App() {
   const [interviewHistory, setInterviewHistory] = useState<InterviewHistoryItem[]>(
     INITIAL_INTERVIEW_HISTORY
   );
+  const [careerReadiness, setCareerReadiness] = useState<CareerReadinessDto | null>(null);
 
   // Reusable hooks for Theme, Split-Pane resizing & Web IDE Workspace
   const { theme, toggleTheme } = useTheme();
@@ -175,9 +177,11 @@ export function App() {
   studyCoursesRef.current = studyCourses;
 
   const refreshProgressAndRadar = useCallback(async () => {
-    const [fc, radar] = await Promise.all([
+    const [fc, radar, readiness, history] = await Promise.all([
       apiClient.fetchFlashcards(),
       apiClient.fetchSkillRadar(),
+      apiClient.fetchCareerReadiness(),
+      apiClient.fetchInterviewHistory(),
     ]);
     setFlashcards(fc);
     if (radar && radar.tracks.length > 0) {
@@ -186,6 +190,22 @@ export function App() {
         passedExercisesCount: radar.passedExercisesCount,
         dueFlashcardsCount: radar.dueFlashcardsCount,
       });
+    }
+    if (readiness) {
+      setCareerReadiness(readiness);
+    }
+    if (history && history.length > 0) {
+      setInterviewHistory(
+        history.map((h) => ({
+          id: h.id,
+          title: h.title,
+          mode: `${h.mode} · ${h.communicationMode === 'VOICE' ? 'Giọng nói' : 'Đánh máy'}`,
+          level: h.level as InterviewHistoryItem['level'],
+          score: h.score,
+          recommendation: h.recommendation as InterviewHistoryItem['recommendation'],
+          dateLabel: h.dateLabel,
+        }))
+      );
     }
   }, []);
 
@@ -417,6 +437,15 @@ export function App() {
     setActiveBankPack(pack);
     ide.loadQuestionPack(pack);
     setActiveView('interview');
+  }
+
+  function handleOpenChallengeBank(bankId: string) {
+    const matched = questionBanks.find((p) => p.id === bankId);
+    if (matched) {
+      handleStartQuestionPack(matched);
+      return;
+    }
+    setActiveView('banks');
   }
 
   async function handleSyncKnowledgeBase() {
@@ -796,6 +825,8 @@ export function App() {
           onClearActivePack={() => setActiveBankPack(null)}
           onRunJudge0={() => ide.runJudge0Execution(ideRunContext)}
           onOpenKbLesson={handleOpenKbFromOutside}
+          onOpenCourses={() => setActiveView('courses')}
+          onOpenChallengeBank={handleOpenChallengeBank}
           onAddFlashcards={(cards) => {
             setFlashcards((prev) => [...cards, ...prev]);
             void Promise.all(
@@ -806,6 +837,7 @@ export function App() {
           }}
           onApplyToCompany={handleApplyToCompany}
           onRecordHistory={handleRecordInterviewHistory}
+          onInterviewCompleted={() => void refreshProgressAndRadar()}
           onSelectFile={ide.setActiveFile}
           onCreateFile={ide.createFile}
           onDeleteFile={(path) => void ide.deleteFile(path)}
@@ -894,10 +926,13 @@ export function App() {
           skillStats={skillStats}
           flashcards={flashcards}
           interviewHistory={interviewHistory}
+          careerReadiness={careerReadiness}
           passedExercisesCount={progressSummary.passedExercisesCount}
           dueFlashcardsCount={progressSummary.dueFlashcardsCount}
           onRateFlashcard={handleRateFlashcard}
           onOpenKbLesson={handleOpenKbFromOutside}
+          onStartInterview={() => setActiveView('interview')}
+          onOpenChallengeBank={handleOpenChallengeBank}
         />
       )}
 
