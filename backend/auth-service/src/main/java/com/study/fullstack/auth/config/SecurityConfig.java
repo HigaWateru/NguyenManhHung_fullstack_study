@@ -151,7 +151,9 @@ public class SecurityConfig {
                                 "/api/v1/media/**",
                                 "/api/v1/users/me/progress/**",
                                 "/api/v1/users/me/notes/**",
-                                "/api/v1/users/me/review-queue/**"
+                                "/api/v1/users/me/review-queue/**",
+                                "/api/v1/users/me/career-fit",
+                                "/api/v1/interviews/**"
                         ).permitAll()
                         .anyRequest().authenticated()
                 )

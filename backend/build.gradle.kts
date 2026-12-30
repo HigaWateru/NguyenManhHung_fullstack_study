@@ -49,6 +49,7 @@ dependencies {
     implementation(project(":sandbox-service"))
     implementation(project(":progress-service"))
     implementation(project(":media-service"))
+    implementation(project(":interview-service"))
     implementation(libs.spring.boot.starter.web)
     implementation(libs.spring.boot.starter.data.jpa)
     implementation(libs.spring.boot.starter.data.redis)
@@ -92,7 +93,21 @@ val runtimeEnvKeys = setOf(
     "REDIS_HOST",
     "REDIS_PORT",
     "AUTH_RATE_LIMIT_REDIS_ENABLED",
-    "KB_GITHUB_WEBHOOK_SECRET"
+    "KB_GITHUB_WEBHOOK_SECRET",
+    "AI_PROVIDER",
+    "GEMINI_API_KEY",
+    "GEMINI_CHAT_MODEL",
+    "GEMINI_EMBEDDING_MODEL",
+    "WHISPER_STT_BASE_URL",
+    "WHISPER_STT_MODEL",
+    "PIPER_TTS_BASE_URL",
+    "PIPER_TTS_VOICE_VI",
+    "PIPER_TTS_VOICE_EN",
+    "OPENAI_API_KEY",
+    "OPENAI_CHAT_MODEL",
+    "OPENAI_EMBEDDING_MODEL",
+    "AI_MAX_TOKENS_PER_SESSION",
+    "AI_MAX_TOOL_STEPS"
 )
 
 allprojects {
@@ -126,7 +141,8 @@ val aggregatedServiceNames = setOf(
     "content-service",
     "sandbox-service",
     "progress-service",
-    "media-service"
+    "media-service",
+    "interview-service"
 )
 
 subprojects {

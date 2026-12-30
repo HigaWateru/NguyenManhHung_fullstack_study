@@ -9,5 +9,6 @@ include(
     "content-service",
     "sandbox-service",
     "progress-service",
-    "media-service"
+    "media-service",
+    "interview-service"
 )

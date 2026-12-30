@@ -254,6 +254,58 @@ class UnifiedBackendIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.lessonSlug").value("spring-boot-microservices"));
 
+        // 4B. FR-14..FR-19 & FR-18B: AI Interview module in unified JVM
+        MvcResult interviewStart = mockMvc.perform(post("/api/v1/interviews/sessions")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "trackSlug", "2-backend",
+                                "targetRole", "Backend Java Engineer",
+                                "targetLevel", "Middle",
+                                "mode", "MIXED_FULL_LOOP",
+                                "communicationMode", "VOICE",
+                                "interviewLanguage", "vi",
+                                "interviewerPersona", "RECRUITER_FEMALE"
+                        ))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.currentPhase").value("GREETING_INTRO"))
+                .andReturn();
+        String interviewSessionId = objectMapper.readTree(interviewStart.getResponse().getContentAsString())
+                .get("sessionId").asText();
+
+        mockMvc.perform(post("/api/v1/interviews/sessions/" + interviewSessionId + "/messages")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "content", "Xin chào chị, em là Minh Anh, hiện làm việc với Java Spring Boot và React.",
+                                "inputChannel", "VOICE"
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.currentPhase").value("CAREER_GOALS"));
+
+        mockMvc.perform(post("/api/v1/interviews/sessions/" + interviewSessionId + "/finish")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.questionAnalyses", hasSize(greaterThan(0))))
+                .andExpect(jsonPath("$.careerFit.estimatedLevel").isNotEmpty());
+
+        mockMvc.perform(get("/api/v1/interviews/sessions/" + interviewSessionId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.scorecard.overallScore").value(greaterThan(0)));
+
+        mockMvc.perform(post("/api/v1/interviews/sessions/" + interviewSessionId + "/flashcards/sync")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.syncedCount").value(greaterThan(0)));
+
+        mockMvc.perform(get("/api/v1/users/me/career-fit")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.evaluatedSessions").value(greaterThan(0)));
+
         // 5. FR-25 Observability: Actuator health & Prometheus scrape endpoint
         mockMvc.perform(get("/actuator/health"))
                 .andExpect(status().isOk())
