@@ -1,13 +1,13 @@
 # Sơ Đồ Trực Quan & Đồ Thị Phụ Thuộc Dự Án (`Project Schema — Graphify`)
 
-Tài liệu này tổng hợp sơ đồ kiến trúc, đồ thị phụ thuộc mã nguồn (trích xuất trực tiếp từ **Graphify Code Graph** của repository `HigaWateru/NguyenManhHung_fullstack_study` tại commit `d52438f`) và lược đồ cơ sở dữ liệu 6 schemas trên PostgreSQL / Supabase.
+Tài liệu này tổng hợp sơ đồ kiến trúc, đồ thị phụ thuộc mã nguồn (trích xuất trực tiếp từ **Graphify Code Graph** của repository `HigaWateru/NguyenManhHung_fullstack_study` tại commit `c183bad`, kèm cập nhật **Phân hệ 5 `FR-11`..`FR-13`** ngay sau đó) và lược đồ cơ sở dữ liệu 6 schemas trên PostgreSQL / Supabase.
 
-| Chỉ số Graphify (`d52438f`) | Giá trị |
+| Chỉ số Graphify (`c183bad`) | Giá trị |
 | :--- | :--- |
-| **Tổng số Node (tệp, lớp, hàm, cấu trúc)** | `1,639` |
-| **Tổng số Cạnh phụ thuộc (Edges)** | `3,766` |
-| **Cụm cộng đồng mã nguồn (Communities)** | `88` |
-| **Thời điểm đồng bộ với `HEAD`** | Khớp `d52438f` (`main`) |
+| **Tổng số Node (tệp, lớp, hàm, cấu trúc)** | `2,187` |
+| **Tổng số Cạnh phụ thuộc (Edges)** | `5,344` |
+| **Cụm cộng đồng mã nguồn (Communities)** | `102` |
+| **Thời điểm đồng bộ với `HEAD`** | `c183bad` (`main`) + bổ sung `progress-service` JPA/SM-2 (`FR-11`..`FR-13`) |
 
 ---
 
@@ -25,14 +25,14 @@ flowchart TB
     subgraph CP["Spring Cloud Control Plane"]
         Eureka["discovery-service (:8761)\nNetflix Eureka Registry"]
         Config["config-server (:8888)\nCentralized Config (@RefreshScope)"]
-        Gateway["gateway-service (:8080)\nJwtGatewayGlobalFilter (JWKS Cache 5m)"]
+        Gateway["gateway-service (:8080)\nJWT RS256 + Rate Limiter 4 tầng + RBAC + Prometheus"]
     end
 
     subgraph MS["Backend Microservices (Java 21 + Spring Boot 3.3)"]
         AuthSvc["auth-service (:8086)\nAuthApplicationService + JwtTokenService + Cloudinary"]
-        ContentSvc["content-service (:8081)\nContentRestController + ContentCatalogService"]
-        SandboxSvc["sandbox-service (:8082)\nSandboxWorkspaceService + Judge0 + SQL + Terminal WS"]
-        ProgressSvc["progress-service (:8083)\nProgressRestController (ConcurrentHashMap)"]
+        ContentSvc["content-service (:8081)\nApache POI .docx + Webhook HMAC + Hybrid Search"]
+        SandboxSvc["sandbox-service (:8082)\nJDK 21 + Judge0 Batch/Callback + SQL + Sysbox PTY"]
+        ProgressSvc["progress-service (:8083)\nJPA progress.* + SM-2 + Skill Radar 7 chuyên đề"]
         MediaSvc["media-service (:8084)\nMediaRestController (ConcurrentHashMap)"]
         InterviewSvc["interview-service (:8085 - Kế hoạch SRS)\nSpring AI + pgvector RAG + Screening"]
     end
@@ -63,6 +63,7 @@ flowchart TB
     AuthSvc --> PG
     ContentSvc --> PG
     SandboxSvc --> PG
+    ProgressSvc --> PG
     SandboxSvc --> Judge0
     AuthSvc --> Cloudinary
     AuthSvc <--> LLM
@@ -220,24 +221,29 @@ erDiagram
     }
     SANDBOX_SESSIONS ||--o{ SANDBOX_JUDGE0_EXECUTIONS : records
 
-    PROGRESS_LESSON_PROGRESS {
-        uuid id PK
+    PROGRESS_USER_LESSON_PROGRESS {
+        varchar id PK
         uuid user_id
         varchar lesson_slug
         varchar status
         int best_score
+        int quiz_score
     }
     PROGRESS_STUDY_NOTES {
-        uuid id PK
+        varchar id PK
         uuid user_id
         varchar lesson_slug
         text content
+        timestamptz updated_at
     }
     PROGRESS_FLASHCARDS {
-        uuid id PK
+        varchar id PK
         uuid user_id
-        varchar topic
+        varchar lesson_slug
         int interval_days
+        double easiness_factor
+        int repetitions
+        date next_review_date
     }
 
     MEDIA_VIDEO_ASSETS {
@@ -318,9 +324,10 @@ sequenceDiagram
 | Lớp / Thành phần | Nguồn mã chính | Trạng thái hiện tại |
 | :--- | :--- | :--- |
 | **Frontend Unified SPA (`:5173`)** | [`App.tsx`](../../frontend/src/App.tsx), [`AdminConsoleApp.tsx`](../../frontend/src/admin/AdminConsoleApp.tsx), [`RecruiterPortalApp.tsx`](../../frontend/src/recruiter/RecruiterPortalApp.tsx) | Đã hợp nhất 3 vai trò (`React.lazy`), Admin & Recruiter dùng Interactive Demo State |
-| **Gateway & Eureka & Config** | [`JwtGatewayGlobalFilter.java`](../../backend/gateway-service/src/main/java/com/study/fullstack/gateway/security/JwtGatewayGlobalFilter.java), [`DiscoveryServiceApplication.java`](../../backend/discovery-service/src/main/java/com/study/fullstack/discovery/DiscoveryServiceApplication.java) | Hoạt động (hỗ trợ cả chế độ chạy gộp `bootRun` `:8080`) |
-| **Auth & Profile (`auth` schema)** | [`AuthApplicationService.java`](../../backend/auth-service/src/main/java/com/study/fullstack/auth/service/AuthApplicationService.java), [`CloudinaryAvatarService.java`](../../backend/auth-service/src/main/java/com/study/fullstack/auth/service/CloudinaryAvatarService.java) | Kết nối PostgreSQL JPA thật (`users`, `refresh_tokens`, `oauth2_accounts`, `learner_preferences`); thiếu `/api/v1/admin/**` & `admin_audit_logs` |
-| **Content CMS (`content` schema)** | [`ContentCatalogService.java`](../../backend/content-service/src/main/java/com/study/fullstack/content/service/ContentCatalogService.java) | Kết nối PostgreSQL JPA thật (`study_courses`, `lesson_exercises`); thiếu `pgvector` semantic search |
-| **Sandbox & Judge0 (`sandbox` schema)** | [`SandboxWorkspaceService.java`](../../backend/sandbox-service/src/main/java/com/study/fullstack/sandbox/service/SandboxWorkspaceService.java), [`SqlSandboxExecutor.java`](../../backend/sandbox-service/src/main/java/com/study/fullstack/sandbox/service/SqlSandboxExecutor.java) | Kết nối JPA + thực thi SQL in-memory chế độ PostgreSQL + Linux terminal mô phỏng; cần hoàn thiện Judge0 Linux host & Sysbox PTY |
-| **Progress & Media** | `ProgressRestController.java`, `MediaRestController.java` | Đang chạy `ConcurrentHashMap` in-memory; schema SQL đã có trong `seed_demo.sql` |
+| **Gateway & Eureka & Config (`FR-25`)** | [`JwtGatewayGlobalFilter.java`](../../backend/gateway-service/src/main/java/com/study/fullstack/gateway/security/JwtGatewayGlobalFilter.java), [`GatewayRateLimiterGlobalFilter.java`](../../backend/gateway-service/src/main/java/com/study/fullstack/gateway/security/GatewayRateLimiterGlobalFilter.java), [`CorrelationIdGlobalFilter.java`](../../backend/gateway-service/src/main/java/com/study/fullstack/gateway/observability/CorrelationIdGlobalFilter.java) | **100%** (Rate Limiter 4 tầng Redis Lua/Fallback, RBAC `403`, Prometheus, `docker-compose.prod.yml` & CI/CD) |
+| **Auth & Profile (`auth` schema — `FR-01`..`FR-03`)** | [`AuthApplicationService.java`](../../backend/auth-service/src/main/java/com/study/fullstack/auth/service/AuthApplicationService.java), [`CloudinaryAvatarService.java`](../../backend/auth-service/src/main/java/com/study/fullstack/auth/service/CloudinaryAvatarService.java) | **100%** (`users`, `companies`, `oauth2_accounts`, `refresh_tokens`, `learner_preferences`, Rate Limit `429`/Lockout `423`) |
+| **Content CMS (`content` schema — `FR-04`..`FR-06`)** | [`ContentCatalogService.java`](../../backend/content-service/src/main/java/com/study/fullstack/content/service/ContentCatalogService.java), [`DocxToMarkdownConverter.java`](../../backend/content-service/src/main/java/com/study/fullstack/content/service/DocxToMarkdownConverter.java), [`KnowledgeSearchService.java`](../../backend/content-service/src/main/java/com/study/fullstack/content/service/KnowledgeSearchService.java) | **100%** (Apache POI `.docx`, SHA-256/Webhook HMAC, Hybrid Search `tsvector` + `pgvector` 128 chiều + `Ctrl+K`) |
+| **Sandbox & Judge0 (`sandbox` schema — `FR-07`..`FR-10B`)** | [`SandboxWorkspaceService.java`](../../backend/sandbox-service/src/main/java/com/study/fullstack/sandbox/service/SandboxWorkspaceService.java), [`LocalJavaSandboxExecutor.java`](../../backend/sandbox-service/src/main/java/com/study/fullstack/sandbox/service/LocalJavaSandboxExecutor.java), [`DevOpsContainerManager.java`](../../backend/sandbox-service/src/main/java/com/study/fullstack/sandbox/service/DevOpsContainerManager.java) | **100%** (JDK 21 thật, Judge0 batch/callback, SQL H2 PG, `xterm.js` WebSocket PTY, Sysbox non-privileged, dọn idle 20m, delete file & `X-User-Id`) |
+| **Progress & SM-2 (`progress` schema — `FR-11`..`FR-13`)** | [`ProgressTrackingService.java`](../../backend/progress-service/src/main/java/com/study/fullstack/progress/service/ProgressTrackingService.java), [`Sm2SpacedRepetitionCalculator.java`](../../backend/progress-service/src/main/java/com/study/fullstack/progress/service/Sm2SpacedRepetitionCalculator.java) | **100%** (JPA thật trên `progress.*`, tách `userId` chống IDOR, CRUD ghi chú, SM-2 server-side & Skill Radar 7 chuyên đề) |
+| **Media (`media` schema — `FR-24`)** | `MediaRestController.java` | Đang chạy `ConcurrentHashMap` in-memory; schema SQL đã có trong `seed_demo.sql` |
 | **AI Interview & Hiring (`interview` schema)** | Schema SQL trong [`seed_demo.sql`](../../docker/postgres/seed_demo.sql) | Kế hoạch Phase 3 (`interview-service` `:8085`, Spring AI, `FR-18B`) |

@@ -68,7 +68,7 @@
       <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
         <div class="min-w-0">
           <div class="text-xs font-mono text-[var(--muted-foreground)] truncate">
-            HigaWateru/NguyenManhHung_fullstack_study · commit d52438f
+            HigaWateru/NguyenManhHung_fullstack_study · commit c183bad (+ FR-11..13)
           </div>
           <h1 class="text-lg md:text-xl font-bold mt-1">
             Project Visual Schema Explorer (Graphify)
@@ -76,13 +76,13 @@
         </div>
         <div class="flex flex-wrap gap-2 text-xs font-mono tabular-nums">
           <span class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--content)]">
-            1,639 nodes
+            2,187 nodes
           </span>
           <span class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--content)]">
-            3,766 edges
+            5,344 edges
           </span>
           <span class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--content)]">
-            88 communities
+            102 communities
           </span>
           <span class="px-2.5 py-1 rounded-md status-db font-sans font-semibold">
             Khớp HEAD
@@ -180,7 +180,7 @@
       <div class="rounded-xl border border-[var(--card-border)] bg-[var(--card)] p-4 space-y-3">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <h2 class="text-sm font-bold">Các Hub Mã nguồn Trung tâm theo Graphify (d52438f)</h2>
+            <h2 class="text-sm font-bold">Các Hub Mã nguồn Trung tâm theo Graphify (c183bad)</h2>
             <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
               Chọn 1 file hub để xem danh sách tệp phụ thuộc và trọng số cạnh đo từ AST + Graphify edges.
             </p>
@@ -356,13 +356,15 @@
         layer: 'services',
         title: 'progress-service',
         subtitle: ':8083 · schema progress',
-        status: 'mem',
-        statusLabel: 'In-memory Map (SQL sẵn sàng)',
-        desc: 'Ghi nhận tiến độ bài học/bài tập, ghi chú Study Notes và thẻ ôn tập SM-2 Flashcards. Hiện lưu ConcurrentHashMap chờ chuyển JPA.',
+        status: 'db',
+        statusLabel: 'PostgreSQL JPA + SM-2 (100%)',
+        desc: 'Lưu bền vững tiến độ bài học/quiz, ghi chú Study Notes (CRUD chống IDOR theo userId), thuật toán SM-2 server-side và tổng hợp Skill Radar 7 chuyên đề.',
         files: [
-          'backend/progress-service/src/main/java/com/study/fullstack/progress/controller/ProgressRestController.java'
+          'backend/progress-service/src/main/java/com/study/fullstack/progress/controller/ProgressRestController.java',
+          'backend/progress-service/src/main/java/com/study/fullstack/progress/service/ProgressTrackingService.java',
+          'backend/progress-service/src/main/java/com/study/fullstack/progress/service/Sm2SpacedRepetitionCalculator.java'
         ],
-        connections: ['sandbox-service (OpenFeign)', 'PostgreSQL (progress - planned JPA)']
+        connections: ['sandbox-service (OpenFeign)', 'PostgreSQL (progress.* JPA)']
       },
       {
         id: 'ms-media',
@@ -442,9 +444,9 @@
       { schema: 'sandbox', name: 'sandbox.sandbox_sessions', status: 'db', pk: 'id (varchar)', fk: 'user_id (logic), lesson_slug (logic)', cols: ['files_json', 'terminal_history_json', 'status', 'updated_at'], ref: 'Phiên làm việc Web IDE' },
       { schema: 'sandbox', name: 'sandbox.judge0_executions', status: 'db', pk: 'id (uuid)', fk: 'sandbox_id -> sandbox_sessions', cols: ['language_id', 'status_label', 'passed_tests', 'total_tests', 'runtime_ms', 'memory_kb'], ref: 'Lịch sử chạy test Judge0 / SQL' },
 
-      { schema: 'progress', name: 'progress.lesson_progress', status: 'mem', pk: 'id (uuid)', fk: 'user_id, lesson_slug (logic)', cols: ['status', 'best_score', 'completed_exercises_json'], ref: 'SQL seed sẵn; Service đang dùng ConcurrentHashMap' },
-      { schema: 'progress', name: 'progress.study_notes', status: 'mem', pk: 'id (uuid)', fk: 'user_id, lesson_slug (logic)', cols: ['content', 'updated_at'], ref: 'Ghi chú cá nhân theo bài học' },
-      { schema: 'progress', name: 'progress.flashcards', status: 'mem', pk: 'id (uuid)', fk: 'user_id (logic)', cols: ['topic', 'front', 'back', 'ease_factor', 'interval_days', 'next_review_at'], ref: 'Ôn tập SM-2' },
+      { schema: 'progress', name: 'progress.user_lesson_progress', status: 'db', pk: 'id (varchar)', fk: 'UNIQUE(user_id, lesson_slug)', cols: ['status', 'best_score', 'quiz_score', 'updated_at'], ref: 'Tiến độ & điểm Lab/Quiz tách theo userId (JPA thật)' },
+      { schema: 'progress', name: 'progress.study_notes', status: 'db', pk: 'id (varchar)', fk: 'user_id, lesson_slug (logic)', cols: ['content', 'created_at', 'updated_at'], ref: 'Ghi chú cá nhân CRUD chống IDOR (JPA thật)' },
+      { schema: 'progress', name: 'progress.flashcards', status: 'db', pk: 'id (varchar)', fk: 'user_id (logic)', cols: ['lesson_slug', 'front_question', 'back_answer', 'easiness_factor', 'repetitions', 'interval_days', 'next_review_date', 'last_reviewed_at'], ref: 'Lập lịch SM-2 server-side (JPA thật)' },
 
       { schema: 'media', name: 'media.video_assets', status: 'mem', pk: 'id (uuid)', fk: 'lesson_slug (UNIQUE logic)', cols: ['status (COMING_SOON/READY)', 'video_url', 'duration_seconds'], ref: 'SQL seed sẵn; Service đang dùng ConcurrentHashMap' },
 

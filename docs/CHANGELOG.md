@@ -4,6 +4,46 @@ Tài liệu này theo dõi toàn bộ lịch sử thay đổi thiết kế và m
 
 ---
 
+## [v0.30.0] - 2026-12-30 — Tinh Gọn Phòng Học, Kéo Giãn Danh Sách Bài Học, Bình Luận Cá Nhân (`FR-29`) & Trung Tâm Thông Báo Kiểu Facebook (`FR-30` Demo UI)
+
+### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #33)
+- Tối ưu trải nghiệm đọc và thực hành trong Phòng học Course Player: cho phép người học tự kéo giãn độ rộng danh sách bài học ở mức vừa phải (`260px–480px`) và loại bỏ các nút ít dùng (*Về bài đang học*, *Thi thử AI cuối khóa*) để giảm nhiễu thị giác.
+- Chuyển cột bên phải Diễn đàn từ *Hoạt động của bạn* sang **Bình luận của cá nhân** giúp người học/nhà tuyển dụng/quản trị viên tra cứu và nhảy nhanh tới chính các bình luận đã viết.
+- Bổ sung **Demo UI Trung tâm Thông báo kiểu Facebook (`FR-30`)** thống nhất trên thanh tiêu đề của cả 3 vai trò (`:5173`) mà chưa cần phụ thuộc Backend.
+
+### ✨ Các thành phần thêm mới & cập nhật (Added / Changed)
+1. **Phòng học Course Player (`FR-04B`):**
+   - Thêm thanh kéo dọc `.curriculum-resizer` trong [`CourseCurriculumSidebar.tsx`](../frontend/src/components/CourseCurriculumSidebar.tsx), [`StudyPage.tsx`](../frontend/src/pages/StudyPage.tsx) và [`styles.css`](../frontend/src/styles.css) (giới hạn `260px–480px`, tối đa `45%` khung chứa, mặc định `340px`, nhấp đúp để đặt lại, lưu `localStorage` `fs_curriculum_sidebar_width_v1`, tự ẩn trên mobile `<= 960px`).
+   - Gỡ bỏ nút **Về bài đang học** và **Thi thử AI cuối khóa** khỏi [`CourseCurriculumSidebar.tsx`](../frontend/src/components/CourseCurriculumSidebar.tsx), [`CoursePlayerFooter.tsx`](../frontend/src/components/CoursePlayerFooter.tsx), [`CourseCatalogView.tsx`](../frontend/src/components/CourseCatalogView.tsx), [`CoursesPage.tsx`](../frontend/src/pages/CoursesPage.tsx) và [`App.tsx`](../frontend/src/App.tsx) cùng khối CSS `.curriculum-footer` không còn sử dụng.
+2. **Diễn đàn Cộng đồng (`FR-29`):**
+   - Cập nhật [`CommunityForumView.tsx`](../frontend/src/components/CommunityForumView.tsx) & [`communityForum.css`](../frontend/src/components/communityForum.css): thay khối *Hoạt động của bạn* ở Right Rail thành **Bình luận của cá nhân** (tổng hợp số bình luận đã viết, lượt thích nhận được, trích đoạn `@mention`, bài viết gốc và bấm để tự mở rộng + cuộn/làm nổi bật đúng bình luận).
+3. **Trung tâm Thông báo kiểu Facebook (`FR-30` Demo UI):**
+   - Thêm [`notificationsDemo.ts`](../frontend/src/data/notificationsDemo.ts), [`NotificationBellMenu.tsx`](../frontend/src/components/layout/NotificationBellMenu.tsx) và [`notificationMenu.css`](../frontend/src/components/layout/notificationMenu.css): badge đỏ chưa đọc, bộ lọc *Tất cả / Chưa đọc*, nhóm *Mới / Trước đó*, avatar tròn kèm icon phân loại, menu `...` (*Đánh dấu tất cả đã đọc*, *Xóa thông báo đã đọc*, *Khôi phục dữ liệu mẫu*), hover quick actions, hỗ trợ Sáng/Tối & `.ops-scope`, lưu `localStorage`.
+   - Gắn trực tiếp lên [`StudioNavbar.tsx`](../frontend/src/components/layout/StudioNavbar.tsx), [`RecruiterShell.tsx`](../frontend/src/recruiter/components/RecruiterShell.tsx) và [`AdminShell.tsx`](../frontend/src/admin/components/AdminShell.tsx).
+
+---
+
+## [v0.29.0] - 2026-12-30 — Hoàn Thiện 100% Phân Hệ 5 (`FR-11`..`FR-13`), Sửa `clear` Trên `xterm.js` PTY & Đồng Bộ Graphify
+
+### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #32)
+- Loại bỏ hoàn toàn `ConcurrentHashMap`/`synchronizedList` trong `progress-service`, đưa toàn bộ tiến độ, ghi chú và thẻ SM-2 xuống PostgreSQL/H2 schema `progress.*` tách biệt tuyệt đối theo `userId` (chống IDOR).
+- Nâng tổng tiến độ dự án lên **~69%** (Phân hệ 1–5 đều đạt **100%**).
+- Đồng bộ lại đồ thị **Graphify** (`docs/graphify/`) lên commit `c183bad` (`2,187` nodes, `5,344` edges, `102` communities) và cập nhật trạng thái xanh cho `progress-service`.
+
+### ✨ Các thành phần thêm mới & cập nhật (Added / Changed)
+1. **Backend `progress-service` (`FR-11`..`FR-13`):**
+   - Thêm 3 JPA Entity ([`UserLessonProgressEntity.java`](../backend/progress-service/src/main/java/com/study/fullstack/progress/entity/UserLessonProgressEntity.java), [`StudyNoteEntity.java`](../backend/progress-service/src/main/java/com/study/fullstack/progress/entity/StudyNoteEntity.java), [`FlashcardEntity.java`](../backend/progress-service/src/main/java/com/study/fullstack/progress/entity/FlashcardEntity.java)) và 3 JPA Repository.
+   - Thêm [`Sm2SpacedRepetitionCalculator.java`](../backend/progress-service/src/main/java/com/study/fullstack/progress/service/Sm2SpacedRepetitionCalculator.java) và [`ProgressTrackingService.java`](../backend/progress-service/src/main/java/com/study/fullstack/progress/service/ProgressTrackingService.java) (auto-seed 6 thẻ SM-2 khởi đầu theo user, CRUD ghi chú, bảo vệ không tụt `COMPLETED`, Skill Radar 7 chuyên đề).
+   - Nâng cấp [`ProgressRestController.java`](../backend/progress-service/src/main/java/com/study/fullstack/progress/controller/ProgressRestController.java), đăng ký entity/repo vào [`FullstackBackendApplication.java`](../backend/src/main/java/com/study/fullstack/FullstackBackendApplication.java), bổ sung Prometheus exposure và cập nhật DDL idempotent tại [`docker/postgres/seed_demo.sql`](../docker/postgres/seed_demo.sql) & [`supabase/seed_demo.sql`](../supabase/seed_demo.sql).
+2. **Frontend Progress, SM-2 & Sửa `xterm.js` `clear`:**
+   - Cập nhật [`api.ts`](../frontend/src/types/api.ts), [`apiClient.ts`](../frontend/src/services/apiClient.ts), [`App.tsx`](../frontend/src/App.tsx), [`ProgressPage.tsx`](../frontend/src/pages/ProgressPage.tsx), [`ProgressView.tsx`](../frontend/src/components/ProgressView.tsx) nối thật Skill Radar, số bài đạt chuẩn, số thẻ cần ôn, `EF` và ngày ôn tiếp.
+   - Sửa lỗi `clear` / `Ctrl+L` bị 2 dòng prompt trong [`XtermPtyTerminal.tsx`](../frontend/src/components/ide/XtermPtyTerminal.tsx) bằng chuỗi ANSI nguyên tử `\x1b[2J\x1b[3J\x1b[H`.
+3. **Graphify & Kiểm thử:**
+   - Cập nhật [`docs/graphify/PROJECT_SCHEMA.md`](./graphify/PROJECT_SCHEMA.md) và [`docs/graphify/project_schema.html`](./graphify/project_schema.html).
+   - Thêm [`ProgressPersistenceAndSm2Test.java`](../backend/progress-service/src/test/java/com/study/fullstack/progress/ProgressPersistenceAndSm2Test.java) (`:progress-service:test` PASS) và mở rộng [`UnifiedBackendIntegrationTest.java`](../backend/src/test/java/com/study/fullstack/UnifiedBackendIntegrationTest.java) (`BUILD SUCCESSFUL in 1m 32s`); Frontend `tsc --noEmit` + `vite build` đạt (`exit 0`).
+
+---
+
 ## [v0.28.0] - 2026-12-29 — Hoàn Thiện 100% Phân Hệ 4 (`FR-25`): Gateway Rate Limiter, RBAC, Prometheus Observability & Production CI/CD
 
 ### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #31)
