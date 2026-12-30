@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CourseCurriculumSidebar } from '../components/CourseCurriculumSidebar';
 import { CoursePlayerFooter } from '../components/CoursePlayerFooter';
 import { ExercisePromptPane } from '../components/ide/ExercisePromptPane';
@@ -66,7 +66,6 @@ interface StudyPageProps {
   onCloseSidebar: () => void;
   onToggleSidebar: () => void;
   onBackToCatalog: (courseId: string) => void;
-  onStartCapstoneExam: (course: StudyCourse) => void;
   onLevelFilterChange: (filter: ReadingLevelFilter) => void;
   onSelectQuizAnswer: (quizId: string, optionIdx: number) => void;
   onNoteInputChange: (val: string) => void;
@@ -140,7 +139,6 @@ export function StudyPage({
   onCloseSidebar,
   onToggleSidebar,
   onBackToCatalog,
-  onStartCapstoneExam,
   onLevelFilterChange,
   onSelectQuizAnswer,
   onNoteInputChange,
@@ -168,10 +166,66 @@ export function StudyPage({
   onFallbackPtyCommand,
 }: StudyPageProps) {
   const isCompleted = completedStepKeys.includes(activeStep.stepKey);
+  const DEFAULT_SIDEBAR_WIDTH_PX = 340;
+  const MIN_SIDEBAR_WIDTH_PX = 260;
+  const MAX_SIDEBAR_WIDTH_PX = 480;
+  const SIDEBAR_WIDTH_STORAGE_KEY = 'fs_curriculum_sidebar_width_v1';
+
+  const playerBodyRef = useRef<HTMLDivElement>(null);
+  const [sidebarWidthPx, setSidebarWidthPx] = useState<number>(() => {
+    const saved = Number(localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY));
+    if (Number.isFinite(saved) && saved >= MIN_SIDEBAR_WIDTH_PX && saved <= MAX_SIDEBAR_WIDTH_PX) {
+      return saved;
+    }
+    return DEFAULT_SIDEBAR_WIDTH_PX;
+  });
+  const [isResizingSidebar, setIsResizingSidebar] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!isResizingSidebar) return;
+
+    const prevCursor = document.body.style.cursor;
+    const prevUserSelect = document.body.style.userSelect;
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+
+    function handleMouseMove(e: MouseEvent) {
+      const rect = playerBodyRef.current?.getBoundingClientRect();
+      const rightEdge = rect ? rect.right : window.innerWidth;
+      const totalWidth = rect ? rect.width : window.innerWidth;
+      const maxAllowed = Math.min(
+        MAX_SIDEBAR_WIDTH_PX,
+        Math.max(MIN_SIDEBAR_WIDTH_PX, Math.floor(totalWidth * 0.45))
+      );
+      const nextWidth = Math.round(
+        Math.min(maxAllowed, Math.max(MIN_SIDEBAR_WIDTH_PX, rightEdge - e.clientX))
+      );
+      setSidebarWidthPx(nextWidth);
+      localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, String(nextWidth));
+    }
+
+    function handleMouseUp() {
+      setIsResizingSidebar(false);
+    }
+
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+    return () => {
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevUserSelect;
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [isResizingSidebar]);
+
+  function handleResetSidebarWidth() {
+    setSidebarWidthPx(DEFAULT_SIDEBAR_WIDTH_PX);
+    localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, String(DEFAULT_SIDEBAR_WIDTH_PX));
+  }
 
   return (
     <div className="course-player-shell">
-      <div className="course-player-body">
+      <div className="course-player-body" ref={playerBodyRef}>
         <div className="course-player-stage">
           {activeStep.kind === 'READING' ? (
             <LessonReadingView
@@ -295,9 +349,12 @@ export function StudyPage({
             steps={steps}
             activeStepKey={activeStep.stepKey}
             completedStepKeys={completedStepKeys}
+            widthPx={sidebarWidthPx}
+            isResizing={isResizingSidebar}
+            onStartResizing={() => setIsResizingSidebar(true)}
+            onResetWidth={handleResetSidebarWidth}
             onSelectStep={(step) => onSelectStep(course, step)}
             onCloseSidebar={onCloseSidebar}
-            onStartCapstoneExam={onStartCapstoneExam}
           />
         )}
       </div>
@@ -309,7 +366,6 @@ export function StudyPage({
         activeStep={activeStep}
         sidebarOpen={sidebarOpen}
         onBackToCatalog={onBackToCatalog}
-        onStartCapstoneExam={onStartCapstoneExam}
         onSelectStep={onSelectStep}
         onToggleSidebar={onToggleSidebar}
       />

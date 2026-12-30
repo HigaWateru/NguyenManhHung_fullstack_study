@@ -29,6 +29,7 @@ import {
   type LearnerPreferences,
   type QuestionBankPack,
   type RecruiterCandidateRow,
+  type SkillTrackStat,
   type StructuredScorecard,
   type StudyCourse,
   type TargetLevelKind,
@@ -156,6 +157,11 @@ export function App() {
     INITIAL_RECRUITER_CANDIDATES
   );
   const [flashcards, setFlashcards] = useState<FlashcardDto[]>([]);
+  const [skillStats, setSkillStats] = useState<SkillTrackStat[]>(SKILL_RADAR_STATS);
+  const [progressSummary, setProgressSummary] = useState<{
+    passedExercisesCount: number;
+    dueFlashcardsCount: number;
+  }>({ passedExercisesCount: 4, dueFlashcardsCount: 0 });
   const [interviewHistory, setInterviewHistory] = useState<InterviewHistoryItem[]>(
     INITIAL_INTERVIEW_HISTORY
   );
@@ -168,19 +174,33 @@ export function App() {
   const studyCoursesRef = useRef<StudyCourse[]>(studyCourses);
   studyCoursesRef.current = studyCourses;
 
+  const refreshProgressAndRadar = useCallback(async () => {
+    const [fc, radar] = await Promise.all([
+      apiClient.fetchFlashcards(),
+      apiClient.fetchSkillRadar(),
+    ]);
+    setFlashcards(fc);
+    if (radar && radar.tracks.length > 0) {
+      setSkillStats(radar.tracks);
+      setProgressSummary({
+        passedExercisesCount: radar.passedExercisesCount,
+        dueFlashcardsCount: radar.dueFlashcardsCount,
+      });
+    }
+  }, []);
+
   useEffect(() => {
     void (async () => {
-      const [trackRes, courseRes, fc] = await Promise.all([
+      const [trackRes, courseRes] = await Promise.all([
         apiClient.fetchTracks(),
         apiClient.fetchStudyCourses(),
-        apiClient.fetchFlashcards(),
       ]);
       setTracks(trackRes.data);
       setBackendLive(trackRes.live || courseRes.live);
       setStudyCourses(courseRes.data);
-      setFlashcards(fc);
+      await refreshProgressAndRadar();
     })();
-  }, []);
+  }, [user?.id, refreshProgressAndRadar]);
 
   const loadLesson = useCallback(
     async (
@@ -317,14 +337,23 @@ export function App() {
       localStorage.setItem('fs_completed_course_steps_v2', JSON.stringify(next));
       return next;
     });
+    void apiClient.updateLessonProgress(lesson.slug, 'COMPLETED', 100).then(() => {
+      void refreshProgressAndRadar();
+    });
   }
 
   function toggleCourseStepCompleted(stepKey: string) {
+    const willComplete = !completedCourseLessons.includes(stepKey);
     setCompletedCourseLessons((prev) => {
       const next = prev.includes(stepKey) ? prev.filter((k) => k !== stepKey) : [...prev, stepKey];
       localStorage.setItem('fs_completed_course_steps_v2', JSON.stringify(next));
       return next;
     });
+    void apiClient
+      .updateLessonProgress(lesson.slug, willComplete ? 'COMPLETED' : 'IN_PROGRESS', willComplete ? 100 : 50)
+      .then(() => {
+        void refreshProgressAndRadar();
+      });
   }
 
   function handleSelectCourseStep(course: StudyCourse, step: CourseStepNode) {
@@ -390,16 +419,6 @@ export function App() {
     setActiveView('interview');
   }
 
-  function handleStartCourseExam(course: StudyCourse) {
-    const matchedPack =
-      questionBanks.find((p) => p.id === course.linkedQuestionBankId) || questionBanks[0];
-    if (matchedPack) {
-      handleStartQuestionPack(matchedPack);
-    } else {
-      setActiveView('interview');
-    }
-  }
-
   async function handleSyncKnowledgeBase() {
     setSyncMessage('Đang đồng bộ tài liệu từ Knowledge Base...');
     const res = await apiClient.syncKnowledgeBase();
@@ -455,6 +474,12 @@ export function App() {
         return { ...fc, intervalDays: nextInterval };
       })
     );
+    void apiClient.rateFlashcard(cardId, rating).then((updated) => {
+      if (updated) {
+        setFlashcards((prev) => prev.map((fc) => (fc.id === cardId ? updated : fc)));
+        void refreshProgressAndRadar();
+      }
+    });
   }
 
   function handleApplyToCompany(
@@ -676,7 +701,6 @@ export function App() {
             setSelectedCatalogCourseId(courseId);
             setActiveView('courses');
           }}
-          onStartCapstoneExam={handleStartCourseExam}
           onLevelFilterChange={setLevelFilter}
           onSelectQuizAnswer={(quizId, idx) =>
             setSelectedQuizAnswers((prev) => ({ ...prev, [quizId]: idx }))
@@ -772,7 +796,14 @@ export function App() {
           onClearActivePack={() => setActiveBankPack(null)}
           onRunJudge0={() => ide.runJudge0Execution(ideRunContext)}
           onOpenKbLesson={handleOpenKbFromOutside}
-          onAddFlashcards={(cards) => setFlashcards((prev) => [...cards, ...prev])}
+          onAddFlashcards={(cards) => {
+            setFlashcards((prev) => [...cards, ...prev]);
+            void Promise.all(
+              cards.map((c) => apiClient.createFlashcard(c.lessonSlug, c.frontQuestion, c.backAnswer))
+            ).then(() => {
+              void refreshProgressAndRadar();
+            });
+          }}
           onApplyToCompany={handleApplyToCompany}
           onRecordHistory={handleRecordInterviewHistory}
           onSelectFile={ide.setActiveFile}
@@ -824,7 +855,6 @@ export function App() {
           onEditPreferences={() => setIsEditingOnboarding(true)}
           onSelectCourse={setSelectedCatalogCourseId}
           onStartLesson={handleStartCourseLesson}
-          onStartCapstoneExam={handleStartCourseExam}
         />
       ) : activeView === 'banks' ? (
         <QuestionBankPage
@@ -861,9 +891,11 @@ export function App() {
         />
       ) : (
         <ProgressPage
-          skillStats={SKILL_RADAR_STATS}
+          skillStats={skillStats}
           flashcards={flashcards}
           interviewHistory={interviewHistory}
+          passedExercisesCount={progressSummary.passedExercisesCount}
+          dueFlashcardsCount={progressSummary.dueFlashcardsCount}
           onRateFlashcard={handleRateFlashcard}
           onOpenKbLesson={handleOpenKbFromOutside}
         />

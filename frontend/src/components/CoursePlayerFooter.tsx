@@ -7,7 +7,6 @@ interface CoursePlayerFooterProps {
   activeStep: CourseStepNode;
   sidebarOpen: boolean;
   onBackToCatalog: (courseId: string) => void;
-  onStartCapstoneExam: (course: StudyCourse) => void;
   onSelectStep: (course: StudyCourse, step: CourseStepNode) => void;
   onToggleSidebar: () => void;
 }
@@ -19,7 +18,6 @@ export function CoursePlayerFooter({
   activeStep,
   sidebarOpen,
   onBackToCatalog,
-  onStartCapstoneExam,
   onSelectStep,
   onToggleSidebar,
 }: CoursePlayerFooterProps) {
@@ -32,13 +30,6 @@ export function CoursePlayerFooter({
           onClick={() => onBackToCatalog(course.id)}
         >
           ← Lộ trình khóa ôn
-        </button>
-        <button
-          type="button"
-          className="btn-text-action"
-          onClick={() => onStartCapstoneExam(course)}
-        >
-          Thi thử AI cuối khóa
         </button>
       </div>
 

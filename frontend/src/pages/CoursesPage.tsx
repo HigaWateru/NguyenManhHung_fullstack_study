@@ -14,7 +14,6 @@ interface CoursesPageProps {
   onEditPreferences: () => void;
   onSelectCourse: (courseId: string | null) => void;
   onStartLesson: (course: StudyCourse, lessonIndex: number, initialKind?: CourseStepKind) => void;
-  onStartCapstoneExam: (course: StudyCourse) => void;
 }
 
 export function CoursesPage(props: CoursesPageProps) {

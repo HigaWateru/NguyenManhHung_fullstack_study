@@ -20,7 +20,6 @@ interface CourseCatalogViewProps {
   onEditPreferences: () => void;
   onSelectCourse: (courseId: string | null) => void;
   onStartLesson: (course: StudyCourse, lessonIndex: number, initialKind?: CourseStepKind) => void;
-  onStartCapstoneExam: (course: StudyCourse) => void;
 }
 
 type AxisFilter = 'RECOMMENDED' | 'ALL' | 'ROLE' | 'LANGUAGE';
@@ -52,7 +51,6 @@ export function CourseCatalogView({
   onEditPreferences,
   onSelectCourse,
   onStartLesson,
-  onStartCapstoneExam,
 }: CourseCatalogViewProps) {
   const [axisFilter, setAxisFilter] = useState<AxisFilter>(
     preferences ? 'RECOMMENDED' : 'ALL'
@@ -227,13 +225,6 @@ export function CourseCatalogView({
               {prog.completed > 0 && prog.completed < prog.total
                 ? `Tiếp tục (${prog.completed}/${prog.total} mục)`
                 : 'Vào học ngay'}
-            </button>
-            <button
-              type="button"
-              className="btn-secondary-surface"
-              onClick={() => onStartCapstoneExam(selectedCourse)}
-            >
-              Thi thử AI cuối khóa
             </button>
           </div>
         </header>

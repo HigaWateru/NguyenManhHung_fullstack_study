@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { CourseStepNode, StudyCourse } from '../data/demoData';
 
 interface CourseCurriculumSidebarProps {
@@ -6,9 +6,12 @@ interface CourseCurriculumSidebarProps {
   steps: CourseStepNode[];
   activeStepKey: string;
   completedStepKeys: string[];
+  widthPx?: number;
+  isResizing?: boolean;
+  onStartResizing?: () => void;
+  onResetWidth?: () => void;
   onSelectStep: (step: CourseStepNode) => void;
   onCloseSidebar: () => void;
-  onStartCapstoneExam: (course: StudyCourse) => void;
 }
 
 export function CourseCurriculumSidebar({
@@ -16,12 +19,14 @@ export function CourseCurriculumSidebar({
   steps,
   activeStepKey,
   completedStepKeys,
+  widthPx,
+  isResizing = false,
+  onStartResizing,
+  onResetWidth,
   onSelectStep,
   onCloseSidebar,
-  onStartCapstoneExam,
 }: CourseCurriculumSidebarProps) {
   const [searchTerm, setSearchTerm] = useState<string>('');
-  const activeStepRef = useRef<HTMLButtonElement | null>(null);
 
   const completedSet = useMemo(() => new Set(completedStepKeys), [completedStepKeys]);
   const activeStep = useMemo(
@@ -81,17 +86,25 @@ export function CourseCurriculumSidebar({
     setExpandedUnitIds((prev) => ({ ...prev, [unitId]: !prev[unitId] }));
   }
 
-  function handleJumpToActive() {
-    if (!activeStep) return;
-    setSearchTerm('');
-    setExpandedUnitIds((prev) => ({ ...prev, [activeStep.unitId]: true }));
-    requestAnimationFrame(() => {
-      activeStepRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    });
-  }
-
   return (
-    <aside className="curriculum-sidebar" aria-label="Danh sách bài ôn khóa học">
+    <>
+      <div
+        className={`curriculum-resizer ${isResizing ? 'is-dragging' : ''}`}
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Kéo để điều chỉnh độ rộng danh sách bài học"
+        title="Kéo để điều chỉnh độ rộng (nhấp đúp để đặt lại)"
+        onMouseDown={(e) => {
+          e.preventDefault();
+          onStartResizing?.();
+        }}
+        onDoubleClick={() => onResetWidth?.()}
+      />
+      <aside
+        className="curriculum-sidebar"
+        aria-label="Danh sách bài ôn khóa học"
+        style={widthPx ? { width: `${widthPx}px` } : undefined}
+      >
       <div className="curriculum-header">
         <div className="curriculum-header-main">
           <h2 className="curriculum-heading">Nội dung khóa ôn</h2>
@@ -163,7 +176,6 @@ export function CourseCurriculumSidebar({
                       return (
                         <li key={step.stepKey}>
                           <button
-                            ref={isActive ? activeStepRef : undefined}
                             type="button"
                             className={`curriculum-step-btn ${isActive ? 'active' : ''}`}
                             onClick={() => onSelectStep(step)}
@@ -195,21 +207,7 @@ export function CourseCurriculumSidebar({
           })
         )}
       </div>
-
-      <div className="curriculum-footer">
-        {activeStep && (
-          <button type="button" className="btn-text-action" onClick={handleJumpToActive}>
-            Về bài đang học ({activeStep.stepNumberLabel})
-          </button>
-        )}
-        <button
-          type="button"
-          className="btn-secondary-surface"
-          onClick={() => onStartCapstoneExam(course)}
-        >
-          Thi thử AI cuối khóa
-        </button>
-      </div>
-    </aside>
+      </aside>
+    </>
   );
 }

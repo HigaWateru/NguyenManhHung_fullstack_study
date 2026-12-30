@@ -3207,9 +3207,45 @@ samp,
 }
 
 /* Right Curriculum Sidebar */
+.curriculum-resizer {
+  width: 6px;
+  flex-shrink: 0;
+  cursor: col-resize;
+  position: relative;
+  background: transparent;
+  transition: background-color 140ms ease;
+}
+
+.curriculum-resizer::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2px;
+  height: 36px;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  background: var(--border-strong);
+  opacity: 0.45;
+  transition: opacity 140ms ease, background-color 140ms ease;
+}
+
+.curriculum-resizer:hover,
+.curriculum-resizer.is-dragging {
+  background: rgba(37, 99, 235, 0.14);
+}
+
+.curriculum-resizer:hover::after,
+.curriculum-resizer.is-dragging::after {
+  background: var(--accent);
+  opacity: 1;
+}
+
 .curriculum-sidebar {
   width: 340px;
-  min-width: 340px;
+  min-width: 260px;
+  max-width: 480px;
+  flex-shrink: 0;
   background: var(--bg-surface);
   border-left: 1px solid var(--border-hairline);
   display: flex;
@@ -3371,16 +3407,6 @@ samp,
 
 .curriculum-check.done {
   color: var(--emerald);
-}
-
-.curriculum-footer {
-  padding: 0.7rem 1rem;
-  border-top: 1px solid var(--border-hairline);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.65rem;
-  flex-wrap: wrap;
 }
 
 /* Dedicated Reading View + Top Video Slot */
@@ -3806,8 +3832,13 @@ samp,
     overflow: visible;
   }
 
+  .curriculum-resizer {
+    display: none;
+  }
+
   .curriculum-sidebar {
-    width: 100%;
+    width: 100% !important;
+    max-width: none;
     min-width: 0;
     border-left: none;
     border-top: 1px solid var(--border-hairline);
@@ -3940,6 +3971,8 @@ samp,
   .course-card-cover-img,
   .course-progress-fill,
   .onboarding-choice-btn,
+  .curriculum-resizer,
+  .curriculum-resizer::after,
   .curriculum-unit-btn,
   .curriculum-step-btn,
   .profile-textarea,
