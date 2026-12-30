@@ -9,6 +9,11 @@ name: fullstack-study-local
 # Khởi chạy kèm công cụ phụ trợ (pgAdmin GUI + MinIO S3 Video Storage):
 #   docker compose --profile tools --profile storage up -d
 #
+# Khởi chạy bộ giọng nói cục bộ Combo 2 (Faster-Whisper STT + Piper TTS):
+#   docker compose --profile ai-local up -d --build
+#   .\scripts\init-local-ai.ps1
+# (Các chức năng AI hội thoại, chấm Rubric JSON & Embeddings chạy bằng Google Gemini 2.5 Flash qua GEMINI_API_KEY trong .env)
+#
 # Lưu ý cổng: Máy bạn đang chạy PostgreSQL 18 native ở cổng 5432, nên container
 # `postgres-pgvector` mặc định map ra cổng 5433 (localhost:5433) để không xung đột.
 # ==============================================================================
@@ -162,11 +167,54 @@ services:
     networks:
       - fullstack-net
 
+  # ----------------------------------------------------------------------------
+  # 6. [Tùy chọn --profile ai-local] Local Voice Stack (Faster-Whisper STT + Piper TTS)
+  #    Toàn bộ tác vụ AI (chat, chấm Rubric JSON, embeddings) chạy qua Google Gemini 2.5 Flash
+  # ----------------------------------------------------------------------------
+  faster-whisper:
+    image: fedirz/faster-whisper-server:latest-cpu
+    container_name: fullstack-faster-whisper
+    profiles: ["ai-local"]
+    restart: unless-stopped
+    ports:
+      - "${WHISPER_STT_PORT:-8000}:8000"
+    environment:
+      WHISPER__MODEL: ${WHISPER_STT_MODEL:-Systran/faster-whisper-small}
+      WHISPER__INFERENCE_DEVICE: cpu
+      WHISPER__COMPUTE_TYPE: int8
+    volumes:
+      - whisper_cache:/root/.cache/huggingface
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/health >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - fullstack-net
+
+  piper-tts:
+    build:
+      context: ./docker/piper-tts
+    container_name: fullstack-piper-tts
+    profiles: ["ai-local"]
+    restart: unless-stopped
+    ports:
+      - "${PIPER_TTS_PORT:-8002}:8002"
+    environment:
+      PIPER_VOICE_VI: ${PIPER_TTS_VOICE_VI:-vi_VN-vais1000-medium}
+      PIPER_VOICE_EN: ${PIPER_TTS_VOICE_EN:-en_US-lessac-medium}
+    volumes:
+      - piper_voices:/data/voices
+    networks:
+      - fullstack-net
+
 volumes:
   pgvector_data:
   redis_data:
   judge0_pg_data:
   minio_data:
+  whisper_cache:
+  piper_voices:
 
 networks:
   fullstack-net:

@@ -1011,3 +1011,74 @@ VALUES
      '11111111-1111-1111-1111-111111111101', 'PRIVATE_INVITE', 'NEXT_ROUND',
      'Pass 5/5 Hidden Test Cases Judge0 trong 142ms, sẵn sàng vào vòng Tech Lead.')
 ON CONFLICT (id) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS interview.interview_messages (
+    id UUID PRIMARY KEY,
+    session_id UUID NOT NULL REFERENCES interview.interview_sessions(id) ON DELETE CASCADE,
+    turn_order INT NOT NULL,
+    role VARCHAR(16) NOT NULL,
+    phase VARCHAR(32) NOT NULL,
+    input_channel VARCHAR(16) NOT NULL DEFAULT 'TYPING',
+    content TEXT NOT NULL,
+    citation_slug VARCHAR(120),
+    citation_label VARCHAR(255),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS interview.interview_evaluations (
+    id UUID PRIMARY KEY,
+    session_id UUID UNIQUE NOT NULL REFERENCES interview.interview_sessions(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL,
+    overall_score INT NOT NULL,
+    recommendation VARCHAR(40) NOT NULL,
+    estimated_level VARCHAR(32) NOT NULL,
+    level_confidence INT NOT NULL,
+    private_invite_isolated BOOLEAN NOT NULL DEFAULT FALSE,
+    scorecard_json TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS interview.company_hiring_profiles (
+    id VARCHAR(64) PRIMARY KEY,
+    company_name VARCHAR(150) NOT NULL,
+    archetype VARCHAR(64) NOT NULL,
+    position_title VARCHAR(180) NOT NULL,
+    target_level VARCHAR(32) NOT NULL,
+    tech_stack_csv VARCHAR(500) NOT NULL,
+    min_pass_score INT NOT NULL DEFAULT 75,
+    rubric_weights_json TEXT NOT NULL,
+    linked_challenge_bank_id VARCHAR(64),
+    approval_status VARCHAR(32) NOT NULL DEFAULT 'APPROVED',
+    is_public BOOLEAN NOT NULL DEFAULT TRUE,
+    summary TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS interview.user_career_readiness (
+    user_id UUID PRIMARY KEY,
+    estimated_level VARCHAR(32) NOT NULL,
+    level_confidence INT NOT NULL,
+    weighted_score INT NOT NULL,
+    evaluated_sessions INT NOT NULL DEFAULT 0,
+    assessment_json TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+INSERT INTO interview.company_hiring_profiles (
+    id, company_name, archetype, position_title, target_level, tech_stack_csv,
+    min_pass_score, rubric_weights_json, linked_challenge_bank_id, approval_status, is_public, summary
+)
+VALUES
+    ('hp-vietfin-be', 'VietFin Tech', 'FINTECH_HIGH_CONCURRENCY', 'Backend Java Microservices Engineer', 'Middle',
+     'java,spring,sql,microservices,kafka', 78, '{"coding":35,"theory":25,"problemSolving":20,"systemDesign":10,"communication":10}',
+     'bank-vietfin-java', 'APPROVED', TRUE, 'Chú trọng tính nhất quán giao dịch, khóa dữ liệu PostgreSQL và khả năng chịu lỗi liên dịch vụ.'),
+    ('hp-cloudscale-fe', 'CloudScale Labs', 'STARTUP_FULLSTACK_AGILE', 'Frontend React & TypeScript Engineer', 'Junior',
+     'typescript,react,javascript,css,api', 72, '{"coding":40,"theory":20,"problemSolving":20,"systemDesign":10,"communication":10}',
+     'bank-cloudscale-react', 'APPROVED', TRUE, 'Ưu tiên tốc độ giao hàng, tư duy component sạch và kiểm soát race condition phía trình duyệt.'),
+    ('hp-fincore-ent', 'FinCore Enterprise', 'ENTERPRISE_MICROSERVICES', 'Fullstack Java & React Engineer', 'Middle',
+     'java,spring,typescript,react,docker,sql', 75, '{"coding":30,"theory":25,"problemSolving":20,"systemDesign":15,"communication":10}',
+     'bank-community-jpa', 'APPROVED', TRUE, 'Đề cao quy chuẩn kiến trúc phân tầng, bảo mật RS256, tài liệu rõ ràng và khả năng phối hợp team lớn.'),
+    ('hp-novastart-out', 'NovaStart Delivery', 'OUTSOURCING_FAST_DELIVERY', 'Junior Fullstack Developer', 'Fresher',
+     'java,typescript,react,sql,git', 65, '{"coding":30,"theory":20,"problemSolving":20,"systemDesign":10,"communication":20}',
+     NULL, 'APPROVED', TRUE, 'Phù hợp ứng viên nền tảng vững, giao tiếp mạch lạc và học nhanh qua dự án thực tế.')
+ON CONFLICT (id) DO NOTHING;
