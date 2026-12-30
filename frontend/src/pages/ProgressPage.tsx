@@ -6,6 +6,8 @@ interface ProgressPageProps {
   skillStats: SkillTrackStat[];
   flashcards: FlashcardDto[];
   interviewHistory: InterviewHistoryItem[];
+  passedExercisesCount?: number;
+  dueFlashcardsCount?: number;
   onRateFlashcard: (cardId: string, rating: 'again' | 'hard' | 'good' | 'easy') => void;
   onOpenKbLesson: (lessonSlug: string) => void;
 }

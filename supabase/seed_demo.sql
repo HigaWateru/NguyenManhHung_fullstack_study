@@ -742,13 +742,27 @@ CREATE TABLE IF NOT EXISTS progress.lesson_progress (
     PRIMARY KEY (user_id, step_key)
 );
 
+CREATE TABLE IF NOT EXISTS progress.user_lesson_progress (
+    id VARCHAR(64) PRIMARY KEY,
+    user_id UUID NOT NULL,
+    lesson_slug VARCHAR(150) NOT NULL,
+    status VARCHAR(32) NOT NULL DEFAULT 'IN_PROGRESS',
+    best_score INT NOT NULL DEFAULT 0,
+    quiz_score INT,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (user_id, lesson_slug)
+);
+
 CREATE TABLE IF NOT EXISTS progress.study_notes (
     id VARCHAR(64) PRIMARY KEY,
     user_id UUID NOT NULL,
     lesson_slug VARCHAR(150) NOT NULL,
     content TEXT NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE progress.study_notes ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 
 CREATE TABLE IF NOT EXISTS progress.flashcards (
     id VARCHAR(64) PRIMARY KEY,
@@ -757,8 +771,23 @@ CREATE TABLE IF NOT EXISTS progress.flashcards (
     front_question TEXT NOT NULL,
     back_answer TEXT NOT NULL,
     next_review_date DATE NOT NULL DEFAULT CURRENT_DATE,
-    interval_days INT NOT NULL DEFAULT 1
+    interval_days INT NOT NULL DEFAULT 1,
+    easiness_factor DOUBLE PRECISION NOT NULL DEFAULT 2.5,
+    repetitions INT NOT NULL DEFAULT 0,
+    last_reviewed_at TIMESTAMPTZ
 );
+
+ALTER TABLE progress.flashcards ADD COLUMN IF NOT EXISTS easiness_factor DOUBLE PRECISION NOT NULL DEFAULT 2.5;
+ALTER TABLE progress.flashcards ADD COLUMN IF NOT EXISTS repetitions INT NOT NULL DEFAULT 0;
+ALTER TABLE progress.flashcards ADD COLUMN IF NOT EXISTS last_reviewed_at TIMESTAMPTZ;
+
+INSERT INTO progress.user_lesson_progress (id, user_id, lesson_slug, status, best_score, quiz_score)
+VALUES
+    ('prog-demo-1', '11111111-1111-1111-1111-111111111101', 'spring-boot-microservices', 'COMPLETED', 95, 100),
+    ('prog-demo-2', '11111111-1111-1111-1111-111111111101', 'spring-data-jpa-hibernate', 'COMPLETED', 90, 85),
+    ('prog-demo-3', '11111111-1111-1111-1111-111111111101', 'react-core', 'COMPLETED', 88, 90),
+    ('prog-demo-4', '11111111-1111-1111-1111-111111111101', 'transactions-isolation-locking', 'IN_PROGRESS', 75, 70)
+ON CONFLICT (user_id, lesson_slug) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS media.video_assets (
     lesson_slug VARCHAR(150) PRIMARY KEY,

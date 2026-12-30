@@ -35,7 +35,10 @@ eureka:
     lease-expiration-duration-in-seconds: 30
 
 management:
+  metrics:
+    tags:
+      application: ${spring.application.name}
   endpoints:
     web:
       exposure:
-        include: health,info,refresh,metrics
+        include: health,info,refresh,metrics,prometheus

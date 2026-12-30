@@ -6,6 +6,8 @@ interface ProgressViewProps {
   skillStats: SkillTrackStat[];
   flashcards: FlashcardDto[];
   interviewHistory: InterviewHistoryItem[];
+  passedExercisesCount?: number;
+  dueFlashcardsCount?: number;
   onRateFlashcard: (cardId: string, rating: 'again' | 'hard' | 'good' | 'easy') => void;
   onOpenKbLesson: (lessonSlug: string) => void;
 }
@@ -14,6 +16,8 @@ export function ProgressView({
   skillStats,
   flashcards,
   interviewHistory,
+  passedExercisesCount = 0,
+  dueFlashcardsCount,
   onRateFlashcard,
   onOpenKbLesson,
 }: ProgressViewProps) {
@@ -64,16 +68,18 @@ export function ProgressView({
           </div>
         </div>
         <div className="kpi-cell">
-          <div className="kpi-label">Bài tập Judge0 đạt chuẩn</div>
-          <div className="kpi-value">4/6</div>
+          <div className="kpi-label">Bài học đạt chuẩn / đã chấm</div>
+          <div className="kpi-value">{passedExercisesCount}/{totalLessons}</div>
         </div>
         <div className="kpi-cell">
           <div className="kpi-label">Điểm phỏng vấn trung bình</div>
           <div className="kpi-value">{avgInterviewScore}/100</div>
         </div>
         <div className="kpi-cell">
-          <div className="kpi-label">Thẻ SM-2 đang theo dõi</div>
-          <div className="kpi-value">{flashcards.length}</div>
+          <div className="kpi-label">Thẻ SM-2 cần ôn / tổng</div>
+          <div className="kpi-value">
+            {dueFlashcardsCount !== undefined ? dueFlashcardsCount : flashcards.length}/{flashcards.length}
+          </div>
         </div>
       </section>
 
@@ -182,7 +188,13 @@ export function ProgressView({
                 <article key={fc.id} className="flashcard-row">
                   <div className="flashcard-meta-line">
                     <span>Bài: {fc.lessonSlug}</span>
-                    <span className="tabular-val">Chu kỳ: {fc.intervalDays} ngày</span>
+                    <span className="tabular-val">
+                      Chu kỳ: {fc.intervalDays} ngày
+                      {typeof fc.easinessFactor === 'number'
+                        ? ` · EF ${fc.easinessFactor.toFixed(2)}`
+                        : ''}
+                      {fc.nextReviewDate ? ` · Ôn ${fc.nextReviewDate}` : ''}
+                    </span>
                   </div>
                   <button
                     type="button"

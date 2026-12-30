@@ -269,6 +269,7 @@ export interface StudyNoteDto {
   lessonSlug: string;
   content: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface FlashcardDto {
@@ -278,5 +279,35 @@ export interface FlashcardDto {
   backAnswer: string;
   nextReviewDate: string;
   intervalDays: number;
+  easinessFactor?: number;
+  repetitions?: number;
+  lastReviewedAt?: string | null;
+}
+
+export interface LessonProgressDto {
+  lessonSlug: string;
+  status: string;
+  score: number;
+  quizScore?: number | null;
+  updatedAt: string;
+}
+
+export interface SkillRadarTrackDto {
+  slug: string;
+  label: string;
+  mastery: number;
+  completedLessons: number;
+  totalLessons: number;
+  averageScore: number;
+  lessonSlug: string;
+}
+
+export interface SkillRadarSummaryDto {
+  completedLessons: number;
+  totalLessons: number;
+  passedExercisesCount: number;
+  dueFlashcardsCount: number;
+  totalFlashcardsCount: number;
+  tracks: SkillRadarTrackDto[];
 }
 

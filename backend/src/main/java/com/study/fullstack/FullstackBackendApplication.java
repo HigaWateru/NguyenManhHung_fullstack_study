@@ -32,12 +32,14 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EntityScan(basePackages = {
         "com.study.fullstack.auth.entity",
         "com.study.fullstack.content.entity",
-        "com.study.fullstack.sandbox.entity"
+        "com.study.fullstack.sandbox.entity",
+        "com.study.fullstack.progress.entity"
 })
 @EnableJpaRepositories(basePackages = {
         "com.study.fullstack.auth.repository",
         "com.study.fullstack.content.repository",
-        "com.study.fullstack.sandbox.repository"
+        "com.study.fullstack.sandbox.repository",
+        "com.study.fullstack.progress.repository"
 })
 public class FullstackBackendApplication {
 

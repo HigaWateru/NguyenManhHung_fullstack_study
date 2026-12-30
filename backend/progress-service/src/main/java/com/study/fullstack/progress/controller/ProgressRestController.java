@@ -1,14 +1,21 @@
 package com.study.fullstack.progress.controller;
 
+import com.study.fullstack.progress.service.ProgressTrackingService;
+import com.study.fullstack.progress.service.ProgressTrackingService.FlashcardDto;
+import com.study.fullstack.progress.service.ProgressTrackingService.LessonProgressDto;
+import com.study.fullstack.progress.service.ProgressTrackingService.SkillRadarSummaryDto;
+import com.study.fullstack.progress.service.ProgressTrackingService.StudyNoteDto;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.net.URI;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
+import java.security.Principal;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/users/me")
@@ -16,74 +23,85 @@ import java.util.concurrent.ConcurrentHashMap;
 @CrossOrigin(originPatterns = {"http://localhost:*", "http://127.0.0.1:*"}, allowCredentials = "true")
 public class ProgressRestController {
 
-    private final Map<String, LessonProgressDto> progressMap = new ConcurrentHashMap<>();
-    private final Map<String, List<StudyNoteDto>> notesByLesson = new ConcurrentHashMap<>();
-    private final List<FlashcardDto> flashcards = Collections.synchronizedList(new ArrayList<>(List.of(
-            new FlashcardDto(
-                    "fc-1",
-                    "spring-boot-microservices",
-                    "Cơ chế hoạt động của @RefreshScope trong Spring Cloud là gì?",
-                    "@RefreshScope bọc Bean trong CGLIB Dynamic Proxy. Khi gọi POST /actuator/refresh, cache instance bị xóa và khởi tạo lại với cấu hình mới ở lần gọi tiếp theo.",
-                    LocalDate.now().toString(),
-                    2
-            ),
-            new FlashcardDto(
-                    "fc-2",
-                    "spring-data-jpa-hibernate",
-                    "Lỗi N+1 Query trong JPA là gì và nêu 3 cách giải quyết?",
-                    "Truy vấn N thực thể cha phát sinh thêm N câu SELECT lấy thực thể con. Giải quyết bằng: 1. JOIN FETCH, 2. @EntityGraph, 3. @BatchSize / default_batch_fetch_size.",
-                    LocalDate.now().toString(),
-                    2
-            ),
-            new FlashcardDto(
-                    "fc-3",
-                    "react-core",
-                    "React Fiber giải quyết vấn đề gì của Stack Reconciler cũ?",
-                    "Chuyển từ đệ quy đồng bộ sang cấu trúc Linked List hai chiều, cho phép chia nhỏ việc render để tạm dừng (pause), hủy bỏ hoặc gán độ ưu tiên mà không làm đơ UI.",
-                    LocalDate.now().toString(),
-                    1
-            ),
-            new FlashcardDto(
-                    "fc-4",
-                    "microservices-master-guide",
-                    "Transactional Outbox Pattern giải quyết bài toán gì trong Microservices?",
-                    "Giải quyết bài toán Dual-Write (không thể vừa commit DB vừa bắn message Kafka nguyên tử) bằng cách ghi event vào bảng outbox cùng transaction DB của nghiệp vụ chính.",
-                    LocalDate.now().toString(),
-                    3
-            )
-    )));
+    public static final UUID DEFAULT_USER_ID = UUID.fromString("11111111-1111-1111-1111-111111111101");
+
+    private final ProgressTrackingService progressService;
+
+    public ProgressRestController(ProgressTrackingService progressService) {
+        this.progressService = progressService;
+    }
 
     @GetMapping("/progress")
-    public ResponseEntity<Collection<LessonProgressDto>> getAllProgress() {
-        return ResponseEntity.ok(progressMap.values());
+    public ResponseEntity<Collection<LessonProgressDto>> getAllProgress(
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
+            HttpServletRequest request
+    ) {
+        return ResponseEntity.ok(progressService.getAllProgress(resolveUserId(headerUserId, request)));
+    }
+
+    @GetMapping("/progress/skill-radar")
+    public ResponseEntity<SkillRadarSummaryDto> getSkillRadar(
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
+            HttpServletRequest request
+    ) {
+        return ResponseEntity.ok(progressService.getSkillRadar(resolveUserId(headerUserId, request)));
     }
 
     @PatchMapping("/progress/lessons/{lessonSlug}")
     public ResponseEntity<LessonProgressDto> updateLessonProgress(
             @PathVariable String lessonSlug,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
+            HttpServletRequest httpRequest,
             @RequestBody UpdateProgressRequest request
     ) {
-        LessonProgressDto updated = new LessonProgressDto(
+        UUID userId = resolveUserId(headerUserId, httpRequest);
+        LessonProgressDto updated = progressService.upsertLessonProgress(
+                userId,
                 lessonSlug,
                 request.status() != null ? request.status() : "COMPLETED",
                 request.score() != null ? request.score() : 100,
-                Instant.now()
+                request.quizScore()
         );
-        progressMap.put(lessonSlug, updated);
         return ResponseEntity.ok(updated);
     }
 
+    @PostMapping("/progress/lessons/{lessonSlug}/quiz")
+    public ResponseEntity<LessonProgressDto> recordQuizScore(
+            @PathVariable String lessonSlug,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
+            HttpServletRequest httpRequest,
+            @RequestBody QuizResultRequest request
+    ) {
+        UUID userId = resolveUserId(headerUserId, httpRequest);
+        int score = request.score() != null ? request.score() : 100;
+        String status = score >= 60 ? "COMPLETED" : "IN_PROGRESS";
+        return ResponseEntity.ok(progressService.upsertLessonProgress(userId, lessonSlug, status, score, score));
+    }
+
     /**
-     * Endpoint được gọi nội bộ từ SANDBOX-SERVICE thông qua OpenFeign Client.
+     * In-process adapter signature kept for Unified Single-JVM backend compatibility.
+     */
+    public ResponseEntity<Map<String, Object>> recordFromSandboxFeign(
+            String lessonSlug,
+            Map<String, Object> payload
+    ) {
+        return recordFromSandboxFeign(lessonSlug, null, null, payload);
+    }
+
+    /**
+     * Endpoint called internally by SANDBOX-SERVICE via OpenFeign Client.
      */
     @PostMapping("/progress/lessons/{lessonSlug}/record")
     public ResponseEntity<Map<String, Object>> recordFromSandboxFeign(
             @PathVariable String lessonSlug,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
+            HttpServletRequest httpRequest,
             @RequestBody Map<String, Object> payload
     ) {
+        UUID userId = resolveUserId(headerUserId, httpRequest);
         String status = String.valueOf(payload.getOrDefault("status", "COMPLETED"));
         int score = payload.get("score") instanceof Number n ? n.intValue() : 100;
-        progressMap.put(lessonSlug, new LessonProgressDto(lessonSlug, status, score, Instant.now()));
+        progressService.recordSandboxSubmission(userId, lessonSlug, status, score);
         return ResponseEntity.ok(Map.of(
                 "lessonSlug", lessonSlug,
                 "status", "RECORDED_IN_PROGRESS_SERVICE",
@@ -92,52 +110,118 @@ public class ProgressRestController {
     }
 
     @GetMapping("/notes")
-    public ResponseEntity<List<StudyNoteDto>> getNotes(@RequestParam(required = false) String lessonSlug) {
-        if (lessonSlug != null && !lessonSlug.isBlank()) {
-            return ResponseEntity.ok(notesByLesson.getOrDefault(lessonSlug, List.of()));
-        }
-        return ResponseEntity.ok(notesByLesson.values().stream().flatMap(List::stream).toList());
+    public ResponseEntity<List<StudyNoteDto>> getNotes(
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
+            HttpServletRequest httpRequest,
+            @RequestParam(required = false) String lessonSlug
+    ) {
+        return ResponseEntity.ok(progressService.getNotes(resolveUserId(headerUserId, httpRequest), lessonSlug));
     }
 
     @PostMapping("/notes")
-    public ResponseEntity<StudyNoteDto> createNote(@RequestBody CreateNoteRequest request) {
-        StudyNoteDto note = new StudyNoteDto(
-                "note-" + UUID.randomUUID().toString().substring(0, 8),
+    public ResponseEntity<StudyNoteDto> createNote(
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
+            HttpServletRequest httpRequest,
+            @RequestBody CreateNoteRequest request
+    ) {
+        StudyNoteDto note = progressService.createNote(
+                resolveUserId(headerUserId, httpRequest),
                 request.lessonSlug(),
-                request.content(),
-                Instant.now()
+                request.content()
         );
-        notesByLesson.computeIfAbsent(request.lessonSlug(), k -> new ArrayList<>()).add(note);
         return ResponseEntity
                 .created(URI.create("/api/v1/users/me/notes/" + note.id()))
                 .body(note);
     }
 
+    @PutMapping("/notes/{noteId}")
+    public ResponseEntity<StudyNoteDto> updateNote(
+            @PathVariable String noteId,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
+            HttpServletRequest httpRequest,
+            @RequestBody UpdateNoteRequest request
+    ) {
+        return ResponseEntity.ok(progressService.updateNote(
+                resolveUserId(headerUserId, httpRequest),
+                noteId,
+                request.content()
+        ));
+    }
+
+    @DeleteMapping("/notes/{noteId}")
+    public ResponseEntity<Void> deleteNote(
+            @PathVariable String noteId,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
+            HttpServletRequest httpRequest
+    ) {
+        progressService.deleteNote(resolveUserId(headerUserId, httpRequest), noteId);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/review-queue")
-    public ResponseEntity<List<FlashcardDto>> getReviewQueue() {
-        return ResponseEntity.ok(flashcards);
+    public ResponseEntity<List<FlashcardDto>> getReviewQueue(
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
+            HttpServletRequest httpRequest,
+            @RequestParam(defaultValue = "false") boolean dueOnly
+    ) {
+        return ResponseEntity.ok(progressService.getReviewQueue(resolveUserId(headerUserId, httpRequest), dueOnly));
     }
 
     @PostMapping("/review-queue")
-    public ResponseEntity<FlashcardDto> createFlashcard(@RequestBody CreateFlashcardRequest request) {
-        FlashcardDto card = new FlashcardDto(
-                "fc-" + UUID.randomUUID().toString().substring(0, 8),
+    public ResponseEntity<FlashcardDto> createFlashcard(
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
+            HttpServletRequest httpRequest,
+            @RequestBody CreateFlashcardRequest request
+    ) {
+        FlashcardDto card = progressService.createFlashcard(
+                resolveUserId(headerUserId, httpRequest),
                 request.lessonSlug(),
                 request.frontQuestion(),
-                request.backAnswer(),
-                LocalDate.now().plusDays(1).toString(),
-                1
+                request.backAnswer()
         );
-        flashcards.add(card);
         return ResponseEntity
                 .created(URI.create("/api/v1/users/me/review-queue/" + card.id()))
                 .body(card);
     }
 
-    public record UpdateProgressRequest(String status, Integer score) {}
-    public record LessonProgressDto(String lessonSlug, String status, int score, Instant updatedAt) {}
+    @PostMapping("/review-queue/{cardId}/review")
+    public ResponseEntity<FlashcardDto> reviewFlashcard(
+            @PathVariable String cardId,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
+            HttpServletRequest httpRequest,
+            @RequestBody ReviewFlashcardRequest request
+    ) {
+        return ResponseEntity.ok(progressService.reviewFlashcard(
+                resolveUserId(headerUserId, httpRequest),
+                cardId,
+                request.rating(),
+                request.quality()
+        ));
+    }
+
+    private UUID resolveUserId(String headerUserId, HttpServletRequest request) {
+        if (headerUserId != null && !headerUserId.isBlank()) {
+            try {
+                return UUID.fromString(headerUserId.trim());
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+        if (request != null) {
+            Principal principal = request.getUserPrincipal();
+            if (principal != null && principal.getName() != null && !principal.getName().isBlank()) {
+                try {
+                    return UUID.fromString(principal.getName().trim());
+                } catch (IllegalArgumentException ignored) {
+                }
+            }
+        }
+        return DEFAULT_USER_ID;
+    }
+
+    public record UpdateProgressRequest(String status, Integer score, Integer quizScore) {}
+    public record QuizResultRequest(Integer score) {}
     public record CreateNoteRequest(String lessonSlug, String content) {}
-    public record StudyNoteDto(String id, String lessonSlug, String content, Instant createdAt) {}
+    public record UpdateNoteRequest(String content) {}
     public record CreateFlashcardRequest(String lessonSlug, String frontQuestion, String backAnswer) {}
-    public record FlashcardDto(String id, String lessonSlug, String frontQuestion, String backAnswer, String nextReviewDate, int intervalDays) {}
+    public record ReviewFlashcardRequest(String rating, Integer quality) {}
 }

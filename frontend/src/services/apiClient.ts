@@ -19,9 +19,11 @@ import type {
   KnowledgeSyncResponse,
   LessonDetailDto,
   LessonExerciseDto,
+  LessonProgressDto,
   SandboxExecutionHistoryDto,
   SandboxRuntimeStatusDto,
   SandboxSessionDto,
+  SkillRadarSummaryDto,
   StudyNoteDto,
   SubmissionResultDto,
   TerminalCommandResponse,
@@ -1407,6 +1409,109 @@ export const apiClient = {
         content: saved.content,
         createdAt: saved.createdAt.toISOString(),
       };
+    }
+  },
+
+  async deleteNote(noteId: string): Promise<void> {
+    try {
+      await fetchWithGatewayFallback<void>(
+        `/users/me/notes/${encodeURIComponent(noteId)}`,
+        PROGRESS_BASE,
+        { method: 'DELETE' }
+      );
+    } catch {
+      // Ignore offline delete error
+    }
+  },
+
+  async fetchSkillRadar(): Promise<SkillRadarSummaryDto | null> {
+    try {
+      const res = await fetchWithGatewayFallback<SkillRadarSummaryDto>(
+        '/users/me/progress/skill-radar',
+        PROGRESS_BASE
+      );
+      return res.data;
+    } catch {
+      return null;
+    }
+  },
+
+  async updateLessonProgress(
+    lessonSlug: string,
+    status: 'COMPLETED' | 'IN_PROGRESS',
+    score?: number
+  ): Promise<LessonProgressDto | null> {
+    try {
+      const res = await fetchWithGatewayFallback<LessonProgressDto>(
+        `/users/me/progress/lessons/${encodeURIComponent(lessonSlug)}`,
+        PROGRESS_BASE,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status, score }),
+        }
+      );
+      return res.data;
+    } catch {
+      return null;
+    }
+  },
+
+  async recordQuizResult(lessonSlug: string, score: number): Promise<LessonProgressDto | null> {
+    try {
+      const res = await fetchWithGatewayFallback<LessonProgressDto>(
+        `/users/me/progress/lessons/${encodeURIComponent(lessonSlug)}/quiz`,
+        PROGRESS_BASE,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ score }),
+        }
+      );
+      return res.data;
+    } catch {
+      return null;
+    }
+  },
+
+  async createFlashcard(
+    lessonSlug: string,
+    frontQuestion: string,
+    backAnswer: string
+  ): Promise<FlashcardDto | null> {
+    try {
+      const res = await fetchWithGatewayFallback<FlashcardDto>(
+        '/users/me/review-queue',
+        PROGRESS_BASE,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ lessonSlug, frontQuestion, backAnswer }),
+        }
+      );
+      return res.data;
+    } catch {
+      return null;
+    }
+  },
+
+  async rateFlashcard(
+    cardId: string,
+    rating: 'again' | 'hard' | 'good' | 'easy'
+  ): Promise<FlashcardDto | null> {
+    try {
+      const res = await fetchWithGatewayFallback<FlashcardDto>(
+        `/users/me/review-queue/${encodeURIComponent(cardId)}/review`,
+        PROGRESS_BASE,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ rating }),
+        }
+      );
+      return res.data;
+    } catch {
+      return null;
     }
   },
 

@@ -207,6 +207,48 @@ class UnifiedBackendIntegrationTest {
                 .andExpect(jsonPath("$[0].lessonSlug").value("spring-boot-microservices"))
                 .andExpect(jsonPath("$[0].status").value("COMPLETED"));
 
+        // 3B. FR-11..FR-13: Persistent Notes, Skill Radar & SM-2 Flashcards scoped by Bearer JWT userId
+        mockMvc.perform(get("/api/v1/users/me/progress/skill-radar")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tracks", hasSize(7)));
+
+        MvcResult noteCreate = mockMvc.perform(post("/api/v1/users/me/notes")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "lessonSlug", "react-core",
+                                "content", "Note test JWT isolation"
+                        ))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String noteId = objectMapper.readTree(noteCreate.getResponse().getContentAsString()).get("id").asText();
+
+        mockMvc.perform(get("/api/v1/users/me/notes")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                        .param("lessonSlug", "react-core"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(noteId));
+
+        mockMvc.perform(delete("/api/v1/users/me/notes/" + noteId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+                .andExpect(status().isNoContent());
+
+        MvcResult queueRes = mockMvc.perform(get("/api/v1/users/me/review-queue")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(greaterThan(0))))
+                .andReturn();
+        String cardId = objectMapper.readTree(queueRes.getResponse().getContentAsString()).get(0).get("id").asText();
+
+        mockMvc.perform(post("/api/v1/users/me/review-queue/" + cardId + "/review")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("rating", "easy"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.repetitions").value(1))
+                .andExpect(jsonPath("$.intervalDays").value(4));
+
         // 4. Media module: lesson video lookup
         mockMvc.perform(get("/api/v1/media/lessons/spring-boot-microservices/video"))
                 .andExpect(status().isOk())
