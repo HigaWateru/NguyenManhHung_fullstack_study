@@ -6,17 +6,21 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.study.fullstack.common.exception.ResourceNotFoundException;
 import com.study.fullstack.content.entity.KnowledgeSyncDocumentEntity;
 import com.study.fullstack.content.entity.KnowledgeSyncLogEntity;
+import com.study.fullstack.content.entity.LessonEntity;
 import com.study.fullstack.content.entity.LessonExerciseEntity;
 import com.study.fullstack.content.entity.StudyCourseEntity;
+import com.study.fullstack.content.model.AdminContentModels.*;
 import com.study.fullstack.content.model.ContentModels.*;
 import com.study.fullstack.content.repository.KnowledgeSyncDocumentJpaRepository;
 import com.study.fullstack.content.repository.KnowledgeSyncLogJpaRepository;
 import com.study.fullstack.content.repository.LessonExerciseJpaRepository;
+import com.study.fullstack.content.repository.LessonJpaRepository;
 import com.study.fullstack.content.repository.StudyCourseJpaRepository;
 import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import javax.crypto.Mac;
@@ -42,6 +46,7 @@ public class ContentCatalogService {
 
     private final DocxToMarkdownConverter docxConverter;
     private final StudyCourseJpaRepository studyCourseRepository;
+    private final LessonJpaRepository lessonRepository;
     private final LessonExerciseJpaRepository lessonExerciseRepository;
     private final KnowledgeSyncDocumentJpaRepository syncDocumentRepository;
     private final KnowledgeSyncLogJpaRepository syncLogRepository;
@@ -52,7 +57,13 @@ public class ContentCatalogService {
     private final Map<String, CourseSummaryDto> courses = new LinkedHashMap<>();
     private final Map<String, List<String>> courseLessonMappings = new LinkedHashMap<>();
     private final Map<String, List<String>> courseFallbackTracks = new LinkedHashMap<>();
+    private final Map<String, String> coursePublishStatuses = new ConcurrentHashMap<>();
+    private final Map<String, String> courseReviewStatuses = new ConcurrentHashMap<>();
+    private final Map<String, String> courseReviewedReasons = new ConcurrentHashMap<>();
+    private final Map<String, Instant> courseUpdatedAt = new ConcurrentHashMap<>();
     private final Map<String, LessonDetailDto> lessons = new ConcurrentHashMap<>();
+    private final Map<String, String> originalKbMarkdownBySlug = new ConcurrentHashMap<>();
+    private final Map<String, Instant> lessonUpdatedAt = new ConcurrentHashMap<>();
     private final Map<String, List<LessonExerciseDto>> exercisesByLesson = new ConcurrentHashMap<>();
     private final Map<String, SyncDocumentStatusDto> syncDocuments = new ConcurrentHashMap<>();
     private final Deque<SyncLogDto> syncLogs = new java.util.concurrent.ConcurrentLinkedDeque<>();
@@ -64,13 +75,14 @@ public class ContentCatalogService {
     private String githubWebhookSecret;
 
     public ContentCatalogService(DocxToMarkdownConverter docxConverter) {
-        this(docxConverter, null, null, null, null, new KnowledgeSearchService(), new ObjectMapper());
+        this(docxConverter, null, null, null, null, null, new KnowledgeSearchService(), new ObjectMapper());
     }
 
     @Autowired
     public ContentCatalogService(
             DocxToMarkdownConverter docxConverter,
             @Autowired(required = false) StudyCourseJpaRepository studyCourseRepository,
+            @Autowired(required = false) LessonJpaRepository lessonRepository,
             @Autowired(required = false) LessonExerciseJpaRepository lessonExerciseRepository,
             @Autowired(required = false) KnowledgeSyncDocumentJpaRepository syncDocumentRepository,
             @Autowired(required = false) KnowledgeSyncLogJpaRepository syncLogRepository,
@@ -79,6 +91,7 @@ public class ContentCatalogService {
     ) {
         this.docxConverter = docxConverter;
         this.studyCourseRepository = studyCourseRepository;
+        this.lessonRepository = lessonRepository;
         this.lessonExerciseRepository = lessonExerciseRepository;
         this.syncDocumentRepository = syncDocumentRepository;
         this.syncLogRepository = syncLogRepository;
@@ -93,6 +106,7 @@ public class ContentCatalogService {
         loadExistingSyncDocuments();
         syncLessonExercisesWithDatabase();
         syncFromKnowledgeBase(null, "STARTUP", null);
+        overlayPersistedLessonsFromDatabase();
         syncStudyCoursesWithDatabase(seeds);
     }
 
@@ -502,6 +516,13 @@ public class ContentCatalogService {
             courses.put(s.slug(), toCourseSummary(s, List.of(), s.lessonSlugs().size()));
             courseLessonMappings.put(s.slug(), s.lessonSlugs());
             courseFallbackTracks.put(s.slug(), s.fallbackTracks());
+            if ("course-co-novacommerce".equals(s.id())) {
+                coursePublishStatuses.put(s.slug(), "DRAFT");
+                courseReviewStatuses.put(s.slug(), "PENDING_REVIEW");
+            } else {
+                coursePublishStatuses.put(s.slug(), "PUBLISHED");
+                courseReviewStatuses.put(s.slug(), "APPROVED");
+            }
         }
         return seeds;
     }
@@ -532,6 +553,13 @@ public class ContentCatalogService {
                 entity.setOutcomesJson(writeJsonString(s.outcomes()));
                 entity.setLessonSlugsJson(writeJsonString(s.lessonSlugs()));
                 entity.setOrderIndex(s.orderIndex());
+                if ("course-co-novacommerce".equals(s.id())) {
+                    entity.setPublishStatus("DRAFT");
+                    entity.setReviewStatus("PENDING_REVIEW");
+                } else {
+                    entity.setPublishStatus("PUBLISHED");
+                    entity.setReviewStatus("APPROVED");
+                }
                 studyCourseRepository.save(entity);
             }
         }
@@ -570,6 +598,14 @@ public class ContentCatalogService {
                     entity.getOrderIndex()
             );
             courses.put(entity.getSlug(), temp);
+            coursePublishStatuses.put(entity.getSlug(), entity.getPublishStatus());
+            courseReviewStatuses.put(entity.getSlug(), entity.getReviewStatus());
+            if (entity.getReviewedReason() != null && !entity.getReviewedReason().isBlank()) {
+                courseReviewedReasons.put(entity.getSlug(), entity.getReviewedReason());
+            } else {
+                courseReviewedReasons.remove(entity.getSlug());
+            }
+            courseUpdatedAt.put(entity.getSlug(), entity.getUpdatedAt() != null ? entity.getUpdatedAt() : Instant.now());
         }
 
         refreshCourseSummariesFromResolvedLessons();
@@ -675,6 +711,8 @@ public class ContentCatalogService {
 
         return courses.values().stream()
                 .filter(c -> !"COMPANY_PRIVATE".equalsIgnoreCase(c.visibility()))
+                .filter(c -> "PUBLISHED".equalsIgnoreCase(coursePublishStatuses.getOrDefault(c.slug(), "PUBLISHED")))
+                .filter(c -> !isCompanyCourse(c) || "APPROVED".equalsIgnoreCase(courseReviewStatuses.getOrDefault(c.slug(), "APPROVED")))
                 .filter(c -> includeTrackCourses || normalizedCategory != null || !"TRACK".equalsIgnoreCase(c.category()))
                 .filter(c -> normalizedTrack == null || c.trackSlug().equalsIgnoreCase(normalizedTrack))
                 .filter(c -> normalizedCategory == null || c.category().equalsIgnoreCase(normalizedCategory))
@@ -1103,6 +1141,8 @@ public class ContentCatalogService {
                             lessonExercises
                     );
                     lessons.put(slug, lesson);
+                    originalKbMarkdownBySlug.put(slug, markdown);
+                    lessonUpdatedAt.put(slug, now);
                     imported.add(parentFolder + "/" + fileName);
 
                     int chunkCount = knowledgeSearchService.indexLesson(slug, courseSlug, title, sourcePath, markdown, forceReindex);
@@ -1157,6 +1197,8 @@ public class ContentCatalogService {
                         List.of(),
                         entry.getValue()
                 ));
+                originalKbMarkdownBySlug.putIfAbsent(slug, fallbackMd);
+                lessonUpdatedAt.putIfAbsent(slug, now);
                 int chunkCount = knowledgeSearchService.indexLesson(
                         slug, fallbackCourseSlug, firstEx.title(), "Knowledge Base/" + slug + ".md", fallbackMd, false
                 );
@@ -1551,5 +1593,768 @@ public class ContentCatalogService {
             }
         }
         return files;
+    }
+
+    // -------------------------------------------------------------------------
+    // Admin CMS & Dual-Source Hybrid Methods (FR-27 & FR-28)
+    // -------------------------------------------------------------------------
+
+    private void overlayPersistedLessonsFromDatabase() {
+        if (lessonRepository == null) {
+            return;
+        }
+        try {
+            for (LessonEntity entity : lessonRepository.findAllByOrderBySlugAsc()) {
+                if (entity.getOriginalKbMarkdown() != null && !entity.getOriginalKbMarkdown().isBlank()) {
+                    originalKbMarkdownBySlug.putIfAbsent(entity.getSlug(), entity.getOriginalKbMarkdown());
+                }
+                String slug = entity.getSlug();
+                String trackSlug = entity.getCourseSlug() != null && !entity.getCourseSlug().isBlank()
+                        ? entity.getCourseSlug()
+                        : "2-backend";
+                LessonDetailDto existing = lessons.get(slug);
+                List<QuizQuestionDto> quizzes = readQuizzesJson(entity.getQuizzesJson(), existing != null ? existing.quizzes() : List.of());
+                List<LessonExerciseDto> exList = getExercisesByLessonSlug(slug);
+                String env = existing != null
+                        ? existing.labEnvironment()
+                        : (trackSlug.startsWith("6-devops") ? "linux-devops" : (trackSlug.startsWith("1-frontend") ? "node-ts" : "java-gradle"));
+                Map<String, String> starterFiles = existing != null ? existing.starterFiles()
+                        : (!exList.isEmpty() ? exList.get(0).starterFiles() : Map.of());
+                List<String> checklist = existing != null ? existing.labChecklist()
+                        : (!exList.isEmpty() ? exList.get(0).checklist() : List.of());
+                lessons.put(slug, new LessonDetailDto(
+                        entity.getId(),
+                        trackSlug,
+                        existing != null ? existing.moduleTitle() : "Chuyên đề: " + trackSlug,
+                        slug,
+                        entity.getTitle(),
+                        existing != null ? existing.durationMinutes() : 35,
+                        entity.getVideoStatus(),
+                        entity.getVideoUrl(),
+                        entity.getSourcePath() != null ? entity.getSourcePath() : "CMS / Admin Managed",
+                        entity.getReadingMarkdown(),
+                        env,
+                        checklist,
+                        starterFiles,
+                        quizzes,
+                        exList
+                ));
+                lessonUpdatedAt.put(slug, entity.getUpdatedAt() != null ? entity.getUpdatedAt() : Instant.now());
+                SyncDocumentStatusDto prevDoc = syncDocuments.get(slug);
+                persistSyncDocument(new SyncDocumentStatusDto(
+                        slug,
+                        entity.getSourcePath() != null ? entity.getSourcePath() : (prevDoc != null ? prevDoc.sourcePath() : "CMS"),
+                        prevDoc != null ? prevDoc.format() : "MD",
+                        KnowledgeSearchService.sha256Hex(entity.getReadingMarkdown().getBytes(StandardCharsets.UTF_8)),
+                        entity.getContentSource(),
+                        entity.getTitle(),
+                        prevDoc != null ? prevDoc.chunkCount() : 1,
+                        prevDoc != null ? prevDoc.lastCommitSha() : null,
+                        (entity.getUpdatedAt() != null ? entity.getUpdatedAt() : Instant.now()).toString()
+                ));
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    public List<AdminCourseDto> listAdminCourses() {
+        return courses.values().stream()
+                .filter(c -> !"TRACK".equalsIgnoreCase(c.category()))
+                .sorted(Comparator.comparingInt(CourseSummaryDto::orderIndex))
+                .map(this::toAdminCourseDto)
+                .toList();
+    }
+
+    @Transactional
+    public AdminCourseMutationResult saveAdminCourse(String courseIdOrSlug, AdminCourseUpsertRequest req, boolean isNew) {
+        String normalizedSlug = req.slug().trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9-]+", "-");
+        if (normalizedSlug.isBlank()) {
+            throw new IllegalArgumentException("Slug khóa ôn không hợp lệ.");
+        }
+        String requestedCategory = req.category() != null ? req.category().trim().toUpperCase(Locale.ROOT) : "ROLE";
+        String requestedVisibility = req.visibility() != null ? req.visibility().trim().toUpperCase(Locale.ROOT) : "CORE";
+        if ("COMPANY".equals(requestedCategory) || !"CORE".equals(requestedVisibility)) {
+            throw new IllegalArgumentException(
+                    "Khóa học doanh nghiệp do doanh nghiệp quản lý nội dung; Quản trị viên chỉ thực hiện phê duyệt hoặc từ chối."
+            );
+        }
+
+        String category = normalizeEnum(requestedCategory, Set.of("ROLE", "LANGUAGE"), "ROLE");
+        String visibility = "CORE";
+        String publishStatus = normalizeEnum(req.publishStatus(), Set.of("DRAFT", "PUBLISHED", "ARCHIVED"), "DRAFT");
+        String level = (req.level() != null && !req.level().isBlank()) ? req.level().trim() : "Junior";
+        String summary = (req.summary() != null && !req.summary().isBlank()) ? req.summary().trim() : req.title().trim();
+        String primaryLanguage = (req.primaryLanguage() != null && !req.primaryLanguage().isBlank()) ? req.primaryLanguage().trim() : "Java 21";
+        int estimatedHours = req.estimatedHours() != null && req.estimatedHours() > 0 ? req.estimatedHours() : 10;
+        List<String> outcomes = req.outcomes() != null
+                ? req.outcomes().stream().filter(s -> s != null && !s.isBlank()).map(String::trim).toList()
+                : List.of();
+        List<AdminCourseCurriculumItemDto> curriculum = req.curriculum() != null
+                ? req.curriculum().stream().sorted(Comparator.comparingInt(AdminCourseCurriculumItemDto::sortOrder)).toList()
+                : List.of();
+        List<String> lessonSlugs = curriculum.stream()
+                .map(AdminCourseCurriculumItemDto::lessonSlug)
+                .filter(s -> s != null && !s.isBlank())
+                .toList();
+
+        CourseSummaryDto existing = null;
+        if (!isNew) {
+            existing = findCourseByIdOrSlug(courseIdOrSlug);
+            if (existing == null) {
+                throw new ResourceNotFoundException("Course", courseIdOrSlug);
+            }
+            if (isCompanyCourse(existing)) {
+                throw new IllegalArgumentException(
+                        "Khóa học doanh nghiệp do doanh nghiệp quản lý nội dung; Quản trị viên chỉ thực hiện phê duyệt hoặc từ chối."
+                );
+            }
+        }
+
+        Map<String, Object> beforeSnapshot = existing != null
+                ? Map.of(
+                        "slug", existing.slug(),
+                        "publishStatus", coursePublishStatuses.getOrDefault(existing.slug(), "PUBLISHED"),
+                        "units", courseLessonMappings.getOrDefault(existing.slug(), List.of()).size()
+                )
+                : Map.of();
+
+        String resolvedId = existing != null
+                ? existing.id()
+                : (req.id() != null && !req.id().isBlank() ? req.id().trim() : "course-cms-" + System.currentTimeMillis());
+        if (existing != null && !existing.slug().equals(normalizedSlug)) {
+            courses.remove(existing.slug());
+            courseLessonMappings.remove(existing.slug());
+            coursePublishStatuses.remove(existing.slug());
+            courseUpdatedAt.remove(existing.slug());
+        }
+
+        String trackSlug = existing != null ? existing.trackSlug() : inferTrackSlugFromCourse(primaryLanguage, req.targetRole());
+        int orderIndex = existing != null ? existing.orderIndex() : (300 + courses.size());
+        Instant now = Instant.now();
+
+        List<String> tags = new ArrayList<>();
+        if (req.targetRole() != null && !req.targetRole().isBlank()) tags.add(req.targetRole().trim());
+        tags.add(level);
+        tags.add(primaryLanguage);
+        if (req.targetCompany() != null && !req.targetCompany().isBlank()) tags.add(req.targetCompany().trim());
+
+        if (studyCourseRepository != null) {
+            StudyCourseEntity entity = studyCourseRepository.findById(resolvedId).orElseGet(StudyCourseEntity::new);
+            entity.setId(resolvedId);
+            entity.setSlug(normalizedSlug);
+            entity.setTrackSlug(trackSlug);
+            entity.setCategory(category);
+            entity.setVisibility(visibility);
+            entity.setTitle(req.title().trim());
+            entity.setSummary(summary);
+            entity.setTargetRole(trimToNull(req.targetRole()));
+            entity.setPrimaryLanguage(primaryLanguage);
+            entity.setTargetCompany(trimToNull(req.targetCompany()));
+            entity.setLevel(level);
+            entity.setEstimatedHours(estimatedHours);
+            entity.setLinkedQuestionBankId(existing != null ? existing.linkedQuestionBankId() : null);
+            entity.setTagsCsv(String.join(",", tags));
+            entity.setOutcomesJson(writeJsonString(outcomes));
+            entity.setLessonSlugsJson(writeJsonString(lessonSlugs));
+            entity.setOrderIndex(orderIndex);
+            entity.setPublishStatus(publishStatus);
+            entity.setReviewStatus("APPROVED");
+            entity.setUpdatedAt(now);
+            studyCourseRepository.save(entity);
+        }
+
+        courseLessonMappings.put(normalizedSlug, lessonSlugs);
+        coursePublishStatuses.put(normalizedSlug, publishStatus);
+        courseReviewStatuses.put(normalizedSlug, "APPROVED");
+        courseUpdatedAt.put(normalizedSlug, now);
+        CourseSummaryDto saved = enrichWithLessons(new CourseSummaryDto(
+                resolvedId,
+                trackSlug,
+                normalizedSlug,
+                category,
+                visibility,
+                req.title().trim(),
+                level,
+                summary,
+                trimToNull(req.targetRole()),
+                primaryLanguage,
+                trimToNull(req.targetCompany()),
+                estimatedHours,
+                existing != null ? existing.linkedQuestionBankId() : null,
+                tags,
+                outcomes,
+                List.of(),
+                lessonSlugs.size(),
+                orderIndex
+        ));
+        courses.put(normalizedSlug, saved);
+
+        AdminCourseDto dto = toAdminCourseDto(saved);
+        Map<String, Object> afterSnapshot = Map.of(
+                "slug", dto.slug(),
+                "publishStatus", dto.publishStatus(),
+                "units", dto.curriculum().size()
+        );
+        return new AdminCourseMutationResult(beforeSnapshot, afterSnapshot, dto);
+    }
+
+    @Transactional
+    public AdminCourseMutationResult updateCoursePublishStatus(String courseIdOrSlug, String rawNextStatus) {
+        CourseSummaryDto existing = findCourseByIdOrSlug(courseIdOrSlug);
+        if (existing == null) {
+            throw new ResourceNotFoundException("Course", courseIdOrSlug);
+        }
+        if (isCompanyCourse(existing)) {
+            throw new IllegalArgumentException(
+                    "Khóa học doanh nghiệp chỉ sử dụng hành động phê duyệt hoặc từ chối (/review)."
+            );
+        }
+        String nextStatus = normalizeEnum(rawNextStatus, Set.of("DRAFT", "PUBLISHED", "ARCHIVED"), null);
+        if (nextStatus == null) {
+            throw new IllegalArgumentException("Trạng thái xuất bản chỉ chấp nhận DRAFT, PUBLISHED hoặc ARCHIVED.");
+        }
+        String previousStatus = coursePublishStatuses.getOrDefault(existing.slug(), "PUBLISHED");
+        Instant now = Instant.now();
+
+        coursePublishStatuses.put(existing.slug(), nextStatus);
+        courseUpdatedAt.put(existing.slug(), now);
+
+        if (studyCourseRepository != null) {
+            studyCourseRepository.findById(existing.id()).ifPresent(entity -> {
+                entity.setPublishStatus(nextStatus);
+                entity.setUpdatedAt(now);
+                studyCourseRepository.save(entity);
+            });
+        }
+
+        AdminCourseDto dto = toAdminCourseDto(existing);
+        return new AdminCourseMutationResult(
+                Map.of("publishStatus", previousStatus),
+                Map.of("publishStatus", nextStatus),
+                dto
+        );
+    }
+
+    @Transactional
+    public AdminCourseMutationResult reviewCompanyCourse(String courseIdOrSlug, String rawStatus, String rawReason) {
+        CourseSummaryDto existing = findCourseByIdOrSlug(courseIdOrSlug);
+        if (existing == null) {
+            throw new ResourceNotFoundException("Course", courseIdOrSlug);
+        }
+        if (!isCompanyCourse(existing)) {
+            throw new IllegalArgumentException(
+                    "Chỉ khóa học doanh nghiệp mới áp dụng quy trình phê duyệt hoặc từ chối."
+            );
+        }
+        String decision = normalizeEnum(rawStatus, Set.of("APPROVED", "REJECTED"), null);
+        if (decision == null) {
+            throw new IllegalArgumentException("Quyết định kiểm duyệt chỉ chấp nhận APPROVED hoặc REJECTED.");
+        }
+        String reason = rawReason != null ? rawReason.trim() : "";
+        if (reason.length() < 5) {
+            throw new IllegalArgumentException("Vui lòng nhập lý do phê duyệt hoặc từ chối (tối thiểu 5 ký tự).");
+        }
+
+        String previousReview = courseReviewStatuses.getOrDefault(existing.slug(), "PENDING_REVIEW");
+        String previousPublish = coursePublishStatuses.getOrDefault(existing.slug(), "DRAFT");
+        String nextPublish = "APPROVED".equals(decision)
+                ? ("COMPANY_PUBLIC".equalsIgnoreCase(existing.visibility()) ? "PUBLISHED" : previousPublish)
+                : "DRAFT";
+        Instant now = Instant.now();
+
+        courseReviewStatuses.put(existing.slug(), decision);
+        courseReviewedReasons.put(existing.slug(), reason);
+        coursePublishStatuses.put(existing.slug(), nextPublish);
+        courseUpdatedAt.put(existing.slug(), now);
+
+        if (studyCourseRepository != null) {
+            studyCourseRepository.findById(existing.id()).ifPresent(entity -> {
+                entity.setReviewStatus(decision);
+                entity.setReviewedReason(reason);
+                entity.setPublishStatus(nextPublish);
+                entity.setUpdatedAt(now);
+                studyCourseRepository.save(entity);
+            });
+        }
+
+        AdminCourseDto dto = toAdminCourseDto(existing);
+        return new AdminCourseMutationResult(
+                Map.of("reviewStatus", previousReview, "publishStatus", previousPublish),
+                Map.of("reviewStatus", decision, "publishStatus", nextPublish),
+                dto
+        );
+    }
+
+    public List<AdminLessonDto> listAdminLessons() {
+        return lessons.values().stream()
+                .sorted(Comparator.comparing(LessonDetailDto::slug))
+                .map(this::toAdminLessonDto)
+                .toList();
+    }
+
+    @Transactional
+    public AdminLessonMutationResult saveAdminLesson(String lessonIdOrSlug, AdminLessonUpsertRequest req, boolean isNew) {
+        String normalizedSlug = req.slug().trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9-]+", "-");
+        if (normalizedSlug.isBlank()) {
+            throw new IllegalArgumentException("Slug bài học không được để trống.");
+        }
+        LessonDetailDto existing = isNew ? null : findLessonByIdOrSlug(lessonIdOrSlug);
+        if (!isNew && existing == null) {
+            throw new ResourceNotFoundException("Lesson", lessonIdOrSlug);
+        }
+
+        SyncDocumentStatusDto prevDoc = existing != null ? syncDocuments.get(existing.slug()) : syncDocuments.get(normalizedSlug);
+        String prevSource = prevDoc != null ? prevDoc.contentSource() : (isNew ? "ADMIN_MANAGED" : "KB_SYNC");
+        int prevExercisesCount = existing != null ? getExercisesByLessonSlug(existing.slug()).size() : 0;
+        int prevQuizzesCount = existing != null ? existing.quizzes().size() : 0;
+        Map<String, Object> beforeSnapshot = existing != null
+                ? Map.of("contentSource", prevSource, "exercises", prevExercisesCount, "quizzes", prevQuizzesCount)
+                : Map.of();
+
+        String resolvedId = existing != null
+                ? existing.id()
+                : (req.id() != null && !req.id().isBlank() ? req.id().trim() : "les-cms-" + System.currentTimeMillis());
+        String trackLabel = (req.trackLabel() != null && !req.trackLabel().isBlank())
+                ? req.trackLabel().trim()
+                : (existing != null ? existing.courseSlug() : "2-backend");
+        String markdown = req.markdownContent() != null ? req.markdownContent() : "";
+        String originalKb = originalKbMarkdownBySlug.getOrDefault(normalizedSlug,
+                req.originalKbMarkdown() != null && !req.originalKbMarkdown().isBlank()
+                        ? req.originalKbMarkdown()
+                        : (existing != null && "KB_SYNC".equalsIgnoreCase(prevSource) ? existing.readingMarkdown() : ""));
+        if (!originalKb.isBlank()) {
+            originalKbMarkdownBySlug.putIfAbsent(normalizedSlug, originalKb);
+        }
+        String videoStatus = normalizeEnum(req.videoStatus(), Set.of("COMING_SOON", "READY"), "COMING_SOON");
+        String videoUrl = trimToNull(req.videoUrl());
+        String sourcePath = (req.sourceFilePath() != null && !req.sourceFilePath().isBlank())
+                ? req.sourceFilePath().trim()
+                : (existing != null ? existing.sourcePath() : "CMS / Tạo trực tiếp trên Admin Console");
+
+        List<AdminQuizQuestionDto> quizInputs = req.quizzes() != null ? req.quizzes() : List.of();
+        List<QuizQuestionDto> quizDtos = quizInputs.stream()
+                .map(q -> new QuizQuestionDto(
+                        (q.id() != null && !q.id().isBlank()) ? q.id().trim() : "q-" + UUID.randomUUID().toString().substring(0, 8),
+                        q.question() != null ? q.question() : "",
+                        q.options() != null ? q.options() : List.of(),
+                        Math.max(0, q.correctIndex()),
+                        q.explanation() != null ? q.explanation() : ""
+                ))
+                .toList();
+
+        List<AdminExerciseDto> exerciseInputs = req.exercises() != null ? req.exercises() : List.of();
+        List<LessonExerciseDto> exerciseDtos = new ArrayList<>();
+        int exOrder = 1;
+        for (AdminExerciseDto ex : exerciseInputs) {
+            String exId = (ex.id() != null && !ex.id().isBlank())
+                    ? ex.id().trim()
+                    : "ex-" + normalizedSlug + "-" + exOrder;
+            String mode = "DEVOPS_PTY_SANDBOX".equalsIgnoreCase(ex.engine()) ? "DEVOPS_PTY_SANDBOX" : "JUDGE0_EXECUTION";
+            int langId = ex.judge0LanguageId() != null ? ex.judge0LanguageId() : ("DEVOPS_PTY_SANDBOX".equals(mode) ? 0 : 62);
+            String langLabel = resolveLanguageLabel(mode, langId);
+            List<String> linuxCmds = ex.verificationCommand() != null && !ex.verificationCommand().isBlank()
+                    ? List.of(ex.verificationCommand().trim())
+                    : List.of();
+            exerciseDtos.add(new LessonExerciseDto(
+                    exId,
+                    normalizedSlug,
+                    exOrder++,
+                    ex.title() != null ? ex.title() : "Bài tập thực hành",
+                    ex.prompt() != null ? ex.prompt() : "",
+                    mode,
+                    langId,
+                    langLabel,
+                    25,
+                    ex.checklist() != null ? ex.checklist() : List.of(),
+                    ex.starterFiles() != null ? ex.starterFiles() : Map.of(),
+                    List.of(),
+                    linuxCmds,
+                    "",
+                    ""
+            ));
+        }
+
+        Instant now = Instant.now();
+        if (lessonExerciseRepository != null) {
+            lessonExerciseRepository.deleteByLessonSlug(normalizedSlug);
+            for (LessonExerciseDto ex : exerciseDtos) {
+                LessonExerciseEntity ee = new LessonExerciseEntity();
+                ee.setId(ex.id());
+                ee.setLessonId(resolvedId);
+                ee.setLessonSlug(normalizedSlug);
+                ee.setSortOrder(ex.sortOrder());
+                ee.setTitle(ex.title());
+                ee.setSummary(ex.summary());
+                ee.setExecutionMode(ex.executionMode());
+                ee.setJudge0LanguageId(ex.judge0LanguageId());
+                ee.setLanguageLabel(ex.languageLabel());
+                ee.setDurationMinutes(ex.durationMinutes());
+                ee.setChecklistJson(writeJsonObject(ex.checklist()));
+                ee.setStarterFilesJson(writeJsonObject(ex.starterFiles()));
+                ee.setVerificationRulesJson(writeJsonObject(ex.verificationRules()));
+                ee.setLinuxCommandsJson(writeJsonObject(ex.linuxCommands()));
+                ee.setSampleStdin(ex.sampleStdin());
+                ee.setExpectedOutput(ex.expectedOutput());
+                lessonExerciseRepository.save(ee);
+            }
+        }
+        exercisesByLesson.put(normalizedSlug, exerciseDtos);
+
+        if (lessonRepository != null) {
+            LessonEntity entity = lessonRepository.findBySlugIgnoreCase(normalizedSlug).orElseGet(LessonEntity::new);
+            entity.setId(entity.getId() != null ? entity.getId() : resolvedId);
+            entity.setCourseSlug(trackLabel);
+            entity.setSlug(normalizedSlug);
+            entity.setTitle(req.title().trim());
+            entity.setSourcePath(sourcePath);
+            entity.setContentSource("ADMIN_MANAGED");
+            entity.setReadingMarkdown(markdown);
+            entity.setOriginalKbMarkdown(!originalKb.isBlank() ? originalKb : null);
+            entity.setVideoStatus(videoStatus);
+            entity.setVideoUrl(videoUrl);
+            entity.setQuizzesJson(writeJsonObject(quizDtos));
+            entity.setUpdatedAt(now);
+            lessonRepository.save(entity);
+        }
+
+        String env = trackLabel.startsWith("6-devops")
+                ? "linux-devops"
+                : (trackLabel.startsWith("1-frontend") ? "node-ts" : "java-gradle");
+        Map<String, String> starterFiles = !exerciseDtos.isEmpty() && !exerciseDtos.get(0).starterFiles().isEmpty()
+                ? exerciseDtos.get(0).starterFiles()
+                : (existing != null ? existing.starterFiles() : Map.of());
+        List<String> checklist = !exerciseDtos.isEmpty() && !exerciseDtos.get(0).checklist().isEmpty()
+                ? exerciseDtos.get(0).checklist()
+                : (existing != null ? existing.labChecklist() : List.of());
+
+        if (existing != null && !existing.slug().equals(normalizedSlug)) {
+            lessons.remove(existing.slug());
+        }
+        LessonDetailDto updated = new LessonDetailDto(
+                resolvedId,
+                trackLabel,
+                existing != null ? existing.moduleTitle() : "Chuyên đề: " + trackLabel,
+                normalizedSlug,
+                req.title().trim(),
+                existing != null ? existing.durationMinutes() : 35,
+                videoStatus,
+                videoUrl,
+                sourcePath,
+                markdown,
+                env,
+                checklist,
+                starterFiles,
+                quizDtos,
+                exerciseDtos
+        );
+        lessons.put(normalizedSlug, updated);
+        lessonUpdatedAt.put(normalizedSlug, now);
+
+        int chunkCount = knowledgeSearchService.indexLesson(normalizedSlug, trackLabel, updated.title(), sourcePath, markdown, true);
+        persistSyncDocument(new SyncDocumentStatusDto(
+                normalizedSlug,
+                sourcePath,
+                prevDoc != null ? prevDoc.format() : "MD",
+                KnowledgeSearchService.sha256Hex(markdown.getBytes(StandardCharsets.UTF_8)),
+                "ADMIN_MANAGED",
+                updated.title(),
+                chunkCount,
+                prevDoc != null ? prevDoc.lastCommitSha() : null,
+                now.toString()
+        ));
+
+        if (req.linkedCourseIds() != null) {
+            Set<String> targetKeys = new HashSet<>();
+            for (String rawKey : req.linkedCourseIds()) {
+                if (rawKey != null && !rawKey.isBlank()) {
+                    String trimmed = rawKey.trim();
+                    CourseSummaryDto matched = findCourseByIdOrSlug(trimmed);
+                    if (matched != null && isCompanyCourse(matched)) {
+                        throw new IllegalArgumentException(
+                                "Chỉ được gắn bài đọc vào khóa học hệ thống; khóa học doanh nghiệp do doanh nghiệp tự quản lý."
+                        );
+                    }
+                    targetKeys.add(trimmed);
+                }
+            }
+            String oldSlug = existing != null ? existing.slug() : null;
+            for (CourseSummaryDto course : new ArrayList<>(courses.values())) {
+                if ("TRACK".equalsIgnoreCase(course.category()) || isCompanyCourse(course)) {
+                    continue;
+                }
+                List<String> currentSlugs = new ArrayList<>(courseLessonMappings.getOrDefault(course.slug(), List.of()));
+                boolean changed = false;
+                if (oldSlug != null && !oldSlug.equals(normalizedSlug)) {
+                    changed = currentSlugs.remove(oldSlug);
+                }
+                boolean shouldLink = targetKeys.contains(course.id()) || targetKeys.contains(course.slug());
+                if (shouldLink) {
+                    if (!currentSlugs.contains(normalizedSlug)) {
+                        currentSlugs.add(normalizedSlug);
+                        changed = true;
+                    }
+                } else {
+                    if (currentSlugs.remove(normalizedSlug)) {
+                        changed = true;
+                    }
+                }
+                if (changed) {
+                    courseLessonMappings.put(course.slug(), currentSlugs);
+                    courseUpdatedAt.put(course.slug(), now);
+                    if (studyCourseRepository != null) {
+                        final List<String> updatedSlugs = currentSlugs;
+                        studyCourseRepository.findById(course.id()).ifPresent(entity -> {
+                            entity.setLessonSlugsJson(writeJsonString(updatedSlugs));
+                            entity.setUpdatedAt(now);
+                            studyCourseRepository.save(entity);
+                        });
+                    }
+                }
+            }
+        }
+        refreshCourseSummariesFromResolvedLessons();
+
+        AdminLessonDto dto = toAdminLessonDto(updated);
+        Map<String, Object> afterSnapshot = Map.of(
+                "contentSource", "ADMIN_MANAGED",
+                "exercises", dto.exercises().size(),
+                "quizzes", dto.quizzes().size(),
+                "linkedCoursesCount", dto.linkedCourseIds().size()
+        );
+        return new AdminLessonMutationResult(beforeSnapshot, afterSnapshot, dto);
+    }
+
+    @Transactional
+    public AdminLessonMutationResult resetLessonFromKb(String lessonIdOrSlug) {
+        LessonDetailDto existing = findLessonByIdOrSlug(lessonIdOrSlug);
+        if (existing == null) {
+            throw new ResourceNotFoundException("Lesson", lessonIdOrSlug);
+        }
+        String slug = existing.slug();
+        String originalKb = originalKbMarkdownBySlug.get(slug);
+        if ((originalKb == null || originalKb.isBlank()) && lessonRepository != null) {
+            originalKb = lessonRepository.findBySlugIgnoreCase(slug)
+                    .map(LessonEntity::getOriginalKbMarkdown)
+                    .orElse(null);
+        }
+        if (originalKb == null || originalKb.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Bài học này được tạo thủ công trên CMS, không có bản gốc từ Knowledge Base để khôi phục."
+            );
+        }
+
+        SyncDocumentStatusDto prevDoc = syncDocuments.get(slug);
+        String prevSource = prevDoc != null ? prevDoc.contentSource() : "ADMIN_MANAGED";
+        Instant now = Instant.now();
+
+        if (lessonRepository != null) {
+            final String restoredMarkdown = originalKb;
+            lessonRepository.findBySlugIgnoreCase(slug).ifPresent(entity -> {
+                entity.setContentSource("KB_SYNC");
+                entity.setReadingMarkdown(restoredMarkdown);
+                entity.setUpdatedAt(now);
+                lessonRepository.save(entity);
+            });
+        }
+
+        LessonDetailDto restored = new LessonDetailDto(
+                existing.id(),
+                existing.courseSlug(),
+                existing.moduleTitle(),
+                existing.slug(),
+                existing.title(),
+                existing.durationMinutes(),
+                existing.videoStatus(),
+                existing.videoUrl(),
+                existing.sourcePath(),
+                originalKb,
+                existing.labEnvironment(),
+                existing.labChecklist(),
+                existing.starterFiles(),
+                existing.quizzes(),
+                getExercisesByLessonSlug(slug)
+        );
+        lessons.put(slug, restored);
+        lessonUpdatedAt.put(slug, now);
+
+        int chunkCount = knowledgeSearchService.indexLesson(slug, restored.courseSlug(), restored.title(), restored.sourcePath(), originalKb, true);
+        persistSyncDocument(new SyncDocumentStatusDto(
+                slug,
+                restored.sourcePath(),
+                prevDoc != null ? prevDoc.format() : "MD",
+                KnowledgeSearchService.sha256Hex(originalKb.getBytes(StandardCharsets.UTF_8)),
+                "KB_SYNC",
+                restored.title(),
+                chunkCount,
+                prevDoc != null ? prevDoc.lastCommitSha() : null,
+                now.toString()
+        ));
+
+        return new AdminLessonMutationResult(
+                Map.of("contentSource", prevSource),
+                Map.of("contentSource", "KB_SYNC"),
+                toAdminLessonDto(restored)
+        );
+    }
+
+    public KnowledgeSyncResponse triggerAdminKnowledgeSync() {
+        return syncFromKnowledgeBase(new KnowledgeSyncRequest(null, "main", "Knowledge Base", false), "ADMIN_CONSOLE", null);
+    }
+
+    private CourseSummaryDto findCourseByIdOrSlug(String idOrSlug) {
+        if (idOrSlug == null || idOrSlug.isBlank()) return null;
+        String needle = idOrSlug.trim();
+        CourseSummaryDto bySlug = courses.get(needle.toLowerCase(Locale.ROOT));
+        if (bySlug != null) return bySlug;
+        return courses.values().stream()
+                .filter(c -> needle.equalsIgnoreCase(c.id()) || needle.equalsIgnoreCase(c.slug()))
+                .findFirst()
+                .orElse(null);
+    }
+
+    private LessonDetailDto findLessonByIdOrSlug(String idOrSlug) {
+        if (idOrSlug == null || idOrSlug.isBlank()) return null;
+        String needle = idOrSlug.trim();
+        LessonDetailDto bySlug = lessons.get(needle.toLowerCase(Locale.ROOT));
+        if (bySlug != null) return bySlug;
+        return lessons.values().stream()
+                .filter(l -> needle.equalsIgnoreCase(l.id()) || needle.equalsIgnoreCase(l.slug()))
+                .findFirst()
+                .orElse(null);
+    }
+
+    private AdminCourseDto toAdminCourseDto(CourseSummaryDto c) {
+        List<String> mappedSlugs = courseLessonMappings.getOrDefault(c.slug(), List.of());
+        List<AdminCourseCurriculumItemDto> curriculum = new ArrayList<>();
+        int idx = 1;
+        for (String lessonSlug : mappedSlugs) {
+            LessonDetailDto lesson = lessons.get(lessonSlug);
+            curriculum.add(new AdminCourseCurriculumItemDto(
+                    lesson != null ? lesson.id() : "les-" + lessonSlug,
+                    lessonSlug,
+                    lesson != null ? lesson.title() : lessonSlug,
+                    lesson != null ? lesson.moduleTitle() : "Chuyên đề",
+                    idx++
+            ));
+        }
+        String publishStatus = coursePublishStatuses.getOrDefault(c.slug(), "PUBLISHED");
+        String reviewStatus = courseReviewStatuses.getOrDefault(c.slug(), "APPROVED");
+        String reviewedReason = courseReviewedReasons.get(c.slug());
+        Instant updated = courseUpdatedAt.getOrDefault(c.slug(), Instant.now());
+        return new AdminCourseDto(
+                c.id(),
+                c.slug(),
+                c.title(),
+                c.summary(),
+                c.category(),
+                c.visibility(),
+                c.targetRole(),
+                c.primaryLanguage(),
+                c.targetCompany(),
+                c.level(),
+                c.estimatedHours(),
+                publishStatus,
+                reviewStatus,
+                reviewedReason,
+                c.outcomes(),
+                curriculum,
+                updated.toString()
+        );
+    }
+
+    private static boolean isCompanyCourse(CourseSummaryDto c) {
+        return "COMPANY".equalsIgnoreCase(c.category()) || !"CORE".equalsIgnoreCase(c.visibility());
+    }
+
+    private AdminLessonDto toAdminLessonDto(LessonDetailDto l) {
+        SyncDocumentStatusDto doc = syncDocuments.get(l.slug());
+        String contentSource = doc != null && doc.contentSource() != null ? doc.contentSource() : "KB_SYNC";
+        String originalKb = originalKbMarkdownBySlug.getOrDefault(l.slug(),
+                "KB_SYNC".equalsIgnoreCase(contentSource) ? l.readingMarkdown() : "");
+        List<AdminExerciseDto> exercises = getExercisesByLessonSlug(l.slug()).stream()
+                .map(ex -> new AdminExerciseDto(
+                        ex.id(),
+                        ex.title(),
+                        ex.summary(),
+                        ex.executionMode(),
+                        ex.judge0LanguageId() > 0 ? ex.judge0LanguageId() : null,
+                        ex.starterFiles(),
+                        ex.checklist(),
+                        ex.linuxCommands() != null && !ex.linuxCommands().isEmpty() ? ex.linuxCommands().get(0) : null
+                ))
+                .toList();
+        List<AdminQuizQuestionDto> quizzes = l.quizzes().stream()
+                .map(q -> new AdminQuizQuestionDto(q.id(), q.question(), q.options(), q.correctIndex(), q.explanation()))
+                .toList();
+        List<String> linkedCourseIds = new ArrayList<>();
+        for (CourseSummaryDto course : courses.values()) {
+            if ("TRACK".equalsIgnoreCase(course.category()) || isCompanyCourse(course)) {
+                continue;
+            }
+            if (courseLessonMappings.getOrDefault(course.slug(), List.of()).contains(l.slug())) {
+                linkedCourseIds.add(course.id());
+            }
+        }
+        Instant updated = lessonUpdatedAt.getOrDefault(l.slug(), Instant.now());
+        return new AdminLessonDto(
+                l.id(),
+                l.slug(),
+                l.courseSlug(),
+                l.title(),
+                contentSource,
+                l.sourcePath(),
+                l.readingMarkdown(),
+                originalKb,
+                l.videoStatus(),
+                l.videoUrl() != null ? l.videoUrl() : "",
+                exercises,
+                quizzes,
+                linkedCourseIds,
+                updated.toString()
+        );
+    }
+
+    private List<QuizQuestionDto> readQuizzesJson(String json, List<QuizQuestionDto> fallback) {
+        if (json == null || json.isBlank()) {
+            return fallback;
+        }
+        try {
+            return objectMapper.readValue(json, new TypeReference<>() {});
+        } catch (Exception ex) {
+            return fallback;
+        }
+    }
+
+    private static String normalizeEnum(String raw, Set<String> allowed, String fallback) {
+        if (raw == null || raw.isBlank()) {
+            return fallback;
+        }
+        String upper = raw.trim().toUpperCase(Locale.ROOT);
+        return allowed.contains(upper) ? upper : fallback;
+    }
+
+    private static String trimToNull(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private static String inferTrackSlugFromCourse(String lang, String role) {
+        String combined = ((lang != null ? lang : "") + " " + (role != null ? role : "")).toLowerCase(Locale.ROOT);
+        if (combined.contains("docker") || combined.contains("devops") || combined.contains("ci/cd")) return "6-devops";
+        if (combined.contains("typescript") || combined.contains("react") || combined.contains("frontend")) return "1-frontend";
+        if (combined.contains("sql") || combined.contains("postgres")) return "3-database";
+        if (combined.contains("ai") || combined.contains("llm")) return "7-ai-integration";
+        return "2-backend";
+    }
+
+    private static String resolveLanguageLabel(String mode, int langId) {
+        if ("DEVOPS_PTY_SANDBOX".equalsIgnoreCase(mode)) return "Linux Bash / Docker";
+        return switch (langId) {
+            case 74 -> "TypeScript";
+            case 63 -> "JavaScript";
+            case 82 -> "PostgreSQL SQL";
+            default -> "Java 21";
+        };
     }
 }

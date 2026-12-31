@@ -1,8 +1,10 @@
 package com.study.fullstack.auth.config;
 
+import com.study.fullstack.auth.entity.AdminAuditLogEntity;
 import com.study.fullstack.auth.entity.CompanyEntity;
 import com.study.fullstack.auth.entity.LearnerPreferenceEntity;
 import com.study.fullstack.auth.entity.UserEntity;
+import com.study.fullstack.auth.repository.AdminAuditLogJpaRepository;
 import com.study.fullstack.auth.repository.CompanyJpaRepository;
 import com.study.fullstack.auth.repository.LearnerPreferenceJpaRepository;
 import com.study.fullstack.auth.repository.UserJpaRepository;
@@ -29,6 +31,7 @@ public class AuthDemoDataInitializer implements SmartInitializingSingleton {
     private final UserJpaRepository userRepository;
     private final CompanyJpaRepository companyRepository;
     private final LearnerPreferenceJpaRepository preferenceRepository;
+    private final AdminAuditLogJpaRepository auditLogRepository;
     private final PasswordEncoder passwordEncoder;
     private final TransactionTemplate transactionTemplate;
 
@@ -37,6 +40,7 @@ public class AuthDemoDataInitializer implements SmartInitializingSingleton {
             UserJpaRepository userRepository,
             CompanyJpaRepository companyRepository,
             LearnerPreferenceJpaRepository preferenceRepository,
+            AdminAuditLogJpaRepository auditLogRepository,
             PasswordEncoder passwordEncoder,
             TransactionTemplate transactionTemplate
     ) {
@@ -44,6 +48,7 @@ public class AuthDemoDataInitializer implements SmartInitializingSingleton {
         this.userRepository = userRepository;
         this.companyRepository = companyRepository;
         this.preferenceRepository = preferenceRepository;
+        this.auditLogRepository = auditLogRepository;
         this.passwordEncoder = passwordEncoder;
         this.transactionTemplate = transactionTemplate;
     }
@@ -112,7 +117,24 @@ public class AuthDemoDataInitializer implements SmartInitializingSingleton {
                     "Senior",
                     true
             );
-            seedVerifiedDemoCompany("hr@vietfin.vn", "VietFin Tech", "vietfin.vn");
+            count += seedUserAndPreference(
+                    "talent@cloudscale.io",
+                    "Recruiter@2026",
+                    "Đỗ Minh Tuấn",
+                    "ROLE_RECRUITER",
+                    "CloudScale Labs",
+                    "Hiring Lead tại CloudScale Labs",
+                    "Phụ trách tuyển dụng kỹ sư Fullstack React/TypeScript và Backend Java.",
+                    null,
+                    "Fullstack Engineer",
+                    List.of("TypeScript", "Java 21"),
+                    "Middle",
+                    true
+            );
+            seedDemoCompany("hr@vietfin.vn", "VietFin Tech", "vietfin.vn", "VERIFIED",
+                    "Đã xác thực tên miền doanh nghiệp @vietfin.vn và thông tin đại diện HR.");
+            seedDemoCompany("talent@cloudscale.io", "CloudScale Labs", "cloudscale.io", "PENDING", null);
+            seedInitialAuditLogs();
             return count;
         });
 
@@ -121,7 +143,13 @@ public class AuthDemoDataInitializer implements SmartInitializingSingleton {
         }
     }
 
-    private void seedVerifiedDemoCompany(String ownerEmail, String companyName, String domain) {
+    private void seedDemoCompany(
+            String ownerEmail,
+            String companyName,
+            String domain,
+            String verificationStatus,
+            String reviewedReason
+    ) {
         UserEntity owner = userRepository.findByEmailIgnoreCase(ownerEmail).orElse(null);
         if (owner == null) {
             return;
@@ -129,17 +157,51 @@ public class AuthDemoDataInitializer implements SmartInitializingSingleton {
         if (companyRepository.findFirstByOwnerUser_IdOrderByCreatedAtAsc(owner.getId()).isPresent()) {
             return;
         }
-        CompanyEntity existingByDomain = companyRepository.findByDomainIgnoreCase(domain).orElse(null);
-        if (existingByDomain != null) {
+        if (companyRepository.findByDomainIgnoreCase(domain).isPresent()) {
             return;
         }
         CompanyEntity company = new CompanyEntity();
         company.setName(companyName);
         company.setDomain(domain);
-        company.setVerificationStatus("VERIFIED");
+        company.setVerificationStatus(verificationStatus);
         company.setOwnerUser(owner);
-        company.setVerifiedAt(Instant.now());
+        company.setReviewedReason(reviewedReason);
+        if ("VERIFIED".equalsIgnoreCase(verificationStatus)) {
+            company.setVerifiedAt(Instant.now());
+        }
         companyRepository.save(company);
+    }
+
+    private void seedInitialAuditLogs() {
+        if (auditLogRepository.count() > 0) {
+            return;
+        }
+        UserEntity admin = userRepository.findByEmailIgnoreCase("admin@fullstack.local").orElse(null);
+        AdminAuditLogEntity log1 = new AdminAuditLogEntity();
+        log1.setActorAdminId(admin != null ? admin.getId() : null);
+        log1.setActorEmail("admin@fullstack.local");
+        log1.setActorName("Lê Quốc Quản");
+        log1.setAction("COMPANY_VERIFIED");
+        log1.setTargetType("COMPANY");
+        log1.setTargetLabel("VietFin Tech (vietfin.vn)");
+        log1.setReason("Đã xác thực tên miền doanh nghiệp @vietfin.vn và người đại diện HR.");
+        log1.setBeforeSnapshotJson("{\"verificationStatus\":\"PENDING\"}");
+        log1.setAfterSnapshotJson("{\"verificationStatus\":\"VERIFIED\"}");
+        log1.setIpAddress("127.0.0.1");
+        auditLogRepository.save(log1);
+
+        AdminAuditLogEntity log2 = new AdminAuditLogEntity();
+        log2.setActorAdminId(admin != null ? admin.getId() : null);
+        log2.setActorEmail("admin@fullstack.local");
+        log2.setActorName("Lê Quốc Quản");
+        log2.setAction("SYSTEM_CONTROL_PLANE_READY");
+        log2.setTargetType("KNOWLEDGE_SYNC");
+        log2.setTargetLabel("knowledge-base/**/*.md");
+        log2.setReason("Khởi tạo Cổng Quản trị và cơ chế bảo vệ dữ liệu dual-source.");
+        log2.setBeforeSnapshotJson("{}");
+        log2.setAfterSnapshotJson("{\"status\":\"READY\"}");
+        log2.setIpAddress("127.0.0.1");
+        auditLogRepository.save(log2);
     }
 
     private int seedUserAndPreference(

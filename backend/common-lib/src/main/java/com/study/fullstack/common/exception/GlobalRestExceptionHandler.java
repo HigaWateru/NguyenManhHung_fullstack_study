@@ -1,5 +1,6 @@
 package com.study.fullstack.common.exception;
 
+import com.study.fullstack.common.security.AdminAccessDeniedException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -50,6 +51,17 @@ public class GlobalRestExceptionHandler {
         problem.setType(URI.create("https://api.fullstack-study.local/errors/validation-failed"));
         problem.setInstance(URI.create(request.getRequestURI()));
         problem.setProperty("errors", fieldErrors);
+        problem.setProperty("timestamp", Instant.now().toString());
+        return problem;
+    }
+
+    @ExceptionHandler(AdminAccessDeniedException.class)
+    public ProblemDetail handleAdminForbidden(AdminAccessDeniedException ex, HttpServletRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        problem.setTitle("Forbidden");
+        problem.setType(URI.create("https://api.fullstack-study.local/errors/admin-forbidden"));
+        problem.setInstance(URI.create(request.getRequestURI()));
+        problem.setProperty("errorCode", "admin-forbidden");
         problem.setProperty("timestamp", Instant.now().toString());
         return problem;
     }

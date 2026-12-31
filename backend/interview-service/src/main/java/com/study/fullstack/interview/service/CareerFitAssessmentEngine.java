@@ -77,8 +77,46 @@ public class CareerFitAssessmentEngine {
                         "Senior Core Trading (Nội bộ)", "Senior",
                         "java,sql,kafka", 85, "bank-private-fintech",
                         "APPROVED", false,
-                        "Hồ sơ nội bộ không công khai, tuyệt đối không đưa vào gợi ý chung.", now)
+                        "Hồ sơ nội bộ không công khai, tuyệt đối không đưa vào gợi ý chung.", now),
+                buildProfile("hp-cloudscale-fs-pending", "CloudScale Labs", "STARTUP_FULLSTACK_AGILE",
+                        "Middle Fullstack Engineer (React + Java)", "Middle",
+                        "typescript,react,java,spring,sql", 76, "bank-cloudscale-react",
+                        "PENDING_REVIEW", false,
+                        "Đề xuất bộ tiêu chí phỏng vấn Fullstack cho vòng kỹ thuật CloudScale Labs.", now),
+                buildProfile("hp-novapay-be-pending", "NovaPay Gateway", "FINTECH_HIGH_CONCURRENCY",
+                        "Junior Backend Payment Engineer", "Junior",
+                        "java,spring,postgresql,docker", 70, null,
+                        "PENDING_REVIEW", false,
+                        "Đánh giá nền tảng Java 21, Transaction ACID và đóng gói container cơ bản.", now)
         );
+        seeds.get(0).setCompanyDomain("vietfin.vn");
+        seeds.get(0).setSubmittedByEmail("hr@vietfin.vn");
+        seeds.get(0).setMustHaveSkillsCsv("Java 21,Spring Cloud,PostgreSQL Locking");
+        seeds.get(0).setNiceToHaveSkillsCsv("Kafka,Transactional Outbox");
+        seeds.get(1).setCompanyDomain("cloudscale.io");
+        seeds.get(1).setSubmittedByEmail("talent@cloudscale.io");
+        seeds.get(1).setMustHaveSkillsCsv("TypeScript,React Fiber,REST API");
+        seeds.get(1).setNiceToHaveSkillsCsv("WebSocket,Performance Profiling");
+        seeds.get(2).setCompanyDomain("fincore.vn");
+        seeds.get(2).setSubmittedByEmail("hr@fincore.vn");
+        seeds.get(2).setMustHaveSkillsCsv("Java 21,React,RS256 Security");
+        seeds.get(2).setNiceToHaveSkillsCsv("Docker,Redis");
+        seeds.get(3).setCompanyDomain("novastart.io");
+        seeds.get(3).setSubmittedByEmail("people@novastart.io");
+        seeds.get(3).setMustHaveSkillsCsv("Java Core,SQL,Git");
+        seeds.get(3).setNiceToHaveSkillsCsv("TypeScript,Scrum");
+        seeds.get(4).setCompanyDomain("apexpay.internal");
+        seeds.get(4).setSubmittedByEmail("core@apexpay.internal");
+        seeds.get(4).setMustHaveSkillsCsv("Java Low-Latency,PostgreSQL,Kafka");
+        seeds.get(4).setNiceToHaveSkillsCsv("Sysbox,Observability");
+        seeds.get(5).setCompanyDomain("cloudscale.io");
+        seeds.get(5).setSubmittedByEmail("talent@cloudscale.io");
+        seeds.get(5).setMustHaveSkillsCsv("TypeScript,React Hooks,Java 21,Spring Boot");
+        seeds.get(5).setNiceToHaveSkillsCsv("PostgreSQL EXPLAIN,Docker");
+        seeds.get(6).setCompanyDomain("novapay.vn");
+        seeds.get(6).setSubmittedByEmail("hiring@novapay.vn");
+        seeds.get(6).setMustHaveSkillsCsv("Java 21,ACID Transactions,REST RFC 7807");
+        seeds.get(6).setNiceToHaveSkillsCsv("Docker Multi-stage,Redis Rate Limit");
         hiringProfileRepository.saveAll(seeds);
     }
 

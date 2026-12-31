@@ -155,6 +155,7 @@ public class SecurityConfig {
                                 "/api/v1/users/me/career-fit",
                                 "/api/v1/interviews/**"
                         ).permitAll()
+                        .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(ex -> ex

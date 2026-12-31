@@ -6,6 +6,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.DynamicUpdate;
 
+import java.time.Instant;
 import java.util.Objects;
 
 /**
@@ -67,6 +68,18 @@ public class StudyCourseEntity {
 
     @Column(name = "order_index", nullable = false)
     private int orderIndex = 0;
+
+    @Column(name = "publish_status", nullable = false, length = 32)
+    private String publishStatus = "PUBLISHED";
+
+    @Column(name = "review_status", nullable = false, length = 32)
+    private String reviewStatus = "APPROVED";
+
+    @Column(name = "reviewed_reason", columnDefinition = "TEXT")
+    private String reviewedReason;
+
+    @Column(name = "updated_at")
+    private Instant updatedAt;
 
     public StudyCourseEntity() {
     }
@@ -205,6 +218,38 @@ public class StudyCourseEntity {
 
     public void setOrderIndex(int orderIndex) {
         this.orderIndex = orderIndex;
+    }
+
+    public String getPublishStatus() {
+        return publishStatus != null && !publishStatus.isBlank() ? publishStatus : "PUBLISHED";
+    }
+
+    public void setPublishStatus(String publishStatus) {
+        this.publishStatus = publishStatus;
+    }
+
+    public String getReviewStatus() {
+        return reviewStatus != null && !reviewStatus.isBlank() ? reviewStatus : "APPROVED";
+    }
+
+    public void setReviewStatus(String reviewStatus) {
+        this.reviewStatus = reviewStatus;
+    }
+
+    public String getReviewedReason() {
+        return reviewedReason;
+    }
+
+    public void setReviewedReason(String reviewedReason) {
+        this.reviewedReason = reviewedReason;
+    }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public void setUpdatedAt(Instant updatedAt) {
+        this.updatedAt = updatedAt;
     }
 
     @Override

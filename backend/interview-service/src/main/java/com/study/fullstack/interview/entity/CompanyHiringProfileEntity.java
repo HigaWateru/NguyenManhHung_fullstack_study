@@ -17,6 +17,9 @@ public class CompanyHiringProfileEntity {
     @Column(name = "company_name", nullable = false, length = 150)
     private String companyName;
 
+    @Column(name = "company_domain", length = 150)
+    private String companyDomain;
+
     @Column(name = "archetype", nullable = false, length = 64)
     private String archetype;
 
@@ -28,6 +31,12 @@ public class CompanyHiringProfileEntity {
 
     @Column(name = "tech_stack_csv", nullable = false, length = 500)
     private String techStackCsv;
+
+    @Column(name = "must_have_skills_csv", length = 500)
+    private String mustHaveSkillsCsv;
+
+    @Column(name = "nice_to_have_skills_csv", length = 500)
+    private String niceToHaveSkillsCsv;
 
     @Column(name = "min_pass_score", nullable = false)
     private int minPassScore;
@@ -44,6 +53,12 @@ public class CompanyHiringProfileEntity {
     @Column(name = "is_public", nullable = false)
     private boolean isPublic;
 
+    @Column(name = "submitted_by_email", length = 255)
+    private String submittedByEmail;
+
+    @Column(name = "reviewed_reason", columnDefinition = "TEXT")
+    private String reviewedReason;
+
     @Column(name = "summary", nullable = false, columnDefinition = "TEXT")
     private String summary;
 
@@ -57,6 +72,8 @@ public class CompanyHiringProfileEntity {
     public void setId(String id) { this.id = id; }
     public String getCompanyName() { return companyName; }
     public void setCompanyName(String companyName) { this.companyName = companyName; }
+    public String getCompanyDomain() { return companyDomain; }
+    public void setCompanyDomain(String companyDomain) { this.companyDomain = companyDomain; }
     public String getArchetype() { return archetype; }
     public void setArchetype(String archetype) { this.archetype = archetype; }
     public String getPositionTitle() { return positionTitle; }
@@ -65,6 +82,10 @@ public class CompanyHiringProfileEntity {
     public void setTargetLevel(String targetLevel) { this.targetLevel = targetLevel; }
     public String getTechStackCsv() { return techStackCsv; }
     public void setTechStackCsv(String techStackCsv) { this.techStackCsv = techStackCsv; }
+    public String getMustHaveSkillsCsv() { return mustHaveSkillsCsv; }
+    public void setMustHaveSkillsCsv(String mustHaveSkillsCsv) { this.mustHaveSkillsCsv = mustHaveSkillsCsv; }
+    public String getNiceToHaveSkillsCsv() { return niceToHaveSkillsCsv; }
+    public void setNiceToHaveSkillsCsv(String niceToHaveSkillsCsv) { this.niceToHaveSkillsCsv = niceToHaveSkillsCsv; }
     public int getMinPassScore() { return minPassScore; }
     public void setMinPassScore(int minPassScore) { this.minPassScore = minPassScore; }
     public String getRubricWeightsJson() { return rubricWeightsJson; }
@@ -75,6 +96,10 @@ public class CompanyHiringProfileEntity {
     public void setApprovalStatus(String approvalStatus) { this.approvalStatus = approvalStatus; }
     public boolean isPublic() { return isPublic; }
     public void setPublic(boolean aPublic) { isPublic = aPublic; }
+    public String getSubmittedByEmail() { return submittedByEmail; }
+    public void setSubmittedByEmail(String submittedByEmail) { this.submittedByEmail = submittedByEmail; }
+    public String getReviewedReason() { return reviewedReason; }
+    public void setReviewedReason(String reviewedReason) { this.reviewedReason = reviewedReason; }
     public String getSummary() { return summary; }
     public void setSummary(String summary) { this.summary = summary; }
     public Instant getUpdatedAt() { return updatedAt; }

@@ -45,6 +45,9 @@ public class UserEntity {
     @Column(nullable = false, length = 40)
     private String role = "ROLE_LEARNER";
 
+    @Column(name = "account_status", nullable = false, length = 32)
+    private String accountStatus = "ACTIVE";
+
     @Column(name = "company_name", length = 200)
     private String companyName;
 
@@ -56,6 +59,9 @@ public class UserEntity {
 
     @Column(name = "locked_until")
     private Instant lockedUntil;
+
+    @Column(name = "last_login_at")
+    private Instant lastLoginAt;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -163,6 +169,14 @@ public class UserEntity {
         this.role = role;
     }
 
+    public String getAccountStatus() {
+        return accountStatus != null && !accountStatus.isBlank() ? accountStatus : "ACTIVE";
+    }
+
+    public void setAccountStatus(String accountStatus) {
+        this.accountStatus = accountStatus;
+    }
+
     public String getCompanyName() {
         return companyName;
     }
@@ -193,6 +207,14 @@ public class UserEntity {
 
     public void setLockedUntil(Instant lockedUntil) {
         this.lockedUntil = lockedUntil;
+    }
+
+    public Instant getLastLoginAt() {
+        return lastLoginAt;
+    }
+
+    public void setLastLoginAt(Instant lastLoginAt) {
+        this.lastLoginAt = lastLoginAt;
     }
 
     public Instant getCreatedAt() {

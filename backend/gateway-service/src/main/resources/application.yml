@@ -41,7 +41,7 @@ spring:
         - id: content-service-route
           uri: lb://CONTENT-SERVICE
           predicates:
-            - Path=/api/v1/tracks/**,/api/v1/courses/**,/api/v1/lessons/**,/api/v1/knowledge/**,/api/v1/knowledge-sync/**,/api/v1/admin/courses/**,/api/v1/admin/lessons/**,/api/v1/config-info/**
+            - Path=/api/v1/tracks/**,/api/v1/courses/**,/api/v1/lessons/**,/api/v1/knowledge/**,/api/v1/knowledge-sync/**,/api/v1/admin/courses/**,/api/v1/admin/lessons/**,/api/v1/admin/knowledge-sync/**,/api/v1/config-info/**
         - id: sandbox-service-rest-route
           uri: lb://SANDBOX-SERVICE
           predicates:

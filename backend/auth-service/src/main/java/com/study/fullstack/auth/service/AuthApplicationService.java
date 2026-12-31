@@ -153,6 +153,22 @@ public class AuthApplicationService {
                 ));
 
         Instant now = Instant.now();
+        if ("DISABLED".equalsIgnoreCase(user.getAccountStatus())) {
+            throw new AuthProblemException(
+                    HttpStatus.FORBIDDEN,
+                    "account-disabled",
+                    "Tài khoản đã bị vô hiệu hóa",
+                    "Tài khoản của bạn đã bị Quản trị viên vô hiệu hóa."
+            );
+        }
+        if ("LOCKED".equalsIgnoreCase(user.getAccountStatus())) {
+            throw new AuthProblemException(
+                    HttpStatus.LOCKED,
+                    "account-locked-by-admin",
+                    "Tài khoản đang bị tạm khóa",
+                    "Tài khoản của bạn đang bị Quản trị viên tạm khóa. Vui lòng liên hệ quản trị viên để mở khóa."
+            );
+        }
         if (user.getLockedUntil() != null) {
             if (user.getLockedUntil().isAfter(now)) {
                 long retryAfterSeconds = Math.max(1L, ChronoUnit.SECONDS.between(now, user.getLockedUntil()));
@@ -204,6 +220,7 @@ public class AuthApplicationService {
 
         user.setFailedLoginAttempts(0);
         user.setLockedUntil(null);
+        user.setLastLoginAt(now);
         userRepository.save(user);
 
         return createSession(user, UUID.randomUUID(), request.rememberMe(), userAgent);
@@ -251,10 +268,20 @@ public class AuthApplicationService {
             );
         }
 
+        UserEntity user = existing.getUser();
+        if ("DISABLED".equalsIgnoreCase(user.getAccountStatus()) || "LOCKED".equalsIgnoreCase(user.getAccountStatus())) {
+            refreshTokenRepository.revokeFamily(existing.getTokenFamilyId());
+            throw new AuthProblemException(
+                    HttpStatus.FORBIDDEN,
+                    "account-status-restricted",
+                    "Phiên bị thu hồi do trạng thái tài khoản",
+                    "Tài khoản hiện đang bị khóa hoặc vô hiệu hóa."
+            );
+        }
+
         existing.setRevoked(true);
         refreshTokenRepository.save(existing);
 
-        UserEntity user = existing.getUser();
         return createSession(user, existing.getTokenFamilyId(), existing.isRememberMe(), userAgent);
     }
 

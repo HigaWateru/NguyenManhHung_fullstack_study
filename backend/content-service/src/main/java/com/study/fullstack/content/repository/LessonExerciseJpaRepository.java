@@ -10,4 +10,6 @@ public interface LessonExerciseJpaRepository extends JpaRepository<LessonExercis
     List<LessonExerciseEntity> findByLessonSlugOrderBySortOrderAsc(String lessonSlug);
 
     List<LessonExerciseEntity> findAllByOrderByLessonSlugAscSortOrderAsc();
+
+    void deleteByLessonSlug(String lessonSlug);
 }

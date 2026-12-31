@@ -34,6 +34,9 @@ public class CompanyEntity {
     @Column(name = "verified_at")
     private Instant verifiedAt;
 
+    @Column(name = "reviewed_reason", columnDefinition = "TEXT")
+    private String reviewedReason;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -101,6 +104,14 @@ public class CompanyEntity {
 
     public void setVerifiedAt(Instant verifiedAt) {
         this.verifiedAt = verifiedAt;
+    }
+
+    public String getReviewedReason() {
+        return reviewedReason;
+    }
+
+    public void setReviewedReason(String reviewedReason) {
+        this.reviewedReason = reviewedReason;
     }
 
     public Instant getCreatedAt() {

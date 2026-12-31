@@ -46,10 +46,10 @@ class ContentCatalogServiceTest {
 
         assertThat(roleCourses).hasSize(12);
         assertThat(languageCourses).hasSize(4);
-        assertThat(companyCourses).hasSize(3);
+        assertThat(companyCourses).hasSize(2);
         assertThat(companyCourses)
                 .extracting(CourseSummaryDto::slug)
-                .doesNotContain("company-apexpay-securities");
+                .doesNotContain("company-apexpay-securities", "company-novacommerce-fresher");
     }
 
     @Test

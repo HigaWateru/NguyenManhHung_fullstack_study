@@ -7,4 +7,6 @@ import java.util.List;
 
 public interface CompanyHiringProfileJpaRepository extends JpaRepository<CompanyHiringProfileEntity, String> {
     List<CompanyHiringProfileEntity> findByApprovalStatusAndIsPublicTrue(String approvalStatus);
+
+    List<CompanyHiringProfileEntity> findAllByOrderByUpdatedAtDesc();
 }
