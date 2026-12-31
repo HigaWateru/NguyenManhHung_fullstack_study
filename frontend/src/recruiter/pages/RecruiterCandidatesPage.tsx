@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { IdeCodeViewer } from '../../components/ide/IdeCodeViewer';
 import type {
   CandidateStage,
   RecruiterCandidateReport,
@@ -232,7 +233,40 @@ export function RecruiterCandidatesPage({
 
               <div className="field-group">
                 <div className="field-label">Code Snapshot của ứng viên</div>
-                <pre className="code-snapshot-box">{activeCandidate.codeSnapshot}</pre>
+                {(() => {
+                  const lbl = (activeCandidate.judge0Summary.languageLabel || '').toLowerCase();
+                  const lang = lbl.includes('type')
+                    ? 'typescript'
+                    : lbl.includes('java')
+                      ? 'java'
+                      : lbl.includes('sql') || lbl.includes('postgres')
+                        ? 'sql'
+                        : lbl.includes('docker')
+                          ? 'dockerfile'
+                          : lbl.includes('script')
+                            ? 'javascript'
+                            : 'java';
+                  const file =
+                    lang === 'typescript'
+                      ? 'solution.ts'
+                      : lang === 'javascript'
+                        ? 'solution.js'
+                        : lang === 'sql'
+                          ? 'query.sql'
+                          : lang === 'dockerfile'
+                            ? 'Dockerfile'
+                            : 'Solution.java';
+                  return (
+                    <IdeCodeViewer
+                      code={activeCandidate.codeSnapshot}
+                      language={lang}
+                      fileName={file}
+                      breadcrumb={`candidate / ${activeCandidate.candidateName}`}
+                      maxHeightPx={320}
+                      compact
+                    />
+                  );
+                })()}
               </div>
 
               <div className="integrity-banner">

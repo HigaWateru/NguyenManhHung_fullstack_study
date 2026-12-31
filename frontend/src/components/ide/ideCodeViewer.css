@@ -1,0 +1,152 @@
+/* ============================================================================
+ * IdeCodeViewer — Architectural Mineral Dark IDE chrome (matches IdeCodeEditor)
+ * Isolated dark canvas for crisp syntax highlighting across both Learner & .ops-scope
+ * ============================================================================ */
+
+.ide-viewer-shell {
+  margin: 0.7rem 0 1rem;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: #0b0e14;
+  color: #e2e8f0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.ide-viewer-shell.is-compact {
+  margin: 0.25rem 0 0;
+}
+
+.ide-viewer-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.45rem 0.85rem;
+  background: #10141d;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  font-family: var(--font-mono, 'JetBrains Mono', 'Consolas', monospace);
+  font-size: 0.8125rem;
+  color: #94a3b8;
+}
+
+.ide-viewer-path {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ide-viewer-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #2563eb;
+  flex-shrink: 0;
+}
+
+.ide-viewer-breadcrumb {
+  color: #94a3b8;
+}
+
+.ide-viewer-filename {
+  color: #f1f5f9;
+  font-weight: 600;
+}
+
+.ide-viewer-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.ide-viewer-copy-btn {
+  background: #1b2029;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  color: #e2e8f0;
+  border-radius: 6px;
+  padding: 0.2rem 0.65rem;
+  font-family: var(--font-sans, 'Plus Jakarta Sans', system-ui, sans-serif);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.ide-viewer-copy-btn:hover {
+  border-color: #3b82f6;
+  background: #232a38;
+}
+
+.ide-viewer-scroll {
+  overflow: auto;
+  background: #0b0e14;
+  padding: 0.5rem 0;
+}
+
+.ide-viewer-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: 'JetBrains Mono', 'Consolas', monospace;
+  font-size: 0.84375rem;
+  line-height: 22px;
+  font-variant-ligatures: none;
+  font-feature-settings: 'liga' 0, 'calt' 0;
+  tab-size: 4;
+}
+
+.ide-viewer-line-num {
+  width: 1%;
+  min-width: 2.75rem;
+  padding: 0 0.75rem 0 0.65rem;
+  text-align: right;
+  vertical-align: top;
+  color: #64748b;
+  background: #0d1017;
+  border-right: 1px solid rgba(148, 163, 184, 0.14);
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ide-viewer-line-code {
+  padding: 0 1rem 0 0.9rem;
+  vertical-align: top;
+  white-space: pre;
+  color: #d4d4d4;
+}
+
+.ide-viewer-line-code .tok-cmt { color: #6a9955; font-style: italic; }
+.ide-viewer-line-code .tok-str { color: #ce9178; }
+.ide-viewer-line-code .tok-ann { color: #dcdcaa; font-weight: 600; }
+.ide-viewer-line-code .tok-key { color: #9cdcfe; }
+.ide-viewer-line-code .tok-ctrl { color: #c586c0; font-weight: 600; }
+.ide-viewer-line-code .tok-kw { color: #569cd6; font-weight: 600; }
+.ide-viewer-line-code .tok-type { color: #4ec9b0; }
+.ide-viewer-line-code .tok-num { color: #b5cea8; }
+
+.ide-viewer-statusbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding: 0.35rem 0.85rem;
+  background: #0d1017;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+  font-family: var(--font-mono, 'JetBrains Mono', 'Consolas', monospace);
+  font-size: 0.8125rem;
+  color: #94a3b8;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ide-viewer-copy-btn {
+    transition: none;
+  }
+}

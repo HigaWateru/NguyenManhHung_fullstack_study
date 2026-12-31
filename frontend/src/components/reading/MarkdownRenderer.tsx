@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React from 'react';
 import type { MarkdownBlock } from '../../utils/markdownParser';
-import { highlightCodeToHtml } from '../../utils/syntaxHighlighter';
+import { IdeCodeViewer } from '../ide/IdeCodeViewer';
 
 interface MarkdownRendererProps {
   blocks: MarkdownBlock[];
@@ -98,34 +98,13 @@ function renderInlineMarkdown(text: string, keyPrefix = 'inl'): React.ReactNode[
 }
 
 function CodeDemoBlock({ language, code }: { language: string; code: string }) {
-  const [copied, setCopied] = useState<boolean>(false);
   const label = LANGUAGE_LABELS[language] || (language ? language.toUpperCase() : 'Code Demo');
-  const lineCount = code ? code.split('\n').length : 0;
-
-  function handleCopy() {
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      void navigator.clipboard.writeText(code).then(() => {
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 1800);
-      });
-    }
-  }
-
   return (
-    <div className="md-code-card">
-      <div className="md-code-header">
-        <div className="md-code-lang">
-          <span>{label}</span>
-          <span className="md-code-lines">{lineCount} dòng</span>
-        </div>
-        <button type="button" className="md-code-copy-btn" onClick={handleCopy}>
-          {copied ? 'Đã sao chép' : 'Sao chép'}
-        </button>
-      </div>
-      <pre className="md-code-pre">
-        <code dangerouslySetInnerHTML={{ __html: highlightCodeToHtml(code) }} />
-      </pre>
-    </div>
+    <IdeCodeViewer
+      code={code}
+      language={language}
+      breadcrumb={`workspace / ${label}`}
+    />
   );
 }
 
