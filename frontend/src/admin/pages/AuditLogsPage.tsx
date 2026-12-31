@@ -1,23 +1,15 @@
 import React, { useMemo, useState } from 'react';
+import { IdeCodeViewer } from '../../components/ide/IdeCodeViewer';
 import type { AdminAuditLogRecord } from '../types/admin';
 
 interface AuditLogsPageProps {
   logs: AdminAuditLogRecord[];
-  kbSyncCount: number;
-  adminManagedCount: number;
-  onSimulateKbSync: () => { updatedCount: number; skippedCount: number };
 }
 
-export function AuditLogsPage({
-  logs,
-  kbSyncCount,
-  adminManagedCount,
-  onSimulateKbSync,
-}: AuditLogsPageProps) {
+export function AuditLogsPage({ logs }: AuditLogsPageProps) {
   const [search, setSearch] = useState<string>('');
   const [targetFilter, setTargetFilter] = useState<string>('ALL');
   const [expandedId, setExpandedId] = useState<string | null>(logs[0]?.id || null);
-  const [syncReport, setSyncReport] = useState<string | null>(null);
 
   const visibleLogs = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -33,31 +25,8 @@ export function AuditLogsPage({
     });
   }, [logs, search, targetFilter]);
 
-  function handleRunSimulatedSync() {
-    const result = onSimulateKbSync();
-    setSyncReport(
-      `Đã đồng bộ ${result.updatedCount} bài từ Knowledge Base và giữ nguyên ${result.skippedCount} bài đã chỉnh sửa trên CMS.`
-    );
-  }
-
   return (
     <div className="admin-section-stack">
-      <section className="panel-card kb-sync-banner">
-        <div>
-          <h2 className="panel-title">Đồng bộ Học liệu Knowledge Base</h2>
-          <p className="panel-subtitle">
-            Hiện có <strong>{kbSyncCount}</strong> bài đồng bộ tự động và{' '}
-            <strong>{adminManagedCount}</strong> bài đã chỉnh sửa trên CMS (không bị ghi đè khi
-            đồng bộ).
-          </p>
-        </div>
-        <button type="button" className="btn-primary-sm" onClick={handleRunSimulatedSync}>
-          Đồng bộ Knowledge Base
-        </button>
-      </section>
-
-      {syncReport && <div className="inline-alert is-success">{syncReport}</div>}
-
       <div className="toolbar-row">
         <input
           type="search"
@@ -78,7 +47,6 @@ export function AuditLogsPage({
           <option value="HIRING_PROFILE">Tiêu chí tuyển dụng</option>
           <option value="COURSE">Khóa ôn tập</option>
           <option value="LESSON">Bài học</option>
-          <option value="KNOWLEDGE_SYNC">Đồng bộ học liệu</option>
         </select>
       </div>
 
@@ -131,15 +99,25 @@ export function AuditLogsPage({
                           <div className="snapshot-grid">
                             <div className="snapshot-box">
                               <div className="snapshot-title">Before Snapshot</div>
-                              <pre className="snapshot-pre">
-                                {JSON.stringify(log.beforeSnapshot, null, 2)}
-                              </pre>
+                              <IdeCodeViewer
+                                code={JSON.stringify(log.beforeSnapshot, null, 2)}
+                                language="json"
+                                fileName="before-snapshot.json"
+                                breadcrumb="audit / before"
+                                maxHeightPx={260}
+                                compact
+                              />
                             </div>
                             <div className="snapshot-box">
                               <div className="snapshot-title">After Snapshot</div>
-                              <pre className="snapshot-pre">
-                                {JSON.stringify(log.afterSnapshot, null, 2)}
-                              </pre>
+                              <IdeCodeViewer
+                                code={JSON.stringify(log.afterSnapshot, null, 2)}
+                                language="json"
+                                fileName="after-snapshot.json"
+                                breadcrumb="audit / after"
+                                maxHeightPx={260}
+                                compact
+                              />
                             </div>
                           </div>
                         </td>

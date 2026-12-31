@@ -21,16 +21,17 @@ interface AdminShellProps {
   };
   toastMessage: string | null;
   onDismissToast: () => void;
+  storageModeLabel?: string;
   children: React.ReactNode;
 }
 
 const SECTION_TITLES: Record<AdminSectionId, string> = {
   dashboard: 'Tổng quan Hệ thống',
   users: 'Quản lý Tài khoản',
-  companies: 'Duyệt Doanh nghiệp & Tiêu chí',
-  courses: 'Quản lý Khóa ôn tập',
+  companies: 'Kiểm duyệt Doanh nghiệp',
+  courses: 'Khóa học hệ thống',
   studio: 'Biên soạn Nội dung Học tập',
-  audit: 'Nhật ký Hoạt động & Đồng bộ',
+  audit: 'Nhật ký Hoạt động',
   forum: 'Kiểm duyệt Diễn đàn',
 };
 
@@ -45,6 +46,7 @@ export function AdminShell({
   counts,
   toastMessage,
   onDismissToast,
+  storageModeLabel,
   children,
 }: AdminShellProps) {
   const navGroups: Array<{
@@ -58,7 +60,7 @@ export function AdminShell({
         { id: 'users', label: 'Tài khoản & Phân quyền', count: counts.users },
         {
           id: 'companies',
-          label: 'Doanh nghiệp & Tiêu chí',
+          label: 'Kiểm duyệt Doanh nghiệp',
           count: counts.pendingCompaniesAndProfiles,
         },
       ],
@@ -66,7 +68,7 @@ export function AdminShell({
     {
       groupLabel: 'Học liệu & Biên soạn',
       items: [
-        { id: 'courses', label: 'Khóa ôn tập', count: counts.courses },
+        { id: 'courses', label: 'Khóa học hệ thống', count: counts.courses },
         { id: 'studio', label: 'Biên soạn Bài học', count: counts.lessons },
       ],
     },
@@ -74,7 +76,7 @@ export function AdminShell({
       groupLabel: 'Cộng đồng & Giám sát',
       items: [
         { id: 'forum', label: 'Kiểm duyệt Diễn đàn' },
-        { id: 'audit', label: 'Nhật ký & Đồng bộ', count: counts.auditLogs },
+        { id: 'audit', label: 'Nhật ký Hoạt động', count: counts.auditLogs },
       ],
     },
   ];
@@ -93,7 +95,7 @@ export function AdminShell({
             <div className="rail-brand-mark">AD</div>
             <div>
               <div className="rail-brand-name">ADMIN CONSOLE</div>
-              <div className="rail-brand-sub">Quản trị nền tảng</div>
+              <div className="rail-brand-sub">{storageModeLabel || 'Quản trị nền tảng'}</div>
             </div>
           </div>
 

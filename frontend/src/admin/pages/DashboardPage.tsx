@@ -34,10 +34,16 @@ export function DashboardPage({
   const pendingHiringProfiles = hiringProfiles.filter(
     (hp) => hp.approvalStatus === 'PENDING_REVIEW'
   ).length;
-  const publishedCourses = courses.filter((c) => c.publishStatus === 'PUBLISHED').length;
-  const draftCourses = courses.filter((c) => c.publishStatus === 'DRAFT').length;
-  const kbSyncLessons = lessons.filter((l) => l.contentSource === 'KB_SYNC').length;
-  const adminManagedLessons = lessons.filter((l) => l.contentSource === 'ADMIN_MANAGED').length;
+  const systemCourses = courses.filter((c) => c.category !== 'COMPANY' && c.visibility === 'CORE');
+  const pendingCompanyCourses = courses.filter(
+    (c) =>
+      c.visibility === 'COMPANY_PUBLIC' &&
+      (c.reviewStatus || 'APPROVED') === 'PENDING_REVIEW'
+  ).length;
+  const publishedCourses = systemCourses.filter((c) => c.publishStatus === 'PUBLISHED').length;
+  const draftCourses = systemCourses.filter((c) => c.publishStatus === 'DRAFT').length;
+  const linkedLessons = lessons.filter((l) => (l.linkedCourseIds?.length || 0) > 0).length;
+  const unlinkedLessons = lessons.length - linkedLessons;
 
   return (
     <div className="admin-section-stack">
@@ -55,9 +61,12 @@ export function DashboardPage({
 
         <article className="kpi-card">
           <div className="kpi-label">Chờ phê duyệt</div>
-          <div className="kpi-value">{pendingCompanies + pendingHiringProfiles}</div>
+          <div className="kpi-value">
+            {pendingCompanies + pendingHiringProfiles + pendingCompanyCourses}
+          </div>
           <div className="kpi-meta">
-            {pendingCompanies} công ty · {pendingHiringProfiles} bộ tiêu chí tuyển dụng
+            {pendingCompanies} công ty · {pendingHiringProfiles} tiêu chí · {pendingCompanyCourses}{' '}
+            khóa công khai
           </div>
           <button type="button" className="kpi-link-btn" onClick={() => onNavigate('companies')}>
             Mở hàng đợi Kiểm duyệt
@@ -65,13 +74,13 @@ export function DashboardPage({
         </article>
 
         <article className="kpi-card">
-          <div className="kpi-label">Khóa ôn tập</div>
+          <div className="kpi-label">Khóa học hệ thống</div>
           <div className="kpi-value">{publishedCourses}</div>
           <div className="kpi-meta">
             Đang xuất bản · {draftCourses} bản nháp
           </div>
           <button type="button" className="kpi-link-btn" onClick={() => onNavigate('courses')}>
-            Quản lý Khóa ôn tập
+            Quản lý Khóa hệ thống
           </button>
         </article>
 
@@ -79,7 +88,7 @@ export function DashboardPage({
           <div className="kpi-label">Bài học & Học liệu</div>
           <div className="kpi-value">{lessons.length}</div>
           <div className="kpi-meta">
-            {kbSyncLessons} đồng bộ KB · {adminManagedLessons} chỉnh sửa CMS
+            {linkedLessons} đã gắn khóa · {unlinkedLessons} chưa gắn khóa
           </div>
           <button type="button" className="kpi-link-btn" onClick={() => onNavigate('studio')}>
             Mở Trình Biên soạn
@@ -93,7 +102,7 @@ export function DashboardPage({
             <div>
               <h2 className="panel-title">Tác vụ cần xử lý nhanh</h2>
               <p className="panel-subtitle">
-                Tổng hợp hồ sơ chờ duyệt, bảo mật tài khoản và đồng bộ học liệu.
+                Tổng hợp hồ sơ chờ duyệt, bảo mật tài khoản và liên kết học liệu vào khóa ôn.
               </p>
             </div>
           </div>
@@ -102,10 +111,11 @@ export function DashboardPage({
             <div className="quick-queue-row">
               <div>
                 <div className="quick-queue-title">
-                  Hồ sơ & Tiêu chí chờ duyệt ({pendingCompanies + pendingHiringProfiles})
+                  Hồ sơ B2B & Khóa công khai chờ duyệt (
+                  {pendingCompanies + pendingHiringProfiles + pendingCompanyCourses})
                 </div>
                 <div className="quick-queue-desc">
-                  Xác minh doanh nghiệp và duyệt bộ tiêu chí tuyển dụng mới.
+                  Xác minh doanh nghiệp, duyệt tiêu chí tuyển dụng và khóa học công khai.
                 </div>
               </div>
               <button
@@ -134,14 +144,14 @@ export function DashboardPage({
             <div className="quick-queue-row">
               <div>
                 <div className="quick-queue-title">
-                  Bài học đã chỉnh sửa trên CMS ({adminManagedLessons} bài)
+                  Bài học chưa gắn khóa ôn ({unlinkedLessons} bài)
                 </div>
                 <div className="quick-queue-desc">
-                  Nội dung biên soạn thủ công được giữ nguyên khi đồng bộ lại từ Knowledge Base.
+                  Gắn bài đọc vào khóa ôn để hiển thị trực tiếp cho người học.
                 </div>
               </div>
-              <button type="button" className="btn-secondary" onClick={() => onNavigate('audit')}>
-                Đồng bộ KB
+              <button type="button" className="btn-secondary" onClick={() => onNavigate('studio')}>
+                Gắn khóa ôn
               </button>
             </div>
           </div>

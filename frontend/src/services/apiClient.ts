@@ -6,6 +6,11 @@ import type {
   StudyCourseVisibility,
 } from '../data/demoData';
 import { STUDY_COURSES } from '../data/demoData';
+import {
+  applyLocalCmsToLessonDetail,
+  applyLocalCmsToStudyCourses,
+  hasStoredAdminCms,
+} from '../admin/services/cmsLocalStore';
 import type {
   BatchTestCaseInputDto,
   CareerReadinessDto,
@@ -40,7 +45,7 @@ import type {
   TrackDto,
 } from '../types/api';
 import { BaseEntity, BaseRepository } from '../utils/BaseRepository';
-import { authService, getAccessToken } from './authService';
+import { IS_BACKEND_AUTH_ENABLED, authService, getAccessToken } from './authService';
 
 const GATEWAY_ORIGIN = (
   import.meta.env.VITE_API_GATEWAY_URL || 'http://localhost:8080'
@@ -275,6 +280,51 @@ export function useFetch<T>(url: string, options?: RequestInit) {
         ],
         correctIndex: 0,
         explanation: 'Stack Reconciler cũ dùng đệ quy đồng bộ không thể ngắt quãng; Fiber dùng Linked List bất đồng bộ có thể tạm dừng.',
+      },
+    ],
+  },
+  'message-broker-kafka-rabbitmq': {
+    id: 'les-mq',
+    courseSlug: '2-backend',
+    moduleTitle: 'Chuyên đề: 2-Backend',
+    slug: 'message-broker-kafka-rabbitmq',
+    title: 'Message Broker Architecture (Kafka Partitioning, RabbitMQ & DLQ)',
+    durationMinutes: 40,
+    videoStatus: 'COMING_SOON',
+    videoUrl: null,
+    sourcePath: 'Knowledge Base/2-Backend/Message-Broker-Kafka-RabbitMQ.md',
+    readingMarkdown: `# Message Broker Architecture (Kafka & RabbitMQ)
+
+## Beginner
+Message Broker tách rời Producer và Consumer để xử lý bất đồng bộ, giảm độ trễ phản hồi API và chịu tải đột biến (Traffic Spike).
+
+## Intermediate
+**Kafka** lưu trữ log bền vững theo Partition và cho phép Consumer Group đọc lại theo Offset; **RabbitMQ** định tuyến linh hoạt qua Exchange/Binding và xóa message sau khi ACK.
+
+## Advanced
+Đảm bảo thứ tự sự kiện bằng **Partition Key** (VD: \`orderId\` hoặc \`userId\`) và xử lý lỗi lặp bằng **Dead Letter Queue (DLQ)** + Exponential Backoff.
+
+## Expert
+Kết hợp **Transactional Outbox** với **Idempotent Consumer** (kiểm tra bảng \`processed_events\`) để đạt độ tin cậy *At-least-once delivery* không xử lý trùng lặp.`,
+    labEnvironment: 'java-gradle',
+    labChecklist: [
+      'Thiết lập Idempotent Consumer kiểm tra eventId trước khi xử lý',
+      'Đẩy sự kiện lỗi quá số lần retry sang Dead Letter Queue (DLQ)',
+    ],
+    starterFiles: {
+      'src/main/java/com/study/IdempotentEventConsumer.java': `package com.study;\n\nimport java.util.Set;\nimport java.util.concurrent.ConcurrentHashMap;\n\npublic class IdempotentEventConsumer {\n    private final Set<String> processedIds = ConcurrentHashMap.newKeySet();\n\n    public boolean handleEvent(String eventId, String payload) {\n        if (!processedIds.add(eventId)) {\n            return false;\n        }\n        System.out.println("Processed: " + eventId + " -> " + payload);\n        return true;\n    }\n}\n`,
+    },
+    quizzes: [
+      {
+        id: 'q-mq-1',
+        question: 'Làm thế nào để Kafka đảm bảo toàn bộ sự kiện của cùng một đơn hàng được xử lý đúng thứ tự?',
+        options: [
+          'Sử dụng orderId làm Partition Key để mọi event cùng đơn hàng vào cùng một Partition',
+          'Tắt cơ chế Consumer Group Offset commit',
+          'Chuyển toàn bộ Consumer sang đọc ngẫu nhiên',
+        ],
+        correctIndex: 0,
+        explanation: 'Kafka chỉ đảm bảo thứ tự FIFO trong phạm vi từng Partition; hash theo orderId giữ các event liên quan nằm chung Partition.',
       },
     ],
   },
@@ -802,8 +852,8 @@ export const apiClient = {
 
                   return {
                     id: seedLesson?.id || `${dto.id}-l-${idx + 1}`,
-                    chapterTitle: seedLesson?.chapterTitle || ls.moduleTitle || `Phần ${idx + 1}`,
-                    title: seedLesson?.title || ls.title,
+                    chapterTitle: ls.moduleTitle || seedLesson?.chapterTitle || `Phần ${idx + 1}`,
+                    title: ls.title || seedLesson?.title || ls.slug,
                     lessonSlug: ls.slug,
                     durationMinutes: ls.durationMinutes || seedLesson?.durationMinutes || 35,
                     languageLabel:
@@ -822,7 +872,7 @@ export const apiClient = {
                         : ls.labEnvironment === 'node-ts'
                           ? 94
                           : 91),
-                    summary: seedLesson?.summary || dto.summary,
+                    summary: dbExercises?.[0]?.summary || seedLesson?.summary || dto.summary,
                     starterFilesOverride:
                       dbExercises?.[0]?.starterFilesOverride || seedLesson?.starterFilesOverride,
                     exercises: dbExercises,
@@ -855,9 +905,13 @@ export const apiClient = {
           };
         });
 
-      return { data: mapped.length > 0 ? mapped : STUDY_COURSES, live: true };
+      const resolved = mapped.length > 0 ? mapped : STUDY_COURSES;
+      if (!IS_BACKEND_AUTH_ENABLED && !getAccessToken() && hasStoredAdminCms()) {
+        return { data: applyLocalCmsToStudyCourses(resolved), live: true };
+      }
+      return { data: resolved, live: true };
     } catch {
-      return { data: STUDY_COURSES, live: false };
+      return { data: applyLocalCmsToStudyCourses(STUDY_COURSES), live: false };
     }
   },
 
@@ -894,7 +948,10 @@ export const apiClient = {
       );
       return res.data;
     } catch {
-      return FALLBACK_LESSONS[lessonSlug] || FALLBACK_LESSONS['spring-boot-microservices'];
+      return (
+        applyLocalCmsToLessonDetail(lessonSlug, FALLBACK_LESSONS[lessonSlug]) ||
+        FALLBACK_LESSONS['spring-boot-microservices']
+      );
     }
   },
 

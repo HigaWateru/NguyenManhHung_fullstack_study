@@ -14,6 +14,7 @@ import { StudioNavbar, type WorkspaceView } from './components/layout/StudioNavb
 import { KnowledgeSearchModal } from './components/KnowledgeSearchModal';
 import type { ReadingLevelFilter } from './components/LessonReadingView';
 import type { ProfileSectionTab } from './components/ProfileSettingsView';
+import { applyLocalCmsToStudyCourses } from './admin/services/cmsLocalStore';
 import { useAuth } from './context/AuthContext';
 import {
   INITIAL_INTERVIEW_HISTORY,
@@ -112,15 +113,21 @@ export function App() {
   const isRecruiterUser = Boolean(user?.roles?.includes('ROLE_RECRUITER'));
 
   // Onboarding & Study Course Player state
-  const [studyCourses, setStudyCourses] = useState<StudyCourse[]>(STUDY_COURSES);
+  const [studyCourses, setStudyCourses] = useState<StudyCourse[]>(() =>
+    applyLocalCmsToStudyCourses(STUDY_COURSES)
+  );
   const [preferences, setPreferences] = useState<LearnerPreferences | null>(null);
   const [isLoadingPreferences, setIsLoadingPreferences] = useState<boolean>(false);
   const [isEditingOnboarding, setIsEditingOnboarding] = useState<boolean>(false);
   const [selectedCatalogCourseId, setSelectedCatalogCourseId] = useState<string | null>(null);
-  const [activeCourse, setActiveCourse] = useState<StudyCourse>(STUDY_COURSES[0]);
-  const [activeStepKey, setActiveStepKey] = useState<string>(
-    () => flattenCourseSteps(STUDY_COURSES[0])[0]?.stepKey || ''
-  );
+  const [activeCourse, setActiveCourse] = useState<StudyCourse>(() => {
+    const initial = applyLocalCmsToStudyCourses(STUDY_COURSES);
+    return initial[0] || STUDY_COURSES[0];
+  });
+  const [activeStepKey, setActiveStepKey] = useState<string>(() => {
+    const initial = applyLocalCmsToStudyCourses(STUDY_COURSES);
+    return flattenCourseSteps(initial[0] || STUDY_COURSES[0])[0]?.stepKey || '';
+  });
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
   const [completedCourseLessons, setCompletedCourseLessons] = useState<string[]>(() => {
     try {
@@ -209,18 +216,26 @@ export function App() {
     }
   }, []);
 
+  const refreshCatalogAndCourses = useCallback(async () => {
+    const [trackRes, courseRes] = await Promise.all([
+      apiClient.fetchTracks(),
+      apiClient.fetchStudyCourses(),
+    ]);
+    setTracks(trackRes.data);
+    setBackendLive(trackRes.live || courseRes.live);
+    setStudyCourses(courseRes.data);
+    setActiveCourse((prev) => {
+      const updated = courseRes.data.find((c) => c.id === prev.id || c.slug === prev.slug);
+      return updated || prev;
+    });
+  }, []);
+
   useEffect(() => {
     void (async () => {
-      const [trackRes, courseRes] = await Promise.all([
-        apiClient.fetchTracks(),
-        apiClient.fetchStudyCourses(),
-      ]);
-      setTracks(trackRes.data);
-      setBackendLive(trackRes.live || courseRes.live);
-      setStudyCourses(courseRes.data);
+      await refreshCatalogAndCourses();
       await refreshProgressAndRadar();
     })();
-  }, [user?.id, refreshProgressAndRadar]);
+  }, [user?.id, allowStaffInLearnerUi, refreshCatalogAndCourses, refreshProgressAndRadar]);
 
   const loadLesson = useCallback(
     async (

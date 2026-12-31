@@ -61,12 +61,23 @@ export function CourseCatalogView({
   const completedSet = useMemo(() => new Set(completedCourseLessons), [completedCourseLessons]);
 
   const coreCourses = useMemo(
-    () => courses.filter((c) => c.visibility === 'CORE'),
+    () =>
+      courses.filter(
+        (c) =>
+          c.visibility === 'CORE' &&
+          (!c.publishStatus || c.publishStatus === 'PUBLISHED')
+      ),
     [courses]
   );
 
   const publishedCompanyCourses = useMemo(
-    () => courses.filter((c) => c.visibility === 'COMPANY_PUBLIC'),
+    () =>
+      courses.filter(
+        (c) =>
+          c.visibility === 'COMPANY_PUBLIC' &&
+          (!c.publishStatus || c.publishStatus === 'PUBLISHED') &&
+          (!c.reviewStatus || c.reviewStatus === 'APPROVED')
+      ),
     [courses]
   );
 

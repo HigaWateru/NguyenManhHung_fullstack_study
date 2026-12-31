@@ -9,13 +9,13 @@ interface UsersPageProps {
     userId: string,
     newRole: AuthRole,
     reason: string
-  ) => { ok: boolean; error?: string };
+  ) => Promise<{ ok: boolean; error?: string }> | { ok: boolean; error?: string };
   onChangeUserStatus: (
     userId: string,
     newStatus: UserAccountStatus,
     reason: string
-  ) => { ok: boolean; error?: string };
-  onForceLogoutAll: (userId: string, reason: string) => void;
+  ) => Promise<{ ok: boolean; error?: string }> | { ok: boolean; error?: string };
+  onForceLogoutAll: (userId: string, reason: string) => Promise<void> | void;
 }
 
 const ROLE_LABELS: Record<AuthRole, string> = {
@@ -74,7 +74,7 @@ export function UsersPage({
     setGuardError(null);
   }
 
-  function handleSaveAction(e: React.FormEvent) {
+  async function handleSaveAction(e: React.FormEvent) {
     e.preventDefault();
     if (!editingUser) return;
     setGuardError(null);
@@ -86,7 +86,7 @@ export function UsersPage({
     }
 
     if (draftRole !== editingUser.role) {
-      const roleRes = onChangeUserRole(editingUser.id, draftRole, reason);
+      const roleRes = await onChangeUserRole(editingUser.id, draftRole, reason);
       if (!roleRes.ok) {
         setGuardError(roleRes.error || 'Không thể thay đổi vai trò.');
         return;
@@ -94,7 +94,7 @@ export function UsersPage({
     }
 
     if (draftStatus !== editingUser.status) {
-      const statusRes = onChangeUserStatus(editingUser.id, draftStatus, reason);
+      const statusRes = await onChangeUserStatus(editingUser.id, draftStatus, reason);
       if (!statusRes.ok) {
         setGuardError(statusRes.error || 'Không thể thay đổi trạng thái.');
         return;

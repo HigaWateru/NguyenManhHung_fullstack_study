@@ -60,6 +60,7 @@ export interface AdminHiringProfileRecord {
 }
 
 export type CoursePublishStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
+export type CourseReviewStatus = 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED';
 export type CourseVisibility = 'CORE' | 'COMPANY_PUBLIC' | 'COMPANY_PRIVATE';
 export type CourseCategory = 'ROLE' | 'LANGUAGE' | 'COMPANY';
 
@@ -81,9 +82,11 @@ export interface AdminCourseRecord {
   targetRole?: string;
   primaryLanguage?: string;
   targetCompany?: string;
-  level: TargetLevel;
+  level: string;
   estimatedHours: number;
   publishStatus: CoursePublishStatus;
+  reviewStatus?: CourseReviewStatus;
+  reviewedReason?: string;
   outcomes: string[];
   curriculum: CourseCurriculumItem[];
   updatedAt: string;
@@ -125,6 +128,7 @@ export interface AdminLessonRecord {
   videoUrl: string;
   exercises: AdminExerciseRecord[];
   quizzes: AdminQuizQuestion[];
+  linkedCourseIds?: string[];
   updatedAt: string;
 }
 

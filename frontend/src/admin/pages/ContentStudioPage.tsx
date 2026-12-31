@@ -1,11 +1,17 @@
+import Editor from '@monaco-editor/react';
 import React, { useEffect, useMemo, useState } from 'react';
+import { IdeCodeEditor } from '../../components/ide/IdeCodeEditor';
 import { MarkdownRenderer } from '../../components/reading/MarkdownRenderer';
 import {
   filterMarkdownByLevel,
   parseMarkdownBlocks,
   type ReadingDifficultyFilter,
 } from '../../utils/markdownParser';
+import { initMonacoEnvironment, MINERAL_DARK_THEME } from '../../utils/monacoSetup';
+
+initMonacoEnvironment();
 import type {
+  AdminCourseRecord,
   AdminExerciseRecord,
   AdminLessonRecord,
   AdminQuizQuestion,
@@ -15,8 +21,11 @@ import type {
 
 interface ContentStudioPageProps {
   lessons: AdminLessonRecord[];
-  onSaveLesson: (lesson: AdminLessonRecord, isNew: boolean) => void;
-  onResetLessonFromKb: (lessonId: string) => void;
+  courses: AdminCourseRecord[];
+  onSaveLesson: (
+    lesson: AdminLessonRecord,
+    isNew: boolean
+  ) => Promise<AdminLessonRecord | null> | AdminLessonRecord | void;
 }
 
 type StudioTab = 'reading' | 'exercises' | 'quizzes';
@@ -42,9 +51,9 @@ function createEmptyLesson(): AdminLessonRecord {
     id: `lesson-custom-${suffix}`,
     slug: `bai-hoc-moi-${suffix}`,
     trackLabel: '2-backend',
-    title: 'Bài học mới trên Web CMS',
+    title: 'Bài học mới trên Cổng Quản trị',
     contentSource: 'ADMIN_MANAGED',
-    sourceFilePath: 'CMS / Tạo trực tiếp trên Admin Console',
+    sourceFilePath: 'Tạo trực tiếp trên Admin Console',
     markdownContent:
       '# Bài học mới\n\n> Mục tiêu bài học: Ghi chú mục tiêu cốt lõi tại đây.\n\n## Level 1: Beginner\nNội dung giải thích và code mẫu:\n\n```java\npublic class Demo {\n  public static void main(String[] args) {\n    System.out.println("Hello Admin CMS");\n  }\n}\n```\n',
     originalKbMarkdown: '',
@@ -52,14 +61,15 @@ function createEmptyLesson(): AdminLessonRecord {
     videoUrl: '',
     exercises: [],
     quizzes: [],
+    linkedCourseIds: [],
     updatedAt: 'Vừa tạo',
   };
 }
 
 export function ContentStudioPage({
   lessons,
+  courses,
   onSaveLesson,
-  onResetLessonFromKb,
 }: ContentStudioPageProps) {
   const [selectedLessonId, setSelectedLessonId] = useState<string>(lessons[0]?.id || '');
   const [draft, setDraft] = useState<AdminLessonRecord>(() =>
@@ -68,12 +78,14 @@ export function ContentStudioPage({
   const [isNewLesson, setIsNewLesson] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<StudioTab>('reading');
   const [previewLevel, setPreviewLevel] = useState<ReadingDifficultyFilter>('Tất cả');
+  const [lessonSearch, setLessonSearch] = useState<string>('');
+  const [courseSearch, setCourseSearch] = useState<string>('');
+  const [isSaving, setIsSaving] = useState<boolean>(false);
 
   const [selectedExerciseIdx, setSelectedExerciseIdx] = useState<number>(0);
   const [selectedFileKey, setSelectedFileKey] = useState<string>('');
   const [newFileName, setNewFileName] = useState<string>('');
   const [newChecklistText, setNewChecklistText] = useState<string>('');
-  const [confirmResetOpen, setConfirmResetOpen] = useState<boolean>(false);
 
   useEffect(() => {
     if (isNewLesson) return;
@@ -86,6 +98,17 @@ export function ContentStudioPage({
     }
   }, [lessons, selectedLessonId, isNewLesson]);
 
+  const filteredLessons = useMemo(() => {
+    const q = lessonSearch.trim().toLowerCase();
+    if (!q) return lessons;
+    return lessons.filter(
+      (item) =>
+        item.title.toLowerCase().includes(q) ||
+        item.slug.toLowerCase().includes(q) ||
+        item.trackLabel.toLowerCase().includes(q)
+    );
+  }, [lessons, lessonSearch]);
+
   const parsedPreviewBlocks = useMemo(() => {
     const blocks = parseMarkdownBlocks(draft.markdownContent);
     return filterMarkdownByLevel(blocks, previewLevel);
@@ -95,10 +118,41 @@ export function ContentStudioPage({
     draft.exercises[selectedExerciseIdx] || null;
   const starterFileNames = activeExercise ? Object.keys(activeExercise.starterFiles) : [];
 
+  const systemCourses = useMemo(
+    () => courses.filter((c) => c.category !== 'COMPANY' && c.visibility === 'CORE'),
+    [courses]
+  );
+
+  const filteredCourses = useMemo(() => {
+    const q = courseSearch.trim().toLowerCase();
+    return systemCourses.filter((c) => {
+      if (!q) return true;
+      return (
+        c.title.toLowerCase().includes(q) ||
+        c.slug.toLowerCase().includes(q) ||
+        (c.targetRole || '').toLowerCase().includes(q)
+      );
+    });
+  }, [systemCourses, courseSearch]);
+
+  const linkedCourseIds = draft.linkedCourseIds || [];
+
+  function handleToggleLinkedCourse(courseId: string) {
+    setDraft((prev) => {
+      const current = prev.linkedCourseIds || [];
+      const exists = current.includes(courseId);
+      return {
+        ...prev,
+        linkedCourseIds: exists
+          ? current.filter((id) => id !== courseId)
+          : [...current, courseId],
+      };
+    });
+  }
+
   function handleSelectLesson(id: string) {
     setIsNewLesson(false);
     setSelectedLessonId(id);
-    setConfirmResetOpen(false);
   }
 
   function handleCreateNewLesson() {
@@ -108,7 +162,6 @@ export function ContentStudioPage({
     setSelectedExerciseIdx(0);
     setSelectedFileKey('');
     setActiveTab('reading');
-    setConfirmResetOpen(false);
   }
 
   function updateExerciseAt(
@@ -175,53 +228,79 @@ export function ContentStudioPage({
     setDraft((prev) => ({ ...prev, quizzes: [...prev.quizzes, newQuiz] }));
   }
 
-  function handleSaveCurrentLesson() {
+  async function handleSaveCurrentLesson() {
     const updated: AdminLessonRecord = {
       ...draft,
+      slug: draft.slug.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-'),
       contentSource: 'ADMIN_MANAGED',
+      linkedCourseIds: draft.linkedCourseIds || [],
       updatedAt: 'Vừa lưu',
     };
-    onSaveLesson(updated, isNewLesson);
-    setIsNewLesson(false);
-    setSelectedLessonId(updated.id);
-    setConfirmResetOpen(false);
+    setIsSaving(true);
+    try {
+      const saved = await onSaveLesson(updated, isNewLesson);
+      if (saved) {
+        setIsNewLesson(false);
+        setSelectedLessonId(saved.id);
+        setDraft(structuredClone(saved));
+      } else {
+        setIsNewLesson(false);
+        setSelectedLessonId(updated.id);
+      }
+    } finally {
+      setIsSaving(false);
+    }
   }
 
   return (
     <div className="studio-layout">
       <aside className="panel-card studio-sidebar">
         <div className="panel-header">
-          <h2 className="panel-title">Danh sách Bài học</h2>
+          <h2 className="panel-title">Danh sách Bài học ({filteredLessons.length})</h2>
           <button type="button" className="btn-primary-sm" onClick={handleCreateNewLesson}>
             + Tạo mới
           </button>
         </div>
 
+        <input
+          type="search"
+          className="field-input studio-lesson-search"
+          placeholder="Tìm nhanh bài học theo tên, slug, chuyên đề..."
+          aria-label="Tìm nhanh bài học"
+          value={lessonSearch}
+          onChange={(e) => setLessonSearch(e.target.value)}
+        />
+
         <div className="studio-lesson-list">
-          {lessons.map((item) => {
-            const active = !isNewLesson && item.id === draft.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className={`studio-lesson-btn ${active ? 'is-active' : ''}`}
-                onClick={() => handleSelectLesson(item.id)}
-              >
-                <div className="studio-lesson-top">
-                  <span
-                    className={`badge-pill ${
-                      item.contentSource === 'ADMIN_MANAGED' ? 'is-accent' : 'is-neutral'
-                    }`}
-                  >
-                    {item.contentSource === 'ADMIN_MANAGED' ? 'Chỉnh sửa CMS' : 'Đồng bộ KB'}
-                  </span>
-                  <span className="cell-secondary">{item.trackLabel}</span>
-                </div>
-                <div className="studio-lesson-title">{item.title}</div>
-                <div className="cell-secondary mono-text">{item.slug}</div>
-              </button>
-            );
-          })}
+          {filteredLessons.length === 0 ? (
+            <div className="studio-lesson-empty">
+              Không tìm thấy bài học phù hợp với từ khóa "{lessonSearch.trim()}".
+            </div>
+          ) : (
+            filteredLessons.map((item) => {
+              const active = !isNewLesson && item.id === draft.id;
+              const linkCount = item.linkedCourseIds?.length || 0;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`studio-lesson-btn ${active ? 'is-active' : ''}`}
+                  onClick={() => handleSelectLesson(item.id)}
+                >
+                  <div className="studio-lesson-top">
+                    <span
+                      className={`badge-pill ${linkCount > 0 ? 'is-accent' : 'is-warning'}`}
+                    >
+                      {linkCount > 0 ? `${linkCount} khóa ôn` : 'Chưa gắn khóa'}
+                    </span>
+                    <span className="cell-secondary">{item.trackLabel}</span>
+                  </div>
+                  <div className="studio-lesson-title">{item.title}</div>
+                  <div className="cell-secondary mono-text">{item.slug}</div>
+                </button>
+              );
+            })
+          )}
         </div>
       </aside>
 
@@ -230,63 +309,30 @@ export function ContentStudioPage({
           <div className="studio-header-meta">
             <div className="studio-header-badges">
               <span
-                className={`badge-pill ${
-                  draft.contentSource === 'ADMIN_MANAGED' ? 'is-accent' : 'is-info'
-                }`}
+                className={`badge-pill ${linkedCourseIds.length > 0 ? 'is-accent' : 'is-warning'}`}
               >
-                Nguồn: {draft.contentSource === 'ADMIN_MANAGED' ? 'Chỉnh sửa CMS' : 'Đồng bộ KB'}
+                {linkedCourseIds.length > 0
+                  ? `Đang gắn ${linkedCourseIds.length} khóa ôn`
+                  : 'Chưa gắn khóa ôn'}
               </span>
-              <span className="cell-secondary mono-text">{draft.sourceFilePath}</span>
+              <span className="cell-secondary mono-text">{draft.slug}</span>
             </div>
             <p className="panel-subtitle">
-              {draft.contentSource === 'ADMIN_MANAGED'
-                ? 'Bài học đã chỉnh sửa trên CMS và sẽ không bị ghi đè khi đồng bộ từ Knowledge Base.'
-                : 'Bài học đang đồng bộ từ Knowledge Base; lưu thay đổi sẽ giữ bản chỉnh sửa riêng.'}
+              Lưu bài học sẽ cập nhật trực tiếp nội dung và danh sách bài trong các khóa ôn đã chọn.
             </p>
           </div>
 
           <div className="row-actions">
-            {draft.contentSource === 'ADMIN_MANAGED' && draft.originalKbMarkdown && !isNewLesson && (
-              <button
-                type="button"
-                className="btn-secondary-sm"
-                onClick={() => setConfirmResetOpen((prev) => !prev)}
-              >
-                Khôi phục bản gốc
-              </button>
-            )}
-            <button type="button" className="btn-primary-sm" onClick={handleSaveCurrentLesson}>
-              Lưu bài học
+            <button
+              type="button"
+              className="btn-primary-sm"
+              onClick={() => void handleSaveCurrentLesson()}
+              disabled={isSaving}
+            >
+              {isSaving ? 'Đang lưu...' : 'Lưu bài học'}
             </button>
           </div>
         </div>
-
-        {confirmResetOpen && (
-          <div className="inline-alert is-warning studio-reset-confirm">
-            <span>
-              Khôi phục <code>{draft.slug}</code> về nguyên bản từ <code>{draft.sourceFilePath}</code>?
-            </span>
-            <div className="row-actions">
-              <button
-                type="button"
-                className="btn-danger-sm"
-                onClick={() => {
-                  onResetLessonFromKb(draft.id);
-                  setConfirmResetOpen(false);
-                }}
-              >
-                Xác nhận khôi phục
-              </button>
-              <button
-                type="button"
-                className="btn-ghost-sm"
-                onClick={() => setConfirmResetOpen(false)}
-              >
-                Hủy
-              </button>
-            </div>
-          </div>
-        )}
 
         <div className="studio-tabs-row">
           <button
@@ -356,18 +402,125 @@ export function ContentStudioPage({
               </div>
             </div>
 
+            {isNewLesson && (
+              <div className="three-col-fields">
+                <div className="field-group">
+                  <label className="field-label" htmlFor="lesson-slug-input">
+                    Đường dẫn bài học (slug)
+                  </label>
+                  <input
+                    id="lesson-slug-input"
+                    className="field-input mono-text"
+                    value={draft.slug}
+                    onChange={(e) => setDraft({ ...draft, slug: e.target.value })}
+                    placeholder="vi-du-bai-hoc-moi"
+                  />
+                </div>
+                <div className="field-group">
+                  <label className="field-label" htmlFor="lesson-track-input">
+                    Chuyên đề
+                  </label>
+                  <select
+                    id="lesson-track-input"
+                    className="field-input"
+                    value={draft.trackLabel}
+                    onChange={(e) => setDraft({ ...draft, trackLabel: e.target.value })}
+                  >
+                    <option value="1-frontend">1-frontend</option>
+                    <option value="2-backend">2-backend</option>
+                    <option value="3-database">3-database</option>
+                    <option value="4-system-design">4-system-design</option>
+                    <option value="5-agile-scrum">5-agile-scrum</option>
+                    <option value="6-devops">6-devops</option>
+                    <option value="7-ai-integration">7-ai-integration</option>
+                  </select>
+                </div>
+              </div>
+            )}
+
+            <div className="course-link-box">
+              <div className="course-link-header">
+                <div>
+                  <div className="field-label">Gắn bài đọc vào khóa học hệ thống</div>
+                  <div className="cell-secondary">
+                    Đã chọn <strong>{linkedCourseIds.length}</strong> khóa hệ thống. Khóa học doanh
+                    nghiệp do doanh nghiệp tự quản lý nội dung.
+                  </div>
+                </div>
+                <input
+                  type="search"
+                  className="field-input-compact course-link-search"
+                  placeholder="Tìm khóa hệ thống..."
+                  value={courseSearch}
+                  onChange={(e) => setCourseSearch(e.target.value)}
+                  aria-label="Tìm khóa hệ thống để gắn bài học"
+                />
+              </div>
+
+              <div className="course-link-grid">
+                {filteredCourses.map((course) => {
+                  const checked = linkedCourseIds.includes(course.id);
+                  return (
+                    <label
+                      key={course.id}
+                      className={`course-link-option ${checked ? 'is-checked' : ''}`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => handleToggleLinkedCourse(course.id)}
+                      />
+                      <div className="course-link-option-body">
+                        <div className="course-link-option-title">{course.title}</div>
+                        <div className="cell-secondary">
+                          {course.level} ·{' '}
+                          {course.publishStatus === 'PUBLISHED'
+                            ? 'Đã xuất bản'
+                            : course.publishStatus === 'DRAFT'
+                              ? 'Bản nháp'
+                              : 'Lưu trữ'}
+                        </div>
+                      </div>
+                    </label>
+                  );
+                })}
+                {filteredCourses.length === 0 && (
+                  <div className="cell-secondary">Không tìm thấy khóa ôn phù hợp.</div>
+                )}
+              </div>
+            </div>
+
             <div className="split-markdown-grid">
               <div className="markdown-pane">
                 <div className="pane-header">
-                  <span>Soạn thảo Markdown (nguồn thô)</span>
+                  <span>Soạn thảo Markdown (Monaco Editor)</span>
                   <span className="cell-secondary mono-text">{draft.slug}.md</span>
                 </div>
-                <textarea
-                  className="markdown-textarea"
-                  value={draft.markdownContent}
-                  onChange={(e) => setDraft({ ...draft, markdownContent: e.target.value })}
-                  aria-label="Nội dung Markdown bài học"
-                />
+                <div className="studio-markdown-monaco-host">
+                  <Editor
+                    height="100%"
+                    width="100%"
+                    path={`file:///cms/${draft.slug}.md`}
+                    language="markdown"
+                    theme={MINERAL_DARK_THEME}
+                    value={draft.markdownContent}
+                    onChange={(val) => setDraft({ ...draft, markdownContent: val ?? '' })}
+                    loading={<div className="monaco-loading-state">Đang nạp trình soạn thảo Monaco...</div>}
+                    options={{
+                      fontFamily: "'JetBrains Mono', 'Consolas', monospace",
+                      fontSize: 13.5,
+                      lineHeight: 22,
+                      fontLigatures: false,
+                      minimap: { enabled: false },
+                      automaticLayout: true,
+                      scrollBeyondLastLine: false,
+                      wordWrap: 'on',
+                      padding: { top: 10, bottom: 10 },
+                      renderLineHighlight: 'line',
+                      smoothScrolling: true,
+                    }}
+                  />
+                </div>
               </div>
 
               <div className="markdown-pane">
@@ -570,20 +723,29 @@ export function ContentStudioPage({
                   </div>
 
                   {selectedFileKey && activeExercise.starterFiles[selectedFileKey] !== undefined && (
-                    <textarea
-                      className="code-editor-textarea"
-                      value={activeExercise.starterFiles[selectedFileKey]}
-                      onChange={(e) =>
-                        updateExerciseAt(selectedExerciseIdx, (ex) => ({
-                          ...ex,
-                          starterFiles: {
-                            ...ex.starterFiles,
-                            [selectedFileKey]: e.target.value,
-                          },
-                        }))
-                      }
-                      aria-label={`Nội dung starter file ${selectedFileKey}`}
-                    />
+                    <div className="studio-monaco-ide-host">
+                      <IdeCodeEditor
+                        lessonSlug={`admin-cms-${draft.slug}`}
+                        activeFile={selectedFileKey}
+                        code={activeExercise.starterFiles[selectedFileKey]}
+                        judge0LanguageId={
+                          activeExercise.engine === 'DEVOPS_PTY_SANDBOX'
+                            ? 46
+                            : activeExercise.judge0LanguageId || 62
+                        }
+                        workspaceFiles={activeExercise.starterFiles}
+                        onChangeCode={(nextCode) =>
+                          updateExerciseAt(selectedExerciseIdx, (ex) => ({
+                            ...ex,
+                            starterFiles: {
+                              ...ex.starterFiles,
+                              [selectedFileKey]: nextCode,
+                            },
+                          }))
+                        }
+                        onSaveFile={() => void handleSaveCurrentLesson()}
+                      />
+                    </div>
                   )}
                 </div>
 

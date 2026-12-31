@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import '../styles/opsConsole.css';
 import { CommunityForumView } from '../components/CommunityForumView';
 import type { ThemeMode } from '../hooks/useTheme';
+import { IS_BACKEND_AUTH_ENABLED, getAccessToken } from '../services/authService';
 import type { AuthRole, AuthUser } from '../types/auth';
 import { AdminShell } from './components/AdminShell';
 import {
@@ -18,6 +19,15 @@ import { ContentStudioPage } from './pages/ContentStudioPage';
 import { CoursesPage } from './pages/CoursesPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { UsersPage } from './pages/UsersPage';
+import { adminApiClient } from './services/adminApiClient';
+import {
+  clearStoredAdminCms,
+  loadStoredAdminCourses,
+  loadStoredAdminLessons,
+  saveStoredAdminCourses,
+  saveStoredAdminLessons,
+  syncLessonCourseLinks,
+} from './services/cmsLocalStore';
 import type {
   AdminAuditLogRecord,
   AdminCompanyRecord,
@@ -28,6 +38,7 @@ import type {
   AdminUserRecord,
   CompanyVerificationStatus,
   CoursePublishStatus,
+  CourseReviewStatus,
   HiringProfileApprovalStatus,
   UserAccountStatus,
 } from './types/admin';
@@ -53,14 +64,82 @@ export default function AdminConsoleApp({
 }: AdminConsoleAppProps) {
   const [activeSection, setActiveSection] = useState<AdminSectionId>('dashboard');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [isBackendConnected, setIsBackendConnected] = useState<boolean>(false);
 
   const [users, setUsers] = useState<AdminUserRecord[]>(INITIAL_ADMIN_USERS);
   const [companies, setCompanies] = useState<AdminCompanyRecord[]>(INITIAL_ADMIN_COMPANIES);
   const [hiringProfiles, setHiringProfiles] =
     useState<AdminHiringProfileRecord[]>(INITIAL_HIRING_PROFILES);
-  const [courses, setCourses] = useState<AdminCourseRecord[]>(INITIAL_ADMIN_COURSES);
-  const [lessons, setLessons] = useState<AdminLessonRecord[]>(INITIAL_ADMIN_LESSONS);
+  const [courses, setCourses] = useState<AdminCourseRecord[]>(() =>
+    loadStoredAdminCourses(INITIAL_ADMIN_COURSES)
+  );
+  const [lessons, setLessons] = useState<AdminLessonRecord[]>(() =>
+    loadStoredAdminLessons(INITIAL_ADMIN_LESSONS)
+  );
   const [auditLogs, setAuditLogs] = useState<AdminAuditLogRecord[]>(INITIAL_AUDIT_LOGS);
+
+  const refreshAuditLogsFromServer = useCallback(async () => {
+    try {
+      const serverLogs = await adminApiClient.fetchAdminAuditLogs();
+      setAuditLogs(serverLogs);
+    } catch {
+      // Keep current logs if refresh fails
+    }
+  }, []);
+
+  useEffect(() => {
+    const canTryBackend = IS_BACKEND_AUTH_ENABLED || Boolean(getAccessToken());
+    if (!canTryBackend) {
+      return;
+    }
+
+    const controller = new AbortController();
+    void (async () => {
+      const [usersRes, companiesRes, profilesRes, coursesRes, lessonsRes, logsRes] =
+        await Promise.allSettled([
+          adminApiClient.fetchAdminUsers(controller.signal),
+          adminApiClient.fetchAdminCompanies(controller.signal),
+          adminApiClient.fetchAdminHiringProfiles(controller.signal),
+          adminApiClient.fetchAdminCourses(controller.signal),
+          adminApiClient.fetchAdminLessons(controller.signal),
+          adminApiClient.fetchAdminAuditLogs(controller.signal),
+        ]);
+
+      if (controller.signal.aborted) return;
+
+      let loadedAny = false;
+      if (usersRes.status === 'fulfilled') {
+        setUsers(usersRes.value);
+        loadedAny = true;
+      }
+      if (companiesRes.status === 'fulfilled') {
+        setCompanies(companiesRes.value);
+        loadedAny = true;
+      }
+      if (profilesRes.status === 'fulfilled') {
+        setHiringProfiles(profilesRes.value);
+        loadedAny = true;
+      }
+      if (coursesRes.status === 'fulfilled') {
+        clearStoredAdminCms();
+        setCourses(coursesRes.value);
+        loadedAny = true;
+      }
+      if (lessonsRes.status === 'fulfilled') {
+        setLessons(lessonsRes.value);
+        loadedAny = true;
+      }
+      if (logsRes.status === 'fulfilled') {
+        setAuditLogs(logsRes.value);
+        loadedAny = true;
+      }
+      if (loadedAny) {
+        setIsBackendConnected(true);
+      }
+    })();
+
+    return () => controller.abort();
+  }, []);
 
   const appendAuditLog = (
     action: string,
@@ -86,13 +165,35 @@ export default function AdminConsoleApp({
     setAuditLogs((prev) => [newLog, ...prev]);
   };
 
-  function handleChangeUserRole(
+  async function handleChangeUserRole(
     userId: string,
     newRole: AuthRole,
     reason: string
-  ): { ok: boolean; error?: string } {
+  ): Promise<{ ok: boolean; error?: string }> {
     const target = users.find((u) => u.id === userId);
     if (!target) return { ok: false, error: 'Không tìm thấy tài khoản.' };
+
+    const roleName =
+      newRole === 'ROLE_ADMIN'
+        ? 'Quản trị viên'
+        : newRole === 'ROLE_RECRUITER'
+          ? 'Nhà tuyển dụng'
+          : 'Người học';
+
+    if (isBackendConnected) {
+      try {
+        const updated = await adminApiClient.patchAdminUserRole(userId, newRole, reason);
+        setUsers((prev) => prev.map((u) => (u.id === userId ? updated : u)));
+        await refreshAuditLogsFromServer();
+        setToastMessage(`Đã đổi vai trò cho ${updated.email} thành ${roleName}.`);
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Không thể thay đổi vai trò.',
+        };
+      }
+    }
 
     if (
       target.email.toLowerCase() === user.email.toLowerCase() &&
@@ -119,13 +220,6 @@ export default function AdminConsoleApp({
       };
     }
 
-    const roleName =
-      newRole === 'ROLE_ADMIN'
-        ? 'Quản trị viên'
-        : newRole === 'ROLE_RECRUITER'
-          ? 'Nhà tuyển dụng'
-          : 'Người học';
-
     setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, role: newRole } : u)));
     appendAuditLog(
       'USER_ROLE_CHANGED',
@@ -139,13 +233,35 @@ export default function AdminConsoleApp({
     return { ok: true };
   }
 
-  function handleChangeUserStatus(
+  async function handleChangeUserStatus(
     userId: string,
     newStatus: UserAccountStatus,
     reason: string
-  ): { ok: boolean; error?: string } {
+  ): Promise<{ ok: boolean; error?: string }> {
     const target = users.find((u) => u.id === userId);
     if (!target) return { ok: false, error: 'Không tìm thấy tài khoản.' };
+
+    const statusText =
+      newStatus === 'ACTIVE'
+        ? 'Hoạt động'
+        : newStatus === 'LOCKED'
+          ? 'Tạm khóa'
+          : 'Vô hiệu hóa';
+
+    if (isBackendConnected) {
+      try {
+        const updated = await adminApiClient.patchAdminUserStatus(userId, newStatus, reason);
+        setUsers((prev) => prev.map((u) => (u.id === userId ? updated : u)));
+        await refreshAuditLogsFromServer();
+        setToastMessage(`Đã chuyển trạng thái ${updated.email} sang "${statusText}".`);
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Không thể thay đổi trạng thái.',
+        };
+      }
+    }
 
     if (
       target.email.toLowerCase() === user.email.toLowerCase() &&
@@ -172,13 +288,6 @@ export default function AdminConsoleApp({
       };
     }
 
-    const statusText =
-      newStatus === 'ACTIVE'
-        ? 'Hoạt động'
-        : newStatus === 'LOCKED'
-          ? 'Tạm khóa'
-          : 'Vô hiệu hóa';
-
     setUsers((prev) =>
       prev.map((u) =>
         u.id === userId
@@ -203,9 +312,26 @@ export default function AdminConsoleApp({
     return { ok: true };
   }
 
-  function handleForceLogoutAll(userId: string, reason: string) {
+  async function handleForceLogoutAll(userId: string, reason: string) {
     const target = users.find((u) => u.id === userId);
     if (!target) return;
+
+    if (isBackendConnected) {
+      try {
+        await adminApiClient.postForceLogoutUser(userId, reason);
+        setUsers((prev) =>
+          prev.map((u) => (u.id === userId ? { ...u, activeSessions: 0 } : u))
+        );
+        await refreshAuditLogsFromServer();
+        setToastMessage(`Đã thu hồi toàn bộ phiên đăng nhập của ${target.email}.`);
+      } catch (err) {
+        setToastMessage(
+          err instanceof Error ? err.message : 'Không thể ép đăng xuất tài khoản.'
+        );
+      }
+      return;
+    }
+
     setUsers((prev) =>
       prev.map((u) => (u.id === userId ? { ...u, activeSessions: 0 } : u))
     );
@@ -217,16 +343,33 @@ export default function AdminConsoleApp({
       { activeSessions: target.activeSessions },
       { activeSessions: 0 }
     );
-    setToastMessage(`Đã thu hồi toàn bộ refresh token của ${target.email}.`);
+    setToastMessage(`Đã thu hồi toàn bộ phiên đăng nhập của ${target.email}.`);
   }
 
-  function handleVerifyCompany(
+  async function handleVerifyCompany(
     companyId: string,
     status: Exclude<CompanyVerificationStatus, 'PENDING'>,
     reason: string
   ) {
     const target = companies.find((c) => c.id === companyId);
     if (!target) return;
+
+    if (isBackendConnected) {
+      try {
+        const updated = await adminApiClient.patchVerifyCompany(companyId, status, reason);
+        setCompanies((prev) => prev.map((c) => (c.id === companyId ? updated : c)));
+        await refreshAuditLogsFromServer();
+        setToastMessage(
+          `Đã ${status === 'VERIFIED' ? 'xác minh' : 'từ chối'} doanh nghiệp ${updated.name}.`
+        );
+      } catch (err) {
+        setToastMessage(
+          err instanceof Error ? err.message : 'Không thể cập nhật xác minh doanh nghiệp.'
+        );
+      }
+      return;
+    }
+
     setCompanies((prev) =>
       prev.map((c) =>
         c.id === companyId ? { ...c, verificationStatus: status, reviewedReason: reason } : c
@@ -245,13 +388,30 @@ export default function AdminConsoleApp({
     );
   }
 
-  function handleReviewHiringProfile(
+  async function handleReviewHiringProfile(
     profileId: string,
     status: Extract<HiringProfileApprovalStatus, 'APPROVED' | 'REJECTED'>,
     reason: string
   ) {
     const target = hiringProfiles.find((hp) => hp.id === profileId);
     if (!target) return;
+
+    if (isBackendConnected) {
+      try {
+        const updated = await adminApiClient.patchReviewHiringProfile(profileId, status, reason);
+        setHiringProfiles((prev) => prev.map((hp) => (hp.id === profileId ? updated : hp)));
+        await refreshAuditLogsFromServer();
+        setToastMessage(
+          `Đã ${status === 'APPROVED' ? 'phê duyệt' : 'từ chối'} tiêu chí tuyển dụng: ${updated.companyName} (${updated.positionTitle}).`
+        );
+      } catch (err) {
+        setToastMessage(
+          err instanceof Error ? err.message : 'Không thể cập nhật kiểm duyệt tiêu chí.'
+        );
+      }
+      return;
+    }
+
     setHiringProfiles((prev) =>
       prev.map((hp) =>
         hp.id === profileId ? { ...hp, approvalStatus: status, reviewedReason: reason } : hp
@@ -270,14 +430,48 @@ export default function AdminConsoleApp({
     );
   }
 
-  function handleSaveCourse(course: AdminCourseRecord, isNew: boolean) {
+  async function handleSaveCourse(course: AdminCourseRecord, isNew: boolean) {
+    if (isBackendConnected) {
+      try {
+        const saved = isNew
+          ? await adminApiClient.createAdminCourse(course)
+          : await adminApiClient.updateAdminCourse(course);
+        setCourses((prev) =>
+          isNew ? [saved, ...prev] : prev.map((c) => (c.id === saved.id ? saved : c))
+        );
+        const freshLessons = await adminApiClient.fetchAdminLessons();
+        setLessons(freshLessons);
+        await refreshAuditLogsFromServer();
+        setToastMessage(
+          isNew ? `Đã tạo khóa ôn mới "${saved.title}".` : `Đã lưu cập nhật "${saved.title}".`
+        );
+      } catch (err) {
+        setToastMessage(err instanceof Error ? err.message : 'Không thể lưu khóa ôn.');
+      }
+      return;
+    }
+
     const stamped = { ...course, updatedAt: nowTimestamp() };
     const prevCourse = courses.find((c) => c.id === course.id);
-    if (isNew) {
-      setCourses((prev) => [stamped, ...prev]);
-    } else {
-      setCourses((prev) => prev.map((c) => (c.id === course.id ? stamped : c)));
-    }
+    const nextCourses = isNew
+      ? [stamped, ...courses]
+      : courses.map((c) => (c.id === course.id ? stamped : c));
+    const linkedSlugs = new Set(stamped.curriculum.map((item) => item.lessonSlug));
+    const nextLessons = lessons.map((l) => {
+      const currentLinks = l.linkedCourseIds || [];
+      const shouldInclude = linkedSlugs.has(l.slug);
+      if (shouldInclude && !currentLinks.includes(stamped.id)) {
+        return { ...l, linkedCourseIds: [...currentLinks, stamped.id] };
+      }
+      if (!shouldInclude && currentLinks.includes(stamped.id)) {
+        return { ...l, linkedCourseIds: currentLinks.filter((id) => id !== stamped.id) };
+      }
+      return l;
+    });
+    setCourses(nextCourses);
+    setLessons(nextLessons);
+    saveStoredAdminCourses(nextCourses);
+    saveStoredAdminLessons(nextLessons);
     appendAuditLog(
       isNew ? 'COURSE_CREATED' : 'COURSE_UPDATED',
       'COURSE',
@@ -293,14 +487,31 @@ export default function AdminConsoleApp({
     );
   }
 
-  function handleChangePublishStatus(courseId: string, nextStatus: CoursePublishStatus) {
+  async function handleChangePublishStatus(courseId: string, nextStatus: CoursePublishStatus) {
     const target = courses.find((c) => c.id === courseId);
     if (!target) return;
-    setCourses((prev) =>
-      prev.map((c) =>
-        c.id === courseId ? { ...c, publishStatus: nextStatus, updatedAt: nowTimestamp() } : c
-      )
+
+    if (isBackendConnected) {
+      try {
+        const updated = await adminApiClient.patchCoursePublishStatus(courseId, nextStatus);
+        setCourses((prev) => prev.map((c) => (c.id === courseId ? updated : c)));
+        await refreshAuditLogsFromServer();
+        setToastMessage(
+          `Khóa ôn "${updated.title}" đã chuyển sang ${nextStatus === 'PUBLISHED' ? 'Đã xuất bản' : nextStatus === 'DRAFT' ? 'Bản nháp' : 'Lưu trữ'}.`
+        );
+      } catch (err) {
+        setToastMessage(
+          err instanceof Error ? err.message : 'Không thể đổi trạng thái xuất bản.'
+        );
+      }
+      return;
+    }
+
+    const nextCourses = courses.map((c) =>
+      c.id === courseId ? { ...c, publishStatus: nextStatus, updatedAt: nowTimestamp() } : c
     );
+    setCourses(nextCourses);
+    saveStoredAdminCourses(nextCourses);
     appendAuditLog(
       nextStatus === 'PUBLISHED' ? 'COURSE_PUBLISHED' : 'COURSE_ARCHIVED',
       'COURSE',
@@ -310,95 +521,142 @@ export default function AdminConsoleApp({
       { publishStatus: nextStatus }
     );
     setToastMessage(
-      `Khóa ôn "${target.title}" đã chuyển sang ${nextStatus === 'PUBLISHED' ? 'Đã xuất bản' : 'Lưu trữ'}.`
+      `Khóa ôn "${target.title}" đã chuyển sang ${nextStatus === 'PUBLISHED' ? 'Đã xuất bản' : nextStatus === 'DRAFT' ? 'Bản nháp' : 'Lưu trữ'}.`
     );
   }
 
-  function handleSaveLesson(lesson: AdminLessonRecord, isNew: boolean) {
-    const stamped = { ...lesson, updatedAt: nowTimestamp() };
-    const prevLesson = lessons.find((l) => l.id === lesson.id);
-    if (isNew) {
-      setLessons((prev) => [stamped, ...prev]);
-    } else {
-      setLessons((prev) => prev.map((l) => (l.id === lesson.id ? stamped : l)));
+  async function handleReviewCompanyCourse(
+    courseId: string,
+    status: Extract<CourseReviewStatus, 'APPROVED' | 'REJECTED'>,
+    reason: string
+  ) {
+    const target = courses.find((c) => c.id === courseId);
+    if (!target) return;
+
+    if (isBackendConnected) {
+      try {
+        const updated = await adminApiClient.patchReviewCompanyCourse(courseId, status, reason);
+        setCourses((prev) => prev.map((c) => (c.id === courseId ? updated : c)));
+        await refreshAuditLogsFromServer();
+        setToastMessage(
+          `Đã ${status === 'APPROVED' ? 'phê duyệt' : 'từ chối'} khóa học doanh nghiệp "${updated.title}".`
+        );
+      } catch (err) {
+        setToastMessage(
+          err instanceof Error ? err.message : 'Không thể phê duyệt khóa học doanh nghiệp.'
+        );
+      }
+      return;
     }
+
+    const nextPublish: CoursePublishStatus =
+      status === 'APPROVED'
+        ? target.visibility === 'COMPANY_PUBLIC'
+          ? 'PUBLISHED'
+          : target.publishStatus
+        : 'DRAFT';
+    const nextCourses = courses.map((c) =>
+      c.id === courseId
+        ? {
+            ...c,
+            reviewStatus: status,
+            reviewedReason: reason,
+            publishStatus: nextPublish,
+            updatedAt: nowTimestamp(),
+          }
+        : c
+    );
+    setCourses(nextCourses);
+    saveStoredAdminCourses(nextCourses);
     appendAuditLog(
-      isNew ? 'LESSON_CREATED_CMS' : 'LESSON_MARKED_ADMIN_MANAGED',
+      status === 'APPROVED' ? 'COMPANY_COURSE_APPROVED' : 'COMPANY_COURSE_REJECTED',
+      'COURSE',
+      target.slug,
+      reason,
+      { reviewStatus: target.reviewStatus || 'PENDING_REVIEW', publishStatus: target.publishStatus },
+      { reviewStatus: status, publishStatus: nextPublish }
+    );
+    setToastMessage(
+      `Đã ${status === 'APPROVED' ? 'phê duyệt' : 'từ chối'} khóa học doanh nghiệp "${target.title}".`
+    );
+  }
+
+  async function handleSaveLesson(
+    lesson: AdminLessonRecord,
+    isNew: boolean
+  ): Promise<AdminLessonRecord | null> {
+    if (isBackendConnected) {
+      try {
+        const saved = isNew
+          ? await adminApiClient.createAdminLesson(lesson)
+          : await adminApiClient.updateAdminLesson(lesson);
+        setLessons((prev) =>
+          isNew ? [saved, ...prev] : prev.map((l) => (l.id === saved.id ? saved : l))
+        );
+        const freshCourses = await adminApiClient.fetchAdminCourses();
+        setCourses(freshCourses);
+        await refreshAuditLogsFromServer();
+        setToastMessage(
+          `Đã lưu bài học "${saved.title}" và cập nhật ${saved.linkedCourseIds?.length || 0} khóa ôn.`
+        );
+        return saved;
+      } catch (err) {
+        setToastMessage(err instanceof Error ? err.message : 'Không thể lưu bài học.');
+        return null;
+      }
+    }
+
+    const stamped: AdminLessonRecord = {
+      ...lesson,
+      contentSource: 'ADMIN_MANAGED',
+      linkedCourseIds: lesson.linkedCourseIds || [],
+      updatedAt: nowTimestamp(),
+    };
+    const prevLesson = lessons.find((l) => l.id === lesson.id);
+    const nextLessons = isNew
+      ? [stamped, ...lessons]
+      : lessons.map((l) => (l.id === lesson.id ? stamped : l));
+    const nextCourses = syncLessonCourseLinks(courses, stamped, prevLesson?.slug);
+    setLessons(nextLessons);
+    setCourses(nextCourses);
+    saveStoredAdminLessons(nextLessons);
+    saveStoredAdminCourses(nextCourses);
+    appendAuditLog(
+      isNew ? 'LESSON_CREATED_CMS' : 'LESSON_UPDATED_CMS',
       'LESSON',
-      lesson.slug,
-      'Lưu nội dung bài học trên Web CMS (khóa ghi đè từ KB Sync).',
+      stamped.slug,
+      'Lưu nội dung bài học và liên kết khóa ôn (chế độ cục bộ).',
       prevLesson
         ? {
-            contentSource: prevLesson.contentSource,
             exercises: prevLesson.exercises.length,
             quizzes: prevLesson.quizzes.length,
+            linkedCourses: prevLesson.linkedCourseIds?.length || 0,
           }
         : {},
       {
-        contentSource: 'ADMIN_MANAGED',
         exercises: stamped.exercises.length,
         quizzes: stamped.quizzes.length,
+        linkedCourses: stamped.linkedCourseIds?.length || 0,
       }
     );
-    setToastMessage(`Đã lưu bài học "${lesson.title}".`);
-  }
-
-  function handleResetLessonFromKb(lessonId: string) {
-    const target = lessons.find((l) => l.id === lessonId);
-    if (!target || !target.originalKbMarkdown) return;
-    setLessons((prev) =>
-      prev.map((l) =>
-        l.id === lessonId
-          ? {
-              ...l,
-              contentSource: 'KB_SYNC',
-              markdownContent: l.originalKbMarkdown,
-              updatedAt: nowTimestamp(),
-            }
-          : l
-      )
-    );
-    appendAuditLog(
-      'LESSON_RESET_TO_KB_SYNC',
-      'LESSON',
-      target.slug,
-      'Khôi phục nội dung Markdown về bản gốc knowledge-base/ và mở lại KB Sync.',
-      { contentSource: target.contentSource },
-      { contentSource: 'KB_SYNC' }
-    );
-    setToastMessage(`Đã khôi phục bài học "${target.title}" về nguyên bản.`);
-  }
-
-  function handleSimulateKbSync() {
-    let updatedCount = 0;
-    let skippedCount = 0;
-    setLessons((prev) =>
-      prev.map((l) => {
-        if (l.contentSource === 'ADMIN_MANAGED') {
-          skippedCount += 1;
-          return l;
-        }
-        updatedCount += 1;
-        return { ...l, updatedAt: nowTimestamp() };
-      })
-    );
-    appendAuditLog(
-      'KNOWLEDGE_BASE_SYNC_EXECUTED',
-      'KNOWLEDGE_SYNC',
-      'knowledge-base/**/*.md',
-      `Đồng bộ KB: cập nhật ${updatedCount} bài KB_SYNC, bỏ qua ${skippedCount} bài ADMIN_MANAGED.`,
-      {},
-      { updatedCount, skippedCount }
-    );
     setToastMessage(
-      `Đồng bộ hoàn tất: cập nhật ${updatedCount} bài từ KB, giữ nguyên ${skippedCount} bài đã chỉnh sửa.`
+      `Đã lưu bài học "${stamped.title}" vào bộ nhớ cục bộ (${stamped.linkedCourseIds?.length || 0} khóa ôn).`
     );
-    return { updatedCount, skippedCount };
+    return stamped;
   }
 
+  const systemCoursesCount = courses.filter(
+    (c) => c.category !== 'COMPANY' && c.visibility === 'CORE'
+  ).length;
+  const pendingPublicCompanyCoursesCount = courses.filter(
+    (c) =>
+      c.visibility === 'COMPANY_PUBLIC' &&
+      (c.reviewStatus || 'APPROVED') === 'PENDING_REVIEW'
+  ).length;
   const pendingReviewCount =
     companies.filter((c) => c.verificationStatus === 'PENDING').length +
-    hiringProfiles.filter((hp) => hp.approvalStatus === 'PENDING_REVIEW').length;
+    hiringProfiles.filter((hp) => hp.approvalStatus === 'PENDING_REVIEW').length +
+    pendingPublicCompanyCoursesCount;
 
   return (
     <AdminShell
@@ -409,10 +667,11 @@ export default function AdminConsoleApp({
       onToggleTheme={onToggleTheme}
       onSwitchToLearnerMode={onSwitchToLearnerMode}
       onLogout={onLogout}
+      storageModeLabel={isBackendConnected ? 'Đồng bộ Backend DB' : 'Lưu cục bộ Demo'}
       counts={{
         users: users.length,
         pendingCompaniesAndProfiles: pendingReviewCount,
-        courses: courses.length,
+        courses: systemCoursesCount,
         lessons: lessons.length,
         auditLogs: auditLogs.length,
       }}
@@ -445,8 +704,11 @@ export default function AdminConsoleApp({
         <CompaniesPage
           companies={companies}
           hiringProfiles={hiringProfiles}
+          courses={courses}
+          lessons={lessons}
           onVerifyCompany={handleVerifyCompany}
           onReviewHiringProfile={handleReviewHiringProfile}
+          onReviewCompanyCourse={handleReviewCompanyCourse}
         />
       )}
 
@@ -454,6 +716,8 @@ export default function AdminConsoleApp({
         <CoursesPage
           courses={courses}
           lessons={lessons}
+          pendingCompanyCoursesCount={pendingPublicCompanyCoursesCount}
+          onOpenCompanyCourseReview={() => setActiveSection('companies')}
           onSaveCourse={handleSaveCourse}
           onChangePublishStatus={handleChangePublishStatus}
         />
@@ -462,19 +726,12 @@ export default function AdminConsoleApp({
       {activeSection === 'studio' && (
         <ContentStudioPage
           lessons={lessons}
+          courses={courses}
           onSaveLesson={handleSaveLesson}
-          onResetLessonFromKb={handleResetLessonFromKb}
         />
       )}
 
-      {activeSection === 'audit' && (
-        <AuditLogsPage
-          logs={auditLogs}
-          kbSyncCount={lessons.filter((l) => l.contentSource === 'KB_SYNC').length}
-          adminManagedCount={lessons.filter((l) => l.contentSource === 'ADMIN_MANAGED').length}
-          onSimulateKbSync={handleSimulateKbSync}
-        />
-      )}
+      {activeSection === 'audit' && <AuditLogsPage logs={auditLogs} />}
 
       {activeSection === 'forum' && (
         <CommunityForumView

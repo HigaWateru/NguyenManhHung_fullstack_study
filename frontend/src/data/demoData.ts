@@ -97,6 +97,9 @@ export interface StudyCourse {
   level: string;
   estimatedHours: number;
   coverImage?: string;
+  publishStatus?: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
+  reviewStatus?: 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED';
+  reviewedReason?: string;
   outcomes: string[];
   linkedQuestionBankId: string;
   lessons: StudyCourseLessonItem[];
@@ -363,6 +366,8 @@ export const STUDY_COURSES: StudyCourse[] = [
     targetCompany: null,
     level: 'Fresher',
     estimatedHours: 8,
+    publishStatus: 'PUBLISHED',
+    reviewStatus: 'APPROVED',
     linkedQuestionBankId: 'bank-community-jpa',
     outcomes: [
       'Nắm chắc Heap/Stack, Collections và xử lý ngoại lệ chuẩn Java 21.',
@@ -405,6 +410,8 @@ export const STUDY_COURSES: StudyCourse[] = [
     targetCompany: null,
     level: 'Junior',
     estimatedHours: 11,
+    publishStatus: 'PUBLISHED',
+    reviewStatus: 'APPROVED',
     linkedQuestionBankId: 'bank-vietfin-java',
     outcomes: [
       'Khắc phục triệt để N+1 Select với FetchType.LAZY, @BatchSize và LEFT JOIN FETCH.',
@@ -457,6 +464,8 @@ export const STUDY_COURSES: StudyCourse[] = [
     targetCompany: null,
     level: 'Middle',
     estimatedHours: 14,
+    publishStatus: 'PUBLISHED',
+    reviewStatus: 'APPROVED',
     linkedQuestionBankId: 'bank-vietfin-java',
     outcomes: [
       'Thiết kế giao tiếp liên dịch vụ qua OpenFeign kết hợp FallbackFactory chống lỗi dây chuyền.',
@@ -571,6 +580,8 @@ export const STUDY_COURSES: StudyCourse[] = [
     targetCompany: null,
     level: 'Middle',
     estimatedHours: 11,
+    publishStatus: 'PUBLISHED',
+    reviewStatus: 'APPROVED',
     linkedQuestionBankId: 'bank-cloudscale-react',
     outcomes: [
       'Phân tích chính xác thứ tự chạy Call Stack, Microtask Queue và Macrotask trong JavaScript.',
@@ -687,7 +698,7 @@ export const STUDY_COURSES: StudyCourse[] = [
     slug: 'role-fullstack-architect',
     category: 'ROLE',
     visibility: 'CORE',
-    title: 'Ôn tập Fullstack Engineer & System Design',
+    title: 'Ôn tập Fullstack Engineer & System Design (Middle)',
     summary:
       'Tổng hợp kiến thức thiết kế hệ thống End-to-End từ React Fiber, API Gateway JWKS, Microservices Resilience đến Docker & CI/CD.',
     targetRole: 'Fullstack Engineer',
@@ -695,6 +706,8 @@ export const STUDY_COURSES: StudyCourse[] = [
     targetCompany: null,
     level: 'Middle',
     estimatedHours: 18,
+    publishStatus: 'PUBLISHED',
+    reviewStatus: 'APPROVED',
     linkedQuestionBankId: 'bank-private-fintech',
     outcomes: [
       'Kết nối mạch lạc kiến trúc Frontend SPA với API Gateway JWT RS256 và Eureka Discovery.',
@@ -747,6 +760,8 @@ export const STUDY_COURSES: StudyCourse[] = [
     targetCompany: null,
     level: 'Senior',
     estimatedHours: 16,
+    publishStatus: 'PUBLISHED',
+    reviewStatus: 'APPROVED',
     linkedQuestionBankId: 'bank-private-fintech',
     outcomes: [
       'Thiết kế Transactional Outbox + Idempotent Consumer đảm bảo At-least-once delivery trên Kafka.',
@@ -799,6 +814,8 @@ export const STUDY_COURSES: StudyCourse[] = [
     targetCompany: null,
     level: 'Fresher',
     estimatedHours: 8,
+    publishStatus: 'PUBLISHED',
+    reviewStatus: 'APPROVED',
     linkedQuestionBankId: 'bank-cloudscale-react',
     outcomes: [
       'Phân biệt Stack, Heap, Closure và cơ chế bất đồng bộ Promise/async-await.',
@@ -841,6 +858,8 @@ export const STUDY_COURSES: StudyCourse[] = [
     targetCompany: null,
     level: 'Junior',
     estimatedHours: 10,
+    publishStatus: 'PUBLISHED',
+    reviewStatus: 'APPROVED',
     linkedQuestionBankId: 'bank-cloudscale-react',
     outcomes: [
       'Thiết kế BaseRepository<T> và API client với TypeScript Generics, Partial/Omit/Record.',
@@ -883,6 +902,8 @@ export const STUDY_COURSES: StudyCourse[] = [
     targetCompany: null,
     level: 'Senior',
     estimatedHours: 13,
+    publishStatus: 'PUBLISHED',
+    reviewStatus: 'APPROVED',
     linkedQuestionBankId: 'bank-cloudscale-react',
     outcomes: [
       'Thiết kế kiến trúc state phân tách rõ server cache, in-memory auth và UI local state.',
@@ -925,6 +946,8 @@ export const STUDY_COURSES: StudyCourse[] = [
     targetCompany: null,
     level: 'Fresher',
     estimatedHours: 10,
+    publishStatus: 'PUBLISHED',
+    reviewStatus: 'APPROVED',
     linkedQuestionBankId: 'bank-community-jpa',
     outcomes: [
       'Hiểu trọn vẹn vòng đời HTTP Request từ trình duyệt tới Spring Controller và PostgreSQL.',
@@ -967,6 +990,8 @@ export const STUDY_COURSES: StudyCourse[] = [
     targetCompany: null,
     level: 'Junior',
     estimatedHours: 13,
+    publishStatus: 'PUBLISHED',
+    reviewStatus: 'APPROVED',
     linkedQuestionBankId: 'bank-vietfin-java',
     outcomes: [
       'Thiết kế luồng xác thực JWT In-memory + HttpOnly Refresh Cookie an toàn trước XSS/CSRF.',
@@ -1009,6 +1034,8 @@ export const STUDY_COURSES: StudyCourse[] = [
     targetCompany: null,
     level: 'Senior',
     estimatedHours: 20,
+    publishStatus: 'PUBLISHED',
+    reviewStatus: 'APPROVED',
     linkedQuestionBankId: 'bank-private-fintech',
     outcomes: [
       'Hoạch định ranh giới bounded-context, Event-Driven Kafka và Saga/CQRS cho hệ thống lớn.',
@@ -1061,6 +1088,8 @@ export const STUDY_COURSES: StudyCourse[] = [
     targetCompany: null,
     level: 'Junior -> Senior',
     estimatedHours: 12,
+    publishStatus: 'PUBLISHED',
+    reviewStatus: 'APPROVED',
     linkedQuestionBankId: 'bank-community-jpa',
     outcomes: [
       'Giải thích rành mạch cách Spring IoC Proxy xử lý @Transactional, @Async và @RefreshScope.',
@@ -1130,6 +1159,8 @@ export const STUDY_COURSES: StudyCourse[] = [
     targetCompany: null,
     level: 'Fresher -> Middle',
     estimatedHours: 9,
+    publishStatus: 'PUBLISHED',
+    reviewStatus: 'APPROVED',
     linkedQuestionBankId: 'bank-cloudscale-react',
     outcomes: [
       'Sử dụng thành thạo Generics, Discriminated Unions và Type Guards trong TypeScript 5.',
@@ -1172,6 +1203,8 @@ export const STUDY_COURSES: StudyCourse[] = [
     targetCompany: null,
     level: 'Middle -> Senior',
     estimatedHours: 8,
+    publishStatus: 'PUBLISHED',
+    reviewStatus: 'APPROVED',
     linkedQuestionBankId: 'bank-community-sql',
     outcomes: [
       'Đọc hiểu chi phí Seq Scan vs Index Only Scan trên EXPLAIN ANALYZE.',
@@ -1226,8 +1259,10 @@ export const STUDY_COURSES: StudyCourse[] = [
     targetRole: null,
     primaryLanguage: 'Docker & CI/CD',
     targetCompany: null,
-    level: 'Intermediate -> Advanced',
+    level: 'Junior -> Senior',
     estimatedHours: 9,
+    publishStatus: 'PUBLISHED',
+    reviewStatus: 'APPROVED',
     linkedQuestionBankId: 'bank-community-devops',
     outcomes: [
       'Giảm kích thước Docker Image Spring Boot từ ~750MB xuống ~180MB bằng Multi-stage Build.',
@@ -1323,6 +1358,9 @@ export const STUDY_COURSES: StudyCourse[] = [
     targetCompany: 'VietFin Tech',
     level: 'Middle',
     estimatedHours: 10,
+    publishStatus: 'PUBLISHED',
+    reviewStatus: 'APPROVED',
+    reviewedReason: 'Nội dung phù hợp và đã xác minh doanh nghiệp.',
     linkedQuestionBankId: 'bank-vietfin-java',
     outcomes: [
       'Hoàn thiện ProgressServiceClient kèm FallbackFactory đạt 100% test Judge0 của VietFin.',
@@ -1365,6 +1403,9 @@ export const STUDY_COURSES: StudyCourse[] = [
     targetCompany: 'CloudScale Labs',
     level: 'Junior -> Middle',
     estimatedHours: 8,
+    publishStatus: 'PUBLISHED',
+    reviewStatus: 'APPROVED',
+    reviewedReason: 'Nội dung phù hợp và đã xác minh doanh nghiệp.',
     linkedQuestionBankId: 'bank-cloudscale-react',
     outcomes: [
       'Cài đặt đúng useFetch<T> không bị request cũ ghi đè state mới khi đổi tab nhanh.',
@@ -1374,23 +1415,23 @@ export const STUDY_COURSES: StudyCourse[] = [
     lessons: [
       {
         id: 'cc-1',
-        chapterTitle: 'Chặng 1: Live Coding Chống Race Condition',
-        title: 'Thiết kế useFetch<T> với AbortController & RAM Cache',
-        lessonSlug: 'react-core',
+        chapterTitle: 'Chặng 1: TypeScript Strict & Utility Types',
+        title: 'TypeScript Strict, Generics & Utility Types',
+        lessonSlug: 'javascript-typescript',
         durationMinutes: 35,
         languageLabel: 'TypeScript',
         judge0LanguageId: 94,
-        summary: 'Thực hành chính bài toán kiểm tra của CloudScale Labs trước khi bấm thi thử.',
+        summary: 'Thực hành TypeScript Strict và Generics trước khi làm thử thách CloudScale Labs.',
       },
       {
         id: 'cc-2',
-        chapterTitle: 'Chặng 2: Kiến trúc Fiber & Performance',
-        title: 'Tối ưu Render Tree với React.memo & useTransition',
+        chapterTitle: 'Chặng 2: Live Coding useFetch & AbortController',
+        title: 'Thiết kế useFetch<T> với AbortController & RAM Cache',
         lessonSlug: 'react-core',
         durationMinutes: 30,
         languageLabel: 'TypeScript',
         judge0LanguageId: 94,
-        summary: 'Giải thích cơ chế ưu tiên tác vụ cập nhật giao diện trong Fiber.',
+        summary: 'Thực hành chính bài toán kiểm tra của CloudScale Labs trước khi bấm thi thử.',
       },
     ],
   },
@@ -1407,6 +1448,8 @@ export const STUDY_COURSES: StudyCourse[] = [
     targetCompany: 'NovaCommerce',
     level: 'Fresher -> Junior',
     estimatedHours: 8,
+    publishStatus: 'DRAFT',
+    reviewStatus: 'PENDING_REVIEW',
     linkedQuestionBankId: 'bank-community-jpa',
     outcomes: [
       'Xử lý trừ tồn kho an toàn không âm bằng Transaction SQL.',
@@ -1448,6 +1491,8 @@ export const STUDY_COURSES: StudyCourse[] = [
     targetCompany: 'ApexPay Securities',
     level: 'Senior',
     estimatedHours: 14,
+    publishStatus: 'PUBLISHED',
+    reviewStatus: 'APPROVED',
     linkedQuestionBankId: 'bank-private-fintech',
     outcomes: [
       'Thiết kế tầng thanh toán IdempotentLedgerService chống trừ tiền hai lần khi timeout.',

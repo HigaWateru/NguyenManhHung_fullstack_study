@@ -5,15 +5,28 @@ import type {
   CourseCategory,
   CourseCurriculumItem,
   CoursePublishStatus,
-  CourseVisibility,
-  TargetLevel,
 } from '../types/admin';
+
+const COURSE_LEVEL_OPTIONS = [
+  'Fresher',
+  'Junior',
+  'Middle',
+  'Senior',
+  'Fresher -> Junior',
+  'Fresher -> Middle',
+  'Junior -> Middle',
+  'Junior -> Senior',
+  'Middle -> Senior',
+  'All Levels',
+];
 
 interface CoursesPageProps {
   courses: AdminCourseRecord[];
   lessons: AdminLessonRecord[];
-  onSaveCourse: (course: AdminCourseRecord, isNew: boolean) => void;
-  onChangePublishStatus: (courseId: string, nextStatus: CoursePublishStatus) => void;
+  pendingCompanyCoursesCount?: number;
+  onOpenCompanyCourseReview?: () => void;
+  onSaveCourse: (course: AdminCourseRecord, isNew: boolean) => Promise<void> | void;
+  onChangePublishStatus: (courseId: string, nextStatus: CoursePublishStatus) => Promise<void> | void;
 }
 
 const PUBLISH_LABELS: Record<CoursePublishStatus, string> = {
@@ -28,26 +41,25 @@ const CATEGORY_LABELS: Record<CourseCategory, string> = {
   COMPANY: 'Doanh nghiệp',
 };
 
-const VISIBILITY_LABELS: Record<CourseVisibility, string> = {
-  CORE: 'Cốt lõi',
-  COMPANY_PUBLIC: 'Công khai',
-  COMPANY_PRIVATE: 'Nội bộ',
-};
+function isSystemCourse(course: AdminCourseRecord): boolean {
+  return course.category !== 'COMPANY' && course.visibility === 'CORE';
+}
 
 function createEmptyCourse(): AdminCourseRecord {
   const id = `course-custom-${Date.now()}`;
   return {
     id,
-    slug: 'khoa-on-moi',
-    title: 'Khóa ôn tập mới',
+    slug: `khoa-on-moi-${Date.now().toString().slice(-4)}`,
+    title: 'Khóa ôn tập hệ thống mới',
     summary: 'Mô tả mục tiêu kiến thức và kỹ năng đầu ra của khóa ôn.',
     category: 'ROLE',
     visibility: 'CORE',
-    targetRole: 'Backend',
-    primaryLanguage: 'Java',
+    targetRole: 'Backend Engineer',
+    primaryLanguage: 'Java 21',
     level: 'Junior',
     estimatedHours: 12,
     publishStatus: 'DRAFT',
+    reviewStatus: 'APPROVED',
     outcomes: ['Nắm vững kiến thức nền tảng và hoàn thành bài Lab Web IDE'],
     curriculum: [],
     updatedAt: 'Vừa tạo',
@@ -57,31 +69,36 @@ function createEmptyCourse(): AdminCourseRecord {
 export function CoursesPage({
   courses,
   lessons,
+  pendingCompanyCoursesCount = 0,
+  onOpenCompanyCourseReview,
   onSaveCourse,
   onChangePublishStatus,
 }: CoursesPageProps) {
   const [search, setSearch] = useState<string>('');
   const [publishFilter, setPublishFilter] = useState<'ALL' | CoursePublishStatus>('ALL');
-  const [categoryFilter, setCategoryFilter] = useState<'ALL' | CourseCategory>('ALL');
+  const [categoryFilter, setCategoryFilter] = useState<'ALL' | 'ROLE' | 'LANGUAGE'>('ALL');
 
   const [editingCourse, setEditingCourse] = useState<AdminCourseRecord | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState<boolean>(false);
   const [newOutcomeText, setNewOutcomeText] = useState<string>('');
   const [lessonToAddId, setLessonToAddId] = useState<string>(lessons[0]?.id || '');
 
-  const filteredCourses = useMemo(() => {
+  const systemCourses = useMemo(() => courses.filter(isSystemCourse), [courses]);
+
+  const filteredSystemCourses = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return courses.filter((c) => {
+    return systemCourses.filter((c) => {
       if (publishFilter !== 'ALL' && c.publishStatus !== publishFilter) return false;
       if (categoryFilter !== 'ALL' && c.category !== categoryFilter) return false;
       if (!q) return true;
       return (
         c.title.toLowerCase().includes(q) ||
         c.slug.toLowerCase().includes(q) ||
-        (c.targetCompany || '').toLowerCase().includes(q)
+        (c.targetRole || '').toLowerCase().includes(q) ||
+        (c.primaryLanguage || '').toLowerCase().includes(q)
       );
     });
-  }, [courses, search, publishFilter, categoryFilter]);
+  }, [systemCourses, search, publishFilter, categoryFilter]);
 
   function startCreate() {
     setEditingCourse(createEmptyCourse());
@@ -90,8 +107,10 @@ export function CoursesPage({
   }
 
   function startEdit(course: AdminCourseRecord) {
+    if (!isSystemCourse(course)) return;
     setEditingCourse({
       ...course,
+      visibility: 'CORE',
       outcomes: [...course.outcomes],
       curriculum: course.curriculum.map((item) => ({ ...item })),
     });
@@ -145,18 +164,42 @@ export function CoursesPage({
   function handleSubmitCourse(e: React.FormEvent) {
     e.preventDefault();
     if (!editingCourse) return;
-    onSaveCourse(editingCourse, isCreatingNew);
+    void onSaveCourse(
+      {
+        ...editingCourse,
+        visibility: 'CORE',
+        category: editingCourse.category === 'LANGUAGE' ? 'LANGUAGE' : 'ROLE',
+        reviewStatus: 'APPROVED',
+      },
+      isCreatingNew
+    );
     setEditingCourse(null);
     setIsCreatingNew(false);
   }
 
   return (
     <div className="admin-section-stack">
+      {pendingCompanyCoursesCount > 0 && onOpenCompanyCourseReview && (
+        <div className="inline-alert is-info shortcut-alert-row">
+          <span>
+            Hiện có <strong>{pendingCompanyCoursesCount}</strong> khóa học công khai của doanh
+            nghiệp đang chờ kiểm duyệt tại mục <strong>Kiểm duyệt Doanh nghiệp</strong>.
+          </span>
+          <button
+            type="button"
+            className="btn-secondary-sm"
+            onClick={onOpenCompanyCourseReview}
+          >
+            Mở hàng đợi duyệt
+          </button>
+        </div>
+      )}
+
       <div className="toolbar-row">
         <input
           type="search"
           className="toolbar-search"
-          placeholder="Tìm khóa ôn theo tiêu đề, slug hoặc công ty..."
+          placeholder="Tìm khóa hệ thống theo tiêu đề, slug, vị trí hoặc ngôn ngữ..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -174,16 +217,15 @@ export function CoursesPage({
         <select
           className="toolbar-select"
           value={categoryFilter}
-          onChange={(e) => setCategoryFilter(e.target.value as 'ALL' | CourseCategory)}
+          onChange={(e) => setCategoryFilter(e.target.value as 'ALL' | 'ROLE' | 'LANGUAGE')}
           aria-label="Lọc theo phân loại"
         >
           <option value="ALL">Mọi phân loại</option>
           <option value="ROLE">Theo Vị trí</option>
           <option value="LANGUAGE">Theo Ngôn ngữ</option>
-          <option value="COMPANY">Từ Doanh nghiệp</option>
         </select>
         <button type="button" className="btn-primary-sm" onClick={startCreate}>
-          + Tạo khóa ôn mới
+          + Tạo khóa hệ thống
         </button>
       </div>
 
@@ -193,8 +235,8 @@ export function CoursesPage({
             <table className="admin-table">
               <thead>
                 <tr>
-                  <th>Khóa ôn tập</th>
-                  <th>Phân loại & Hiển thị</th>
+                  <th>Khóa ôn hệ thống</th>
+                  <th>Phân loại</th>
                   <th>Cấp độ</th>
                   <th>Giáo trình</th>
                   <th>Trạng thái</th>
@@ -202,20 +244,16 @@ export function CoursesPage({
                 </tr>
               </thead>
               <tbody>
-                {filteredCourses.map((course) => (
+                {filteredSystemCourses.map((course) => (
                   <tr key={course.id}>
                     <td>
                       <div className="cell-primary">{course.title}</div>
                       <div className="cell-secondary mono-text">{course.slug}</div>
                     </td>
                     <td>
-                      <div className="cell-primary">
-                        {CATEGORY_LABELS[course.category]} · {VISIBILITY_LABELS[course.visibility]}
-                      </div>
+                      <div className="cell-primary">{CATEGORY_LABELS[course.category]}</div>
                       <div className="cell-secondary">
-                        {course.targetCompany
-                          ? `Công ty: ${course.targetCompany}`
-                          : `${course.targetRole || 'Chung'} · ${course.primaryLanguage || 'Đa ngôn ngữ'}`}
+                        {`${course.targetRole || 'Chung'} · ${course.primaryLanguage || 'Đa ngôn ngữ'}`}
                       </div>
                     </td>
                     <td>
@@ -249,7 +287,7 @@ export function CoursesPage({
                           <button
                             type="button"
                             className="btn-primary-sm"
-                            onClick={() => onChangePublishStatus(course.id, 'PUBLISHED')}
+                            onClick={() => void onChangePublishStatus(course.id, 'PUBLISHED')}
                           >
                             Xuất bản
                           </button>
@@ -257,7 +295,7 @@ export function CoursesPage({
                           <button
                             type="button"
                             className="btn-ghost-sm"
-                            onClick={() => onChangePublishStatus(course.id, 'ARCHIVED')}
+                            onClick={() => void onChangePublishStatus(course.id, 'ARCHIVED')}
                           >
                             Lưu trữ
                           </button>
@@ -276,7 +314,7 @@ export function CoursesPage({
             <div className="panel-header">
               <div>
                 <h2 className="panel-title">
-                  {isCreatingNew ? 'Tạo khóa ôn mới' : 'Chỉnh sửa Khóa ôn & Giáo trình'}
+                  {isCreatingNew ? 'Tạo khóa hệ thống mới' : 'Chỉnh sửa Khóa hệ thống & Giáo trình'}
                 </h2>
                 <p className="panel-subtitle mono-text">{editingCourse.slug}</p>
               </div>
@@ -339,23 +377,22 @@ export function CoursesPage({
 
               <div className="two-col-fields">
                 <div className="field-group">
-                  <label className="field-label" htmlFor="course-visibility">
-                    Phạm vi hiển thị
+                  <label className="field-label" htmlFor="course-category">
+                    Nhóm danh mục
                   </label>
                   <select
-                    id="course-visibility"
+                    id="course-category"
                     className="field-input"
-                    value={editingCourse.visibility}
+                    value={editingCourse.category === 'LANGUAGE' ? 'LANGUAGE' : 'ROLE'}
                     onChange={(e) =>
                       setEditingCourse({
                         ...editingCourse,
-                        visibility: e.target.value as CourseVisibility,
+                        category: e.target.value as 'ROLE' | 'LANGUAGE',
                       })
                     }
                   >
-                    <option value="CORE">Khóa hệ thống chính</option>
-                    <option value="COMPANY_PUBLIC">Doanh nghiệp công khai</option>
-                    <option value="COMPANY_PRIVATE">Nội bộ (ẩn khỏi Người học)</option>
+                    <option value="ROLE">Theo Vị trí</option>
+                    <option value="LANGUAGE">Theo Ngôn ngữ</option>
                   </select>
                 </div>
 
@@ -370,156 +407,96 @@ export function CoursesPage({
                     onChange={(e) =>
                       setEditingCourse({
                         ...editingCourse,
-                        level: e.target.value as TargetLevel,
+                        level: e.target.value,
                       })
                     }
                   >
-                    <option value="Fresher">Fresher</option>
-                    <option value="Junior">Junior</option>
-                    <option value="Middle">Middle</option>
-                    <option value="Senior">Senior</option>
+                    {COURSE_LEVEL_OPTIONS.map((lvl) => (
+                      <option key={lvl} value={lvl}>
+                        {lvl}
+                      </option>
+                    ))}
+                    {!COURSE_LEVEL_OPTIONS.includes(editingCourse.level) && (
+                      <option value={editingCourse.level}>{editingCourse.level}</option>
+                    )}
                   </select>
                 </div>
               </div>
 
               <div className="two-col-fields">
                 <div className="field-group">
-                  <label className="field-label" htmlFor="course-category">
-                    Nhóm danh mục
+                  <label className="field-label" htmlFor="course-role">
+                    Vị trí mục tiêu
                   </label>
-                  <select
-                    id="course-category"
+                  <input
+                    id="course-role"
                     className="field-input"
-                    value={editingCourse.category}
+                    value={editingCourse.targetRole || ''}
                     onChange={(e) =>
-                      setEditingCourse({
-                        ...editingCourse,
-                        category: e.target.value as CourseCategory,
-                      })
+                      setEditingCourse({ ...editingCourse, targetRole: e.target.value })
                     }
-                  >
-                    <option value="ROLE">Theo Vị trí</option>
-                    <option value="LANGUAGE">Theo Ngôn ngữ</option>
-                    <option value="COMPANY">Doanh nghiệp</option>
-                  </select>
+                    placeholder="Backend Engineer"
+                  />
                 </div>
 
                 <div className="field-group">
-                  <label className="field-label" htmlFor="course-publish-status">
-                    Trạng thái xuất bản
+                  <label className="field-label" htmlFor="course-lang">
+                    Ngôn ngữ chính
                   </label>
-                  <select
-                    id="course-publish-status"
+                  <input
+                    id="course-lang"
                     className="field-input"
-                    value={editingCourse.publishStatus}
+                    value={editingCourse.primaryLanguage || ''}
                     onChange={(e) =>
-                      setEditingCourse({
-                        ...editingCourse,
-                        publishStatus: e.target.value as CoursePublishStatus,
-                      })
+                      setEditingCourse({ ...editingCourse, primaryLanguage: e.target.value })
                     }
-                  >
-                    <option value="DRAFT">Bản nháp</option>
-                    <option value="PUBLISHED">Đã xuất bản</option>
-                    <option value="ARCHIVED">Lưu trữ</option>
-                  </select>
+                    placeholder="Java 21"
+                  />
                 </div>
+              </div>
+
+              <div className="field-group">
+                <label className="field-label" htmlFor="course-publish-status">
+                  Trạng thái xuất bản
+                </label>
+                <select
+                  id="course-publish-status"
+                  className="field-input"
+                  value={editingCourse.publishStatus}
+                  onChange={(e) =>
+                    setEditingCourse({
+                      ...editingCourse,
+                      publishStatus: e.target.value as CoursePublishStatus,
+                    })
+                  }
+                >
+                  <option value="DRAFT">Bản nháp</option>
+                  <option value="PUBLISHED">Đã xuất bản</option>
+                  <option value="ARCHIVED">Lưu trữ</option>
+                </select>
               </div>
 
               <div className="field-group">
                 <label className="field-label" htmlFor="course-summary">
-                  Tóm tắt khóa ôn
+                  Mô tả ngắn
                 </label>
                 <textarea
                   id="course-summary"
-                  rows={2}
                   className="field-textarea"
+                  rows={3}
                   value={editingCourse.summary}
-                  onChange={(e) => setEditingCourse({ ...editingCourse, summary: e.target.value })}
+                  onChange={(e) =>
+                    setEditingCourse({ ...editingCourse, summary: e.target.value })
+                  }
                 />
               </div>
 
               <div className="field-group">
-                <div className="field-label">Sắp xếp Giáo trình</div>
-                <div className="curriculum-list">
-                  {editingCourse.curriculum.map((unit, idx) => (
-                    <div key={unit.lessonId} className="curriculum-item-row">
-                      <div className="curriculum-order">{unit.sortOrder}</div>
-                      <div className="curriculum-info">
-                        <input
-                          type="text"
-                          className="field-input-compact"
-                          value={unit.chapterTitle}
-                          onChange={(e) => {
-                            const updated = editingCourse.curriculum.map((c, cIdx) =>
-                              cIdx === idx ? { ...c, chapterTitle: e.target.value } : c
-                            );
-                            setEditingCourse({ ...editingCourse, curriculum: updated });
-                          }}
-                        />
-                        <div className="cell-secondary">{unit.lessonTitle}</div>
-                      </div>
-                      <div className="curriculum-btns">
-                        <button
-                          type="button"
-                          className="btn-ghost-sm"
-                          disabled={idx === 0}
-                          onClick={() => handleMoveUnit(idx, -1)}
-                        >
-                          Lên
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-ghost-sm"
-                          disabled={idx === editingCourse.curriculum.length - 1}
-                          onClick={() => handleMoveUnit(idx, 1)}
-                        >
-                          Xuống
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-danger-sm"
-                          onClick={() => handleRemoveUnit(unit.lessonId)}
-                        >
-                          Gỡ
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                  {editingCourse.curriculum.length === 0 && (
-                    <div className="cell-secondary">Chưa có bài học nào trong giáo trình.</div>
-                  )}
-                </div>
-
-                <div className="inline-add-row">
-                  <select
-                    className="field-input"
-                    value={lessonToAddId}
-                    onChange={(e) => setLessonToAddId(e.target.value)}
-                    aria-label="Chọn bài học thêm vào giáo trình"
-                  >
-                    {lessons.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.title} ({l.slug})
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    className="btn-secondary-sm"
-                    onClick={handleAddUnitToCourse}
-                  >
-                    + Gắn bài
-                  </button>
-                </div>
-              </div>
-
-              <div className="field-group">
-                <div className="field-label">Kết quả đầu ra (Outcomes)</div>
-                <div className="outcomes-list">
-                  {editingCourse.outcomes.map((out, idx) => (
-                    <div key={idx} className="outcome-row">
-                      <span>{out}</span>
+                <div className="field-label">Mục tiêu đầu ra ({editingCourse.outcomes.length})</div>
+                <div className="outcome-list">
+                  {editingCourse.outcomes.map((item, idx) => (
+                    <div key={`${item}-${idx}`} className="outcome-row">
+                      <span>{item}</span>
                       <button
                         type="button"
                         className="btn-ghost-sm"
@@ -537,20 +514,20 @@ export function CoursesPage({
                 </div>
                 <div className="inline-add-row">
                   <input
-                    type="text"
                     className="field-input"
+                    placeholder="Thêm mục tiêu đầu ra..."
                     value={newOutcomeText}
                     onChange={(e) => setNewOutcomeText(e.target.value)}
-                    placeholder="Thêm mục tiêu đầu ra mới..."
                   />
                   <button
                     type="button"
                     className="btn-secondary-sm"
                     onClick={() => {
-                      if (!newOutcomeText.trim()) return;
+                      const trimmed = newOutcomeText.trim();
+                      if (!trimmed) return;
                       setEditingCourse({
                         ...editingCourse,
-                        outcomes: [...editingCourse.outcomes, newOutcomeText.trim()],
+                        outcomes: [...editingCourse.outcomes, trimmed],
                       });
                       setNewOutcomeText('');
                     }}
@@ -560,9 +537,75 @@ export function CoursesPage({
                 </div>
               </div>
 
+              <div className="field-group">
+                <div className="field-label">
+                  Giáo trình & Thứ tự bài ôn ({editingCourse.curriculum.length})
+                </div>
+                <div className="curriculum-builder">
+                  {editingCourse.curriculum.map((unit, idx) => (
+                    <div key={unit.lessonId} className="curriculum-unit-row">
+                      <div className="curriculum-unit-meta">
+                        <span className="unit-order-num">#{unit.sortOrder}</span>
+                        <div>
+                          <div className="cell-primary">{unit.lessonTitle}</div>
+                          <div className="cell-secondary">{unit.chapterTitle}</div>
+                        </div>
+                      </div>
+                      <div className="row-actions">
+                        <button
+                          type="button"
+                          className="btn-ghost-sm"
+                          onClick={() => handleMoveUnit(idx, -1)}
+                          disabled={idx === 0}
+                        >
+                          Lên
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-ghost-sm"
+                          onClick={() => handleMoveUnit(idx, 1)}
+                          disabled={idx === editingCourse.curriculum.length - 1}
+                        >
+                          Xuống
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-danger-sm"
+                          onClick={() => handleRemoveUnit(unit.lessonId)}
+                        >
+                          Gỡ
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="inline-add-row">
+                  <select
+                    className="field-input"
+                    value={lessonToAddId}
+                    onChange={(e) => setLessonToAddId(e.target.value)}
+                    aria-label="Chọn bài học để gắn vào giáo trình"
+                  >
+                    {lessons.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.title}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="btn-secondary-sm"
+                    onClick={handleAddUnitToCourse}
+                  >
+                    + Gắn bài
+                  </button>
+                </div>
+              </div>
+
               <div className="drawer-actions">
                 <button type="submit" className="btn-primary">
-                  {isCreatingNew ? 'Tạo khóa ôn' : 'Lưu khóa ôn & Giáo trình'}
+                  {isCreatingNew ? 'Tạo khóa hệ thống' : 'Lưu cập nhật khóa ôn'}
                 </button>
               </div>
             </form>
