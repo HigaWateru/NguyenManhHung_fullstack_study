@@ -4,6 +4,86 @@ Tài liệu này theo dõi toàn bộ lịch sử thay đổi thiết kế và m
 
 ---
 
+## [v0.34.3] - 2026-12-31 — Đồng Bộ UI Code Chuẩn Dark IDE (`IdeCodeViewer` & Monaco), Kiểm Duyệt B2B 3 Tab (`Phương án A`) & Đồng Bộ Tài Liệu
+
+### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #40)
+- Thống nhất trải nghiệm đọc và soạn thảo mã nguồn toàn hệ thống giống hệt **Web IDE của người học** (nền tối lì `#0b0e14`, breadcrumb, đánh số dòng 1:1, tô màu cú pháp Dark+ gồm JSON keys, không nối nét `===`, thanh trạng thái dưới đáy).
+- Theo mô hình vận hành thực tế (**Phương án A**), gom toàn bộ kiểm duyệt B2B vào 1 nơi (`Kiểm duyệt Doanh nghiệp` 3 tab) kèm ngăn xem trước nội dung bài đọc & bài tập IDE; chỉ kiểm duyệt khóa **`COMPANY_PUBLIC`** (khóa **`COMPANY_PRIVATE`** để doanh nghiệp tự chốt và phát hành qua mã mời riêng).
+
+### ✨ Các thành phần thêm mới & cập nhật (Added / Changed)
+1. **Đồng bộ hiển thị Code & Monaco IDE:**
+   - Mở rộng [`syntaxHighlighter.ts`](../frontend/src/utils/syntaxHighlighter.ts) (JSON property keys + `highlightCodeLines`), thêm [`IdeCodeViewer.tsx`](../frontend/src/components/ide/IdeCodeViewer.tsx) & [`ideCodeViewer.css`](../frontend/src/components/ide/ideCodeViewer.css).
+   - Áp dụng `IdeCodeViewer` cho [`MarkdownRenderer.tsx`](../frontend/src/components/reading/MarkdownRenderer.tsx), Before/After JSON Snapshot tại [`AuditLogsPage.tsx`](../frontend/src/admin/pages/AuditLogsPage.tsx) và Code Snapshot ứng viên tại [`RecruiterCandidatesPage.tsx`](../frontend/src/recruiter/pages/RecruiterCandidatesPage.tsx).
+   - Nhúng trực tiếp Monaco [`IdeCodeEditor.tsx`](../frontend/src/components/ide/IdeCodeEditor.tsx) (cho `starterFiles`) và Monaco Markdown Editor vào [`ContentStudioPage.tsx`](../frontend/src/admin/pages/ContentStudioPage.tsx).
+2. **Kiểm duyệt Doanh nghiệp 3 Tab (`Phương án A` — Demo UI):**
+   - Nâng cấp [`CompaniesPage.tsx`](../frontend/src/admin/pages/CompaniesPage.tsx) thành 3 tab (*Xác minh Doanh nghiệp* · *Tiêu chí Tuyển dụng* · *Khóa học Doanh nghiệp* `COMPANY_PUBLIC`), bổ sung **Ngăn Xem trước nội dung** (Bài đọc Markdown + Bài tập IDE `IdeCodeViewer` + Quiz) và hành động **Phê duyệt công khai / Từ chối / Thu hồi & Tạm ẩn**.
+   - Tinh gọn [`CoursesPage.tsx`](../frontend/src/admin/pages/CoursesPage.tsx) chỉ quản lý **Khóa học hệ thống** (kèm banner lối tắt sang hàng đợi duyệt), cập nhật nhãn & KPI tại [`AdminShell.tsx`](../frontend/src/admin/components/AdminShell.tsx), [`DashboardPage.tsx`](../frontend/src/admin/pages/DashboardPage.tsx), [`AdminConsoleApp.tsx`](../frontend/src/admin/AdminConsoleApp.tsx) & [`opsConsole.css`](../frontend/src/styles/opsConsole.css).
+3. **Đồng bộ SQL Seed & Tài liệu:**
+   - Cập nhật [`docker/postgres/seed_demo.sql`](../docker/postgres/seed_demo.sql) & [`supabase/seed_demo.sql`](../supabase/seed_demo.sql) đặt `course-co-novacommerce` sang `PENDING_REVIEW` / `DRAFT` idempotent.
+   - Đồng bộ [`PROJECT_PLAN.md`](./PROJECT_PLAN.md), [`SRS.md`](./SRS.md) (`v2.23.0`), [`DEMO_SEED_GUIDE.md`](./DEMO_SEED_GUIDE.md) và [`README.md`](./README.md).
+
+---
+
+## [v0.34.2] - 2026-12-31 — Tách Biệt Quyền Admin: Chỉ Đẩy Khóa Hệ Thống (`CORE`), Chỉ Phê Duyệt / Từ Chối Khóa Doanh Nghiệp
+
+### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #39)
+- Đảm bảo đúng ranh giới sở hữu nội dung giữa Nền tảng và Doanh nghiệp: Admin chỉ tạo/chỉnh sửa/gắn bài đọc/xuất bản đối với **Khóa học hệ thống (`CORE`: `ROLE` / `LANGUAGE`)**; đối với **Khóa học doanh nghiệp (`COMPANY`)**, nội dung do doanh nghiệp quyết định và Admin chỉ **Phê duyệt (`APPROVED`)** hoặc **Từ chối (`REJECTED`)**.
+
+### ✨ Các thành phần thêm mới & cập nhật (Added / Changed)
+1. **Backend (`content-service`):**
+   - Bổ sung cột `review_status` (`PENDING_REVIEW` | `APPROVED` | `REJECTED`) & `reviewed_reason` vào [`StudyCourseEntity.java`](../backend/content-service/src/main/java/com/study/fullstack/content/entity/StudyCourseEntity.java) và DDL tại [`docker/postgres/seed_demo.sql`](../docker/postgres/seed_demo.sql) & [`supabase/seed_demo.sql`](../supabase/seed_demo.sql).
+   - Seed `course-co-novacommerce` ở trạng thái `PENDING_REVIEW` / `DRAFT` để kiểm thử hàng đợi duyệt ngay lập tức.
+   - Chặn (`400 Bad Request`) khi Admin tạo/sửa/đổi trạng thái xuất bản trực tiếp hoặc gắn bài đọc từ Content Studio vào khóa học doanh nghiệp trong [`ContentCatalogService.java`](../backend/content-service/src/main/java/com/study/fullstack/content/service/ContentCatalogService.java); bổ sung `PATCH /api/v1/admin/courses/{courseId}/review` tại [`AdminContentRestController.java`](../backend/content-service/src/main/java/com/study/fullstack/content/controller/AdminContentRestController.java) (ghi audit `COMPANY_COURSE_APPROVED` / `COMPANY_COURSE_REJECTED`).
+2. **Frontend Admin Console:**
+   - Tách [`CoursesPage.tsx`](../frontend/src/admin/pages/CoursesPage.tsx) thành 2 tab rõ ràng: **Khóa học hệ thống** (CRUD/xuất bản đầy đủ) và **Duyệt khóa Doanh nghiệp** (chỉ xem & **Phê duyệt / Từ chối** kèm lý do).
+   - Giới hạn khung gắn bài đọc tại [`ContentStudioPage.tsx`](../frontend/src/admin/pages/ContentStudioPage.tsx) chỉ liệt kê khóa hệ thống (`CORE`); cập nhật [`adminApiClient.ts`](../frontend/src/admin/services/adminApiClient.ts), [`adminDemoData.ts`](../frontend/src/admin/data/adminDemoData.ts), [`cmsLocalStore.ts`](../frontend/src/admin/services/cmsLocalStore.ts), [`DashboardPage.tsx`](../frontend/src/admin/pages/DashboardPage.tsx) và [`AdminConsoleApp.tsx`](../frontend/src/admin/AdminConsoleApp.tsx).
+3. **Kiểm thử & Tài liệu:** Mở rộng [`AdminControlPlaneIntegrationTest.java`](../backend/src/test/java/com/study/fullstack/AdminControlPlaneIntegrationTest.java), cập nhật [`DEMO_SEED_GUIDE.md`](./DEMO_SEED_GUIDE.md) và [`SRS.md`](./SRS.md).
+
+---
+
+## [v0.34.1] - 2026-12-31 — Sửa Lưu Trữ Bài Đọc Admin, Liên Kết 2 Chiều Bài Đọc <-> Khóa Ôn, Bỏ UI Đồng Bộ KB & Viết Lại Demo Seed Guide
+
+### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #38)
+- Khắc phục 3 lỗi thực tế khi kiểm thử Cổng Quản trị: (1) bài đọc chỉnh sửa chưa hiển thị lại sau khi đăng xuất/đăng nhập lại (do chế độ demo chưa lưu `localStorage` và Backend startup chỉ overlay `ADMIN_MANAGED`), (2) bài đọc chưa gắn trực tiếp vào khóa ôn ngay trong trình biên soạn, và (3) phía Người học vẫn ưu tiên dữ liệu tĩnh `STUDY_COURSES` hơn dữ liệu từ Backend DB / chưa tự làm mới khi chuyển từ Admin sang Người học.
+- Loại bỏ hoàn toàn phần UI đồng bộ Knowledge Base khỏi Cổng Quản trị theo yêu cầu vận hành đơn giản hơn.
+
+### ✨ Các thành phần thêm mới & cập nhật (Added / Changed)
+1. **Backend (`content-service`):**
+   - Thêm `linkedCourseIds` vào [`AdminContentModels.java`](../backend/content-service/src/main/java/com/study/fullstack/content/model/AdminContentModels.java) và đồng bộ liên kết 2 chiều (`courses.lessonSlugsJson` <-> `lessons`) trong [`ContentCatalogService.java`](../backend/content-service/src/main/java/com/study/fullstack/content/service/ContentCatalogService.java), đổi `overlayAdminManagedLessonsFromDatabase()` thành `overlayPersistedLessonsFromDatabase()` để DB luôn là nguồn chân lý khi khởi động lại.
+   - Đổi action kiểm toán cập nhật bài học thành `LESSON_UPDATED_CMS` trong [`AdminContentRestController.java`](../backend/content-service/src/main/java/com/study/fullstack/content/controller/AdminContentRestController.java).
+2. **Frontend Admin Console & Learner Sync:**
+   - Thêm [`cmsLocalStore.ts`](../frontend/src/admin/services/cmsLocalStore.ts) giúp lưu bền vững Khóa ôn & Bài đọc qua `localStorage` khi chạy chế độ Demo offline và phản ánh thẳng sang giao diện Người học.
+   - Cập nhật [`ContentStudioPage.tsx`](../frontend/src/admin/pages/ContentStudioPage.tsx) (bỏ badge/banner KB sync và nút khôi phục KB, thêm khung **Gắn bài đọc vào khóa ôn tập** có tìm kiếm & checkbox, sửa được `slug`/chuyên đề khi tạo bài mới, hiển thị badge số khóa đang gắn), [`AuditLogsPage.tsx`](../frontend/src/admin/pages/AuditLogsPage.tsx), [`DashboardPage.tsx`](../frontend/src/admin/pages/DashboardPage.tsx), [`AdminShell.tsx`](../frontend/src/admin/components/AdminShell.tsx) (hiển thị nhãn `Đồng bộ Backend DB` / `Lưu cục bộ Demo`), [`AdminConsoleApp.tsx`](../frontend/src/admin/AdminConsoleApp.tsx), [`adminApiClient.ts`](../frontend/src/admin/services/adminApiClient.ts) & [`opsConsole.css`](../frontend/src/styles/opsConsole.css).
+   - Sửa [`apiClient.ts`](../frontend/src/services/apiClient.ts) (`ls.title || seedLesson?.title` ưu tiên Backend DB + fallback `cmsLocalStore`) và [`App.tsx`](../frontend/src/App.tsx) (tự làm mới khóa ôn & `activeCourse` khi chuyển từ Admin sang Người học).
+3. **Kiểm thử & Tài liệu:** Mở rộng [`AdminControlPlaneIntegrationTest.java`](../backend/src/test/java/com/study/fullstack/AdminControlPlaneIntegrationTest.java) kiểm chứng tạo bài đọc mới gắn khóa ôn -> hiện ngay ở `GET /api/v1/courses/{slug}` -> gỡ liên kết biến mất ngay; viết lại [`DEMO_SEED_GUIDE.md`](./DEMO_SEED_GUIDE.md).
+
+---
+
+## [v0.34.0] - 2026-12-31 — Hoàn Thiện 100% Phân Hệ 7 (`FR-26`..`FR-28` & `FR-18B` Duyệt Tiêu Chí): API `/api/v1/admin/**`, `auth.admin_audit_logs` & Content Studio Dual-Source Thật
+
+### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #37)
+- Hoàn thiện trọn vẹn **Phân hệ 7 (`FR-26`..`FR-28`)**, nâng tổng tiến độ dự án lên **~84%** (**Phân hệ 1–7 đều đạt 100%**).
+- Thiết lập hợp đồng `AdminAuditRecorder` & `AdminRoleGuard` trong `common-lib` để `auth-service`, `content-service` và `interview-service` đều kiểm soát chặt `ROLE_ADMIN` và ghi chung nhật ký kiểm toán append-only vào `auth.admin_audit_logs` mà không tạo vòng lặp phụ thuộc giữa các module Gradle.
+
+### ✨ Các thành phần thêm mới & cập nhật (Added / Changed)
+1. **Shared RBAC & Audit (`backend/common-lib`):**
+   - Thêm [`AdminAuditRecorder.java`](../backend/common-lib/src/main/java/com/study/fullstack/common/audit/AdminAuditRecorder.java), [`AdminAccessDeniedException.java`](../backend/common-lib/src/main/java/com/study/fullstack/common/security/AdminAccessDeniedException.java) và [`AdminRoleGuard.java`](../backend/common-lib/src/main/java/com/study/fullstack/common/security/AdminRoleGuard.java) (`403` RFC 7807 tại `GlobalRestExceptionHandler.java`).
+2. **`auth-service` (`FR-26`) & `gateway-service`:**
+   - Mở rộng `UserEntity` (`account_status`: `ACTIVE`/`LOCKED`/`DISABLED`, `last_login_at`), `CompanyEntity` (`reviewed_reason`); chặn login (`423`/`403`) và refresh khi tài khoản bị khóa/vô hiệu hóa.
+   - Thêm [`AdminAuditLogEntity.java`](../backend/auth-service/src/main/java/com/study/fullstack/auth/entity/AdminAuditLogEntity.java) (`auth.admin_audit_logs`), [`AdminAuditService.java`](../backend/auth-service/src/main/java/com/study/fullstack/auth/service/AdminAuditService.java), [`AdminAuthService.java`](../backend/auth-service/src/main/java/com/study/fullstack/auth/service/AdminAuthService.java) (chống tự hạ quyền/tự khóa & bảo vệ Admin hoạt động cuối cùng) và [`AdminAuthRestController.java`](../backend/auth-service/src/main/java/com/study/fullstack/auth/controller/AdminAuthRestController.java) (`@PreAuthorize("hasRole('ADMIN')")`).
+   - Thêm rule `.requestMatchers("/api/v1/admin/**").hasRole("ADMIN")` tại `SecurityConfig.java` và thêm `/api/v1/admin/knowledge-sync/**` tại `gateway-service/src/main/resources/application.yml`.
+   - Seed idempotent doanh nghiệp chờ duyệt `CloudScale Labs` (`talent@cloudscale.io`) và 2 bản ghi kiểm toán khởi đầu.
+3. **`interview-service` (`FR-18B` Admin Approval):**
+   - Bổ sung các cột kiểm duyệt vào `CompanyHiringProfileEntity`, seed 2 hồ sơ `PENDING_REVIEW` (`hp-cloudscale-fs-pending`, `hp-novapay-be-pending`) và thêm [`AdminHiringProfileService.java`](../backend/interview-service/src/main/java/com/study/fullstack/interview/service/AdminHiringProfileService.java) + [`AdminHiringProfileRestController.java`](../backend/interview-service/src/main/java/com/study/fullstack/interview/controller/AdminHiringProfileRestController.java).
+4. **`content-service` (`FR-27` & `FR-28` Dual-Source CMS):**
+   - Mở rộng `StudyCourseEntity` (`publish_status`, `updated_at`), `LessonEntity` (`content_source`, `original_kb_markdown`, `video_status`, `video_url`, `quizzes_json`, `updated_at`) và thêm `LessonJpaRepository`.
+   - Lọc chỉ trả khóa `PUBLISHED` trên danh mục người học (`GET /api/v1/courses`), overlay bản `ADMIN_MANAGED` từ DB khi khởi động, tạo [`AdminContentModels.java`](../backend/content-service/src/main/java/com/study/fullstack/content/model/AdminContentModels.java) và [`AdminContentRestController.java`](../backend/content-service/src/main/java/com/study/fullstack/content/controller/AdminContentRestController.java) (CRUD khóa/bài/bài tập/quiz, `reset-from-kb`, `POST /api/v1/admin/knowledge-sync`).
+5. **Frontend `frontend/src/admin/`, SQL Seeds & Tests:**
+   - Thêm [`adminApiClient.ts`](../frontend/src/admin/services/adminApiClient.ts) và nối thật toàn bộ 6 trang trong [`AdminConsoleApp.tsx`](../frontend/src/admin/AdminConsoleApp.tsx), [`UsersPage.tsx`](../frontend/src/admin/pages/UsersPage.tsx), [`AuditLogsPage.tsx`](../frontend/src/admin/pages/AuditLogsPage.tsx) (fallback êm về demo data khi offline).
+   - Cập nhật DDL idempotent tại [`docker/postgres/seed_demo.sql`](../docker/postgres/seed_demo.sql) & [`supabase/seed_demo.sql`](../supabase/seed_demo.sql) và thêm [`AdminControlPlaneIntegrationTest.java`](../backend/src/test/java/com/study/fullstack/AdminControlPlaneIntegrationTest.java).
+
+---
+
 ## [v0.33.0] - 2026-12-30 — Chuyển Sang Combo 2 Voice Local (`Faster-Whisper` + `Piper TTS` + `MediaRecorder` VAD) & Google Gemini 2.5 Flash Cho Toàn Bộ AI
 
 ### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #36)
