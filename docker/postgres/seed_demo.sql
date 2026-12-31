@@ -1082,3 +1082,97 @@ VALUES
      'java,typescript,react,sql,git', 65, '{"coding":30,"theory":20,"problemSolving":20,"systemDesign":10,"communication":20}',
      NULL, 'APPROVED', TRUE, 'Phù hợp ứng viên nền tảng vững, giao tiếp mạch lạc và học nhanh qua dự án thực tế.')
 ON CONFLICT (id) DO NOTHING;
+
+-- =============================================================================
+-- PHASE 7 (FR-26..FR-28 & FR-18B Admin Approval): Control Plane & Audit Logs
+-- =============================================================================
+ALTER TABLE IF EXISTS auth.users
+    ADD COLUMN IF NOT EXISTS account_status VARCHAR(32) NOT NULL DEFAULT 'ACTIVE',
+    ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ;
+
+ALTER TABLE IF EXISTS auth.companies
+    ADD COLUMN IF NOT EXISTS reviewed_reason TEXT;
+
+CREATE TABLE IF NOT EXISTS auth.admin_audit_logs (
+    id UUID PRIMARY KEY,
+    actor_admin_id UUID,
+    actor_email VARCHAR(255) NOT NULL,
+    actor_name VARCHAR(150) NOT NULL,
+    action VARCHAR(80) NOT NULL,
+    target_type VARCHAR(40) NOT NULL,
+    target_label VARCHAR(255) NOT NULL,
+    reason TEXT NOT NULL,
+    before_snapshot_json TEXT NOT NULL DEFAULT '{}',
+    after_snapshot_json TEXT NOT NULL DEFAULT '{}',
+    ip_address VARCHAR(64) NOT NULL DEFAULT '127.0.0.1',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_admin_audit_logs_created_at ON auth.admin_audit_logs (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_admin_audit_logs_target_type ON auth.admin_audit_logs (target_type);
+
+INSERT INTO auth.admin_audit_logs (
+    id, actor_email, actor_name, action, target_type, target_label,
+    reason, before_snapshot_json, after_snapshot_json, ip_address
+)
+VALUES
+    ('99999999-9999-9999-9999-999999999001', 'admin@fullstack.local', 'Lê Quốc Quản',
+     'COMPANY_VERIFIED', 'COMPANY', 'VietFin Tech (vietfin.vn)',
+     'Đã xác thực tên miền doanh nghiệp @vietfin.vn và người đại diện HR.',
+     '{"verificationStatus":"PENDING"}', '{"verificationStatus":"VERIFIED"}', '127.0.0.1'),
+    ('99999999-9999-9999-9999-999999999002', 'admin@fullstack.local', 'Lê Quốc Quản',
+     'SYSTEM_CONTROL_PLANE_READY', 'KNOWLEDGE_SYNC', 'knowledge-base/**/*.md',
+     'Khởi tạo Cổng Quản trị và cơ chế bảo vệ dữ liệu dual-source.',
+     '{}', '{"status":"READY"}', '127.0.0.1')
+ON CONFLICT (id) DO NOTHING;
+
+ALTER TABLE IF EXISTS content.study_courses
+    ADD COLUMN IF NOT EXISTS publish_status VARCHAR(32) NOT NULL DEFAULT 'PUBLISHED',
+    ADD COLUMN IF NOT EXISTS review_status VARCHAR(32) NOT NULL DEFAULT 'APPROVED',
+    ADD COLUMN IF NOT EXISTS reviewed_reason TEXT,
+    ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ;
+
+UPDATE content.study_courses
+SET publish_status = 'DRAFT',
+    review_status = 'PENDING_REVIEW'
+WHERE id = 'course-co-novacommerce'
+  AND reviewed_reason IS NULL;
+
+ALTER TABLE IF EXISTS content.lessons
+    ADD COLUMN IF NOT EXISTS course_slug VARCHAR(120),
+    ADD COLUMN IF NOT EXISTS content_source VARCHAR(32) NOT NULL DEFAULT 'KB_SYNC',
+    ADD COLUMN IF NOT EXISTS original_kb_markdown TEXT,
+    ADD COLUMN IF NOT EXISTS video_status VARCHAR(32) NOT NULL DEFAULT 'COMING_SOON',
+    ADD COLUMN IF NOT EXISTS video_url VARCHAR(500),
+    ADD COLUMN IF NOT EXISTS quizzes_json TEXT,
+    ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ;
+
+ALTER TABLE IF EXISTS interview.company_hiring_profiles
+    ADD COLUMN IF NOT EXISTS company_domain VARCHAR(150),
+    ADD COLUMN IF NOT EXISTS submitted_by_email VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS reviewed_reason TEXT,
+    ADD COLUMN IF NOT EXISTS must_have_skills_csv VARCHAR(500),
+    ADD COLUMN IF NOT EXISTS nice_to_have_skills_csv VARCHAR(500);
+
+INSERT INTO interview.company_hiring_profiles (
+    id, company_name, company_domain, archetype, position_title, target_level,
+    tech_stack_csv, must_have_skills_csv, nice_to_have_skills_csv, min_pass_score,
+    rubric_weights_json, linked_challenge_bank_id, approval_status, is_public,
+    submitted_by_email, summary
+)
+VALUES
+    ('hp-cloudscale-fs-pending', 'CloudScale Labs', 'cloudscale.io', 'STARTUP_FULLSTACK_AGILE',
+     'Middle Fullstack Engineer (React + Java)', 'Middle',
+     'typescript,react,java,spring,sql', 'TypeScript,React Hooks,Java 21,Spring Boot',
+     'PostgreSQL EXPLAIN,Docker', 76,
+     '{"coding":35,"theory":25,"problemSolving":20,"systemDesign":10,"communication":10}',
+     'bank-cloudscale-react', 'PENDING_REVIEW', FALSE, 'talent@cloudscale.io',
+     'Đề xuất bộ tiêu chí phỏng vấn Fullstack cho vòng kỹ thuật CloudScale Labs.'),
+    ('hp-novapay-be-pending', 'NovaPay Gateway', 'novapay.vn', 'FINTECH_HIGH_CONCURRENCY',
+     'Junior Backend Payment Engineer', 'Junior',
+     'java,spring,postgresql,docker', 'Java 21,ACID Transactions,REST RFC 7807',
+     'Docker Multi-stage,Redis Rate Limit', 70,
+     '{"coding":35,"theory":25,"problemSolving":20,"systemDesign":10,"communication":10}',
+     NULL, 'PENDING_REVIEW', FALSE, 'hiring@novapay.vn',
+     'Đánh giá nền tảng Java 21, Transaction ACID và đóng gói container cơ bản.')
+ON CONFLICT (id) DO NOTHING;
