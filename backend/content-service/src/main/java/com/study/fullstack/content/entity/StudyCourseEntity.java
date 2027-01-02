@@ -69,10 +69,10 @@ public class StudyCourseEntity {
     @Column(name = "order_index", nullable = false)
     private int orderIndex = 0;
 
-    @Column(name = "publish_status", nullable = false, length = 32)
+    @Column(name = "publish_status", nullable = false, length = 32, columnDefinition = "varchar(32) default 'PUBLISHED'")
     private String publishStatus = "PUBLISHED";
 
-    @Column(name = "review_status", nullable = false, length = 32)
+    @Column(name = "review_status", nullable = false, length = 32, columnDefinition = "varchar(32) default 'APPROVED'")
     private String reviewStatus = "APPROVED";
 
     @Column(name = "reviewed_reason", columnDefinition = "TEXT")

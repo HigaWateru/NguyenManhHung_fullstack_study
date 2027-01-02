@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS auth.users (
     email VARCHAR(255) UNIQUE NOT NULL,
     password_hash VARCHAR(255),
     full_name VARCHAR(150) NOT NULL,
-    avatar_url VARCHAR(500),
+    avatar_url TEXT,
     avatar_public_id VARCHAR(255),
     headline VARCHAR(200),
     bio VARCHAR(1000),
@@ -50,7 +50,7 @@ ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS headline VARCHAR(200);
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS bio VARCHAR(1000);
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS github_url VARCHAR(300);
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS linkedin_url VARCHAR(300);
-ALTER TABLE auth.users ALTER COLUMN avatar_url TYPE VARCHAR(500);
+ALTER TABLE auth.users ALTER COLUMN avatar_url TYPE TEXT;
 
 CREATE TABLE IF NOT EXISTS auth.companies (
     id UUID PRIMARY KEY,

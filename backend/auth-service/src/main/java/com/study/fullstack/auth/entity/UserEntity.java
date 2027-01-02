@@ -24,7 +24,7 @@ public class UserEntity {
     @Column(name = "full_name", nullable = false, length = 150)
     private String fullName;
 
-    @Column(name = "avatar_url", length = 500)
+    @Column(name = "avatar_url", columnDefinition = "TEXT")
     private String avatarUrl;
 
     @Column(name = "avatar_public_id", length = 255)
@@ -45,7 +45,7 @@ public class UserEntity {
     @Column(nullable = false, length = 40)
     private String role = "ROLE_LEARNER";
 
-    @Column(name = "account_status", nullable = false, length = 32)
+    @Column(name = "account_status", nullable = false, length = 32, columnDefinition = "varchar(32) default 'ACTIVE'")
     private String accountStatus = "ACTIVE";
 
     @Column(name = "company_name", length = 200)

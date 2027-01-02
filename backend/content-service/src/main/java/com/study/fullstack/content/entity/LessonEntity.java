@@ -31,7 +31,7 @@ public class LessonEntity {
     @Column(name = "source_path", length = 500)
     private String sourcePath;
 
-    @Column(name = "content_source", nullable = false, length = 32)
+    @Column(name = "content_source", nullable = false, length = 32, columnDefinition = "varchar(32) default 'KB_SYNC'")
     private String contentSource = "KB_SYNC";
 
     @Column(name = "reading_markdown", columnDefinition = "TEXT", nullable = false)
@@ -40,7 +40,7 @@ public class LessonEntity {
     @Column(name = "original_kb_markdown", columnDefinition = "TEXT")
     private String originalKbMarkdown;
 
-    @Column(name = "video_status", nullable = false, length = 32)
+    @Column(name = "video_status", nullable = false, length = 32, columnDefinition = "varchar(32) default 'COMING_SOON'")
     private String videoStatus = "COMING_SOON";
 
     @Column(name = "video_url", length = 500)
