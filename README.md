@@ -20,12 +20,10 @@ Nền tảng tự học, ôn tập lý thuyết (**7 chuyên đề Knowledge Bas
 | **Sandbox Service** (`sandbox-service`) | `8082` | Web IDE Workspace, Judge0 Adapter, SQL H2, DevOps PTY WebSocket |
 | **Progress Service** (`progress-service`) | `8083` | Tiến độ, Ghi chú, Flashcards SM-2 & Skill Radar |
 | **Media Service** (`media-service`) | `8084` | Video Metadata / Streaming URL |
-| **Interview Service** (`interview-service`) | `8085` | AI Mock Interview (Gemini 2.5 Flash), Voice STT/TTS, `FR-18B` |
+| **Interview Service** (`interview-service`) | `8085` | AI Mock Interview (Gemini 2.5 Flash & Gemini Live Audio WebSocket `/ws/interviews/live`), `FR-18B` |
 | **PostgreSQL 17 + `pgvector`** (Docker) | `5433` | Map ra `5433` để tránh đụng PostgreSQL native cổng `5432` |
 | **Redis** (Docker) | `6379` | Rate Limit API Gateway & Auth |
 | **Judge0 CE** (Docker) | `2358` | `http://localhost:2358` (Biên dịch Java, TypeScript, JS, SQL) |
-| **Faster-Whisper STT** (`--profile ai-local`) | `8000` | `http://localhost:8000` |
-| **Piper TTS** (`--profile ai-local`) | `8002` | `http://localhost:8002` |
 | **pgAdmin 4** (`--profile tools`) | `5050` | `http://localhost:5050` (`admin@fullstack.local` / `admin123`) |
 | **MinIO S3** (`--profile storage`) | `9000` / `9001` | Console tại `http://localhost:9001` (`minioadmin` / `minioadmin123`) |
 
@@ -36,7 +34,7 @@ Nền tảng tự học, ôn tập lý thuyết (**7 chuyên đề Knowledge Bas
 Yêu cầu cài đặt sẵn:
 - **Java 21** (JDK 21)
 - **Node.js 20+** & `npm`
-- **Docker Desktop** (nếu chạy PostgreSQL/`pgvector`, Redis, Judge0 CE, Voice Local)
+- **Docker Desktop** (nếu chạy PostgreSQL/`pgvector`, Redis, Judge0 CE)
 
 Sao chép file cấu hình mẫu lần đầu:
 
@@ -63,16 +61,8 @@ Lưu ý biến môi trường quan trọng trong `frontend\.env`:
 docker compose up -d
 ```
 
-### B. Bộ giọng nói cục bộ Combo 2 (`Faster-Whisper` STT + `Piper TTS`)
-> Toàn bộ tác vụ AI hội thoại, chấm Rubric JSON & Embeddings chạy bằng **Google Gemini 2.5 Flash** qua `GEMINI_API_KEY` trong `.env`.
-
-```powershell
-# Cách dùng script có sẵn (khuyên dùng)
-.\scripts\init-local-ai.ps1
-
-# Hoặc gọi trực tiếp Docker Compose
-docker compose --profile ai-local up -d --build
-```
+### B. Phỏng vấn Giọng nói AI (`Gemini Live Direct Native Audio`)
+> Toàn bộ tác vụ AI hội thoại, chấm Rubric JSON, Embeddings và **đàm thoại giọng nói 2 chiều** chạy trực tiếp bằng **Google Gemini 2.5 Flash** & **Gemini Live (`gemini-2.5-flash-native-audio-latest`)** qua WebSocket `/ws/interviews/live` bằng `GEMINI_API_KEY` trong `.env`. **Không cần chạy container Docker STT/TTS cục bộ.**
 
 ### C. Công cụ phụ trợ (pgAdmin GUI + MinIO S3 Storage)
 ```powershell
@@ -104,7 +94,7 @@ docker compose --env-file .env -f docker-compose.prod.yml --profile observabilit
 # Xem trạng thái container
 docker compose ps
 
-# Xem log theo thời gian thực (ví dụ postgres-pgvector hoặc piper-tts)
+# Xem log theo thời gian thực (ví dụ postgres-pgvector hoặc redis)
 docker compose logs -f postgres-pgvector
 
 # Dừng container (giữ nguyên dữ liệu volume)
@@ -262,7 +252,7 @@ Mã mời phỏng vấn riêng tư (`PRIVATE_INVITE`): `INV-FINTECH-2026`, `INV-
 - **Frontend:** React 18, TypeScript, Vite, Monaco Editor, `xterm.js`, `React.lazy` tách shell theo 3 vai trò trên cùng cổng `:5173`, cô lập CSS `.ops-scope` cho Cổng Quản trị & Tuyển dụng.
 - **Tài liệu dự án:**
   - [`AGENTS.md`](./AGENTS.md) — Quy ước kỹ thuật, bảo mật & vận hành
-  - [`docs/SRS.md`](./docs/SRS.md) — Đặc tả yêu cầu phần mềm (`v2.23.0`)
+  - [`docs/SRS.md`](./docs/SRS.md) — Đặc tả yêu cầu phần mềm (`v2.24.0`)
   - [`docs/PROJECT_PLAN.md`](./docs/PROJECT_PLAN.md) — Kế hoạch theo chức năng & tiến độ
   - [`docs/DEMO_SEED_GUIDE.md`](./docs/DEMO_SEED_GUIDE.md) — Chi tiết dữ liệu seed & 9 kịch bản QA
   - [`docs/CONFIGURATION_KEYS_GUIDE.md`](./docs/CONFIGURATION_KEYS_GUIDE.md) — Hướng dẫn cấu hình `.env`, OAuth2, AI key, Cloudinary

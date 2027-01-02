@@ -4,6 +4,33 @@ Tài liệu này theo dõi toàn bộ lịch sử thay đổi thiết kế và m
 
 ---
 
+## [v0.35.0] - 2027-01-02 — Chuyển Phỏng Vấn Giọng Nói Sang Gemini Live Trực Tiếp (Loại Bỏ STT/TTS Cục Bộ), Sửa DDL PostgreSQL & UTF-8 JDK 21 Sandbox
+
+### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #41)
+- Giải pháp cũ (`Faster-Whisper` STT + `Piper TTS` + `MediaRecorder` VAD + Web Speech fallback) gặp độ trễ chuyển đổi cao, phát âm tiếng Việt thiếu tự nhiên/lệch dấu, xử lý kém từ tiếng Anh chuyên ngành IT và chưa tách biệt rõ giọng Nam/Nữ.
+- Chuyển hoàn toàn sang **Gemini Live Direct Native Audio** (`gemini-2.5-flash-native-audio-latest`) qua WebSocket proxy 2 chiều `/ws/interviews/live`, loại bỏ toàn bộ dịch vụ STT/TTS cục bộ để tinh gọn kiến trúc và nâng chất lượng đàm thoại thời gian thực.
+
+### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #42)
+- Khắc phục 2 lỗi thực tế khi vận hành trên Windows + PostgreSQL đã có dữ liệu:
+  1. Hibernate `ddl-auto: update` lỗi `contains null values` khi thêm các cột `NOT NULL` mới (`account_status`, `publish_status`, `review_status`) và lỗi `value too long for type character varying(500)` với cột `avatar_url`.
+  2. Trên JDK 21 Windows (JEP 400), `-Dfile.encoding=UTF-8` không áp dụng cho `System.out`/`System.err`, khiến `LOCAL_JDK21_SANDBOX` in tiếng Việt có dấu thành `?` (`In ra t?m th?i`).
+
+### ✨ Các thành phần thêm mới & cập nhật (Added / Changed / Removed)
+1. **Gemini Live Direct Native Audio (`interview-service`, `gateway-service`, `auth-service`, Frontend):**
+   - Backend: thêm `spring-boot-starter-websocket` tại [`backend/interview-service/build.gradle.kts`](../backend/interview-service/build.gradle.kts), tạo [`InterviewLiveWebSocketConfig.java`](../backend/interview-service/src/main/java/com/study/fullstack/interview/websocket/InterviewLiveWebSocketConfig.java) (proxy WebSocket `/ws/interviews/live` hỗ trợ khung Binary & Text, giọng Nữ `Aoede` / Nam `Charon`, prompt tiếng Việt tự nhiên + từ IT tiếng Anh, buffer 512KB an toàn cho MockMvc), thêm `recordLiveTranscriptTurn(...)` tại [`InterviewOrchestrationService.java`](../backend/interview-service/src/main/java/com/study/fullstack/interview/service/InterviewOrchestrationService.java), mở route `interview-service-ws-route` (`lb:ws://INTERVIEW-SERVICE`) tại [`backend/gateway-service/src/main/resources/application.yml`](../backend/gateway-service/src/main/resources/application.yml) và cho phép `/ws/interviews/**` tại [`SecurityConfig.java`](../backend/auth-service/src/main/java/com/study/fullstack/auth/config/SecurityConfig.java).
+   - Tinh gọn [`InterviewAiProperties.java`](../backend/interview-service/src/main/java/com/study/fullstack/interview/config/InterviewAiProperties.java), [`InterviewModels.java`](../backend/interview-service/src/main/java/com/study/fullstack/interview/model/InterviewModels.java) (`LocalAiStatusDto` còn `geminiLiveModel`, `geminiLiveReady`), [`InterviewLlmGateway.java`](../backend/interview-service/src/main/java/com/study/fullstack/interview/service/InterviewLlmGateway.java), [`InterviewRestController.java`](../backend/interview-service/src/main/java/com/study/fullstack/interview/controller/InterviewRestController.java) (xóa `POST /voice/stt` & `POST /voice/tts`), [`.env.example`](../.env.example), [`docker-compose.yml`](../docker-compose.yml) và cả 2 file `application.yml`.
+   - Frontend: thêm [`useGeminiLiveInterview.ts`](../frontend/src/hooks/useGeminiLiveInterview.ts) (stream PCM16 16kHz, phát PCM16 24kHz nối tiếp, *barge-in*, *Hands-free*, *live captions*), cập nhật [`InterviewPanel.tsx`](../frontend/src/components/InterviewPanel.tsx) (giữ phím `Space` Push-to-Talk, chuyển chọn ngôn ngữ phỏng vấn `Tiếng Việt` / `English` sang `segmented-row` đồng bộ với chọn người phỏng vấn), [`interviewStudio.css`](../frontend/src/components/interviewStudio.css), [`ProgressView.tsx`](../frontend/src/components/ProgressView.tsx), [`apiClient.ts`](../frontend/src/services/apiClient.ts) & [`api.ts`](../frontend/src/types/api.ts).
+   - Loại bỏ: `docker/piper-tts/`, `scripts/init-local-ai.ps1`, `frontend/src/hooks/useInterviewVoice.ts`.
+   - Kiểm thử: cập nhật [`InterviewOrchestrationAndCareerFitTest.java`](../backend/interview-service/src/test/java/com/study/fullstack/interview/InterviewOrchestrationAndCareerFitTest.java).
+2. **Sửa DDL PostgreSQL & SQL Seed:**
+   - Thêm SQL `DEFAULT` cho các cột `NOT NULL` tại [`UserEntity.java`](../backend/auth-service/src/main/java/com/study/fullstack/auth/entity/UserEntity.java) (`account_status` default `'ACTIVE'`, `avatar_url` chuyển sang `TEXT`), [`StudyCourseEntity.java`](../backend/content-service/src/main/java/com/study/fullstack/content/entity/StudyCourseEntity.java) (`publish_status` default `'PUBLISHED'`, `review_status` default `'APPROVED'`) và [`LessonEntity.java`](../backend/content-service/src/main/java/com/study/fullstack/content/entity/LessonEntity.java) (`content_source` default `'KB_SYNC'`, `video_status` default `'COMING_SOON'`).
+   - Đồng bộ `avatar_url TEXT` trong [`docker/postgres/seed_demo.sql`](../docker/postgres/seed_demo.sql) & [`supabase/seed_demo.sql`](../supabase/seed_demo.sql).
+3. **Sửa UTF-8 tiếng Việt cho `LOCAL_JDK21_SANDBOX`:**
+   - Bổ sung `-Dstdout.encoding=UTF-8`, `-Dstderr.encoding=UTF-8`, `-Dsun.stdout.encoding=UTF-8`, `-Dsun.stderr.encoding=UTF-8`, `-Dstdin.encoding=UTF-8` trong [`LocalJavaSandboxExecutor.java`](../backend/sandbox-service/src/main/java/com/study/fullstack/sandbox/service/LocalJavaSandboxExecutor.java).
+   - Thêm kiểm thử `preservesVietnameseUtf8OutputInLocalJdk21Sandbox` tại [`SandboxJudge0AndLinuxTerminalTest.java`](../backend/sandbox-service/src/test/java/com/study/fullstack/sandbox/SandboxJudge0AndLinuxTerminalTest.java).
+
+---
+
 ## [v0.34.3] - 2026-12-31 — Đồng Bộ UI Code Chuẩn Dark IDE (`IdeCodeViewer` & Monaco), Kiểm Duyệt B2B 3 Tab (`Phương án A`) & Đồng Bộ Tài Liệu
 
 ### 🎯 Lý do thay đổi (Architecture Decision Record - ADR #40)

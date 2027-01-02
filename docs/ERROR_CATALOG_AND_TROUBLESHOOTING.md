@@ -93,6 +93,33 @@ Toàn bộ các Microservices (`content-service`, `sandbox-service`, `progress-s
 
 ---
 
+### Sự cố #05: Lỗi Hibernate `ddl-auto: update` trên PostgreSQL đã có dữ liệu (`contains null values` & `avatar_url` vượt quá `varchar(500)`)
+- **Triệu chứng:**
+  Khi chạy `bootRun` trên database PostgreSQL cục bộ đã tồn tại bảng từ trước, log khởi động báo lỗi DDL:
+  ```text
+  ERROR: column "account_status" of relation "users" contains null values
+  ERROR: value too long for type character varying(500)
+  ERROR: column "publish_status" of relation "study_courses" contains null values
+  ERROR: column "review_status" of relation "study_courses" contains null values
+  ```
+- **Nguyên nhân gốc rễ:**
+  Các cột `NOT NULL` mới thêm không có giá trị `default` ở mức SQL trong annotation `@Column(columnDefinition = ...)`, khiến PostgreSQL từ chối thêm cột vào bảng đã có dòng dữ liệu. Cột `avatar_url` trước đó bị giới hạn `VARCHAR(500)` trong khi DB cũ có dữ liệu dài hơn (VD: Base64/OAuth URL).
+- **Giải pháp đã áp dụng:**
+  1. Bổ sung `default` ở mức SQL trong [`UserEntity.java`](../backend/auth-service/src/main/java/com/study/fullstack/auth/entity/UserEntity.java) (`account_status` default `'ACTIVE'`), [`StudyCourseEntity.java`](../backend/content-service/src/main/java/com/study/fullstack/content/entity/StudyCourseEntity.java) (`publish_status` default `'PUBLISHED'`, `review_status` default `'APPROVED'`), và [`LessonEntity.java`](../backend/content-service/src/main/java/com/study/fullstack/content/entity/LessonEntity.java) (`content_source` default `'KB_SYNC'`, `video_status` default `'COMING_SOON'`).
+  2. Mở rộng `avatar_url` sang `TEXT` trong `UserEntity.java`, [`docker/postgres/seed_demo.sql`](../docker/postgres/seed_demo.sql) và [`supabase/seed_demo.sql`](../supabase/seed_demo.sql).
+
+---
+
+### Sự cố #06: `LOCAL_JDK21_SANDBOX` in tiếng Việt có dấu thành `?` (`In ra t?m th?i`) trên Windows JDK 21
+- **Triệu chứng:**
+  Khi chạy `judge0 submit Main.java --lang="91"` ở chế độ fallback `LOCAL_JDK21_SANDBOX` trên máy Windows, chuỗi `"In ra tạm thời"` bị trả về thành `"In ra t?m th?i"`.
+- **Nguyên nhân gốc rễ:**
+  Từ JDK 18–21 (JEP 400), cờ `-Dfile.encoding=UTF-8` **không** thay đổi bảng mã của `System.out`, `System.err` và `System.in`. Khi chạy tiến trình con qua `ProcessBuilder`, JVM dùng `native.encoding` của Windows (thường là `Cp1252`), khiến các ký tự ngoài `Cp1252` (như `ạ`, `ờ`) bị thay bằng `?`.
+- **Giải pháp đã áp dụng:**
+  Bổ sung các cờ `-Dstdout.encoding=UTF-8`, `-Dstderr.encoding=UTF-8`, `-Dsun.stdout.encoding=UTF-8`, `-Dsun.stderr.encoding=UTF-8`, `-Dstdin.encoding=UTF-8` vào lệnh khởi chạy tiến trình `java` con trong [`LocalJavaSandboxExecutor.java`](../backend/sandbox-service/src/main/java/com/study/fullstack/sandbox/service/LocalJavaSandboxExecutor.java) (không dùng `JAVA_TOOL_OPTIONS` để tránh làm bẩn `stderr`), kèm kiểm thử `preservesVietnameseUtf8OutputInLocalJdk21Sandbox`.
+
+---
+
 ## 3. Các Lỗi Kiến Trúc Kinh Điển (Từ Knowledge Base) Đã Được Phòng Ngừa
 
 | STT | Lỗi thường gặp (Anti-pattern) | Nguồn cảnh báo trong Knowledge Base | Cách hệ thống đã phòng ngừa trong Code |

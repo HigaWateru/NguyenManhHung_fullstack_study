@@ -63,7 +63,7 @@ Tài liệu này hướng dẫn chi tiết cách lấy và cấu hình toàn b�
 
 ## 2B. Hướng Dẫn Cấu Hình Cloudinary CDN Cho Ảnh Đại Diện (User Avatars)
 
-Hệ thống đã chuyển từ lưu chuỗi Base64 trong PostgreSQL sang lưu trữ ảnh trên **Cloudinary CDN** và chỉ lưu đường dẫn `secure_url` (`VARCHAR(500)`) cùng `avatar_public_id` vào bảng `auth.users`:
+Hệ thống đã chuyển từ lưu chuỗi Base64 trong PostgreSQL sang lưu trữ ảnh trên **Cloudinary CDN** và chỉ lưu đường dẫn `secure_url` (cột **`TEXT`** để tương thích ngược dữ liệu cũ và URL dài) cùng `avatar_public_id` vào bảng `auth.users`:
 
 1. Đăng nhập [Cloudinary Console](https://console.cloudinary.com/) $\rightarrow$ vào **Settings** (bánh răng) $\rightarrow$ **API Keys**.
 2. Sao chép `Cloud Name`, `API Key`, `API Secret` vào file `.env` tại thư mục gốc dự án:
@@ -144,11 +144,11 @@ VITE_MEDIA_API_URL=http://localhost:8084/api/v1
 
 ---
 
-## 6. Cấu Hình Combo 2: Giọng Nói Cục Bộ Docker (`Faster-Whisper` + `Piper TTS`) & AI `Google Gemini 2.5 Flash`
+## 6. Cấu Hình AI Phỏng Vấn & Giọng Nói Trực Tiếp: Google Gemini 2.5 Flash + Gemini Live Audio
 
-Mô hình lai tối ưu máy cá nhân và miễn phí 100%:
-- **Toàn bộ tác vụ AI** (hội thoại phỏng vấn 6 bước, chấm Rubric JSON, phân tích code IDE, giải thích `FR-18B` & embeddings ngữ nghĩa) chạy qua **Google AI API (`gemini-2.5-flash` + `text-embedding-004`)**, **không cần cài Ollama hay GPU local**.
-- **Xử lý giọng nói (STT & TTS)** chạy cục bộ bằng Docker (`--profile ai-local`): **`Faster-Whisper`** (`:8000`) và **`Piper TTS`** (`:8002`).
+Hệ thống đã loại bỏ hoàn toàn các container STT/TTS cục bộ (`Faster-Whisper`, `Piper TTS`) và dùng thống nhất **Google AI API**:
+- **Hội thoại đánh máy, chấm Rubric JSON, phân tích code IDE, giải thích `FR-18B` & embeddings:** `gemini-2.5-flash` + `text-embedding-004`.
+- **Phỏng vấn bằng giọng nói 2 chiều thời gian thực (`VOICE`):** **Gemini Live Native Audio WebSocket (`/ws/interviews/live`)** dùng model `gemini-2.5-flash-native-audio-latest` với giọng Nữ **`Aoede`** (*Chị Minh Châu*) và giọng Nam **`Charon`** (*Anh Hoàng Nam*). **Không cần chạy thêm container Docker hay Ollama local.**
 
 ### Bước 1: Điền `GEMINI_API_KEY` trong `.env`
 ```dotenv
@@ -156,28 +156,15 @@ AI_PROVIDER=gemini
 GEMINI_API_KEY=AIzaSy...
 GEMINI_CHAT_MODEL=gemini-2.5-flash
 GEMINI_EMBEDDING_MODEL=text-embedding-004
-
-WHISPER_STT_PORT=8000
-WHISPER_STT_BASE_URL=http://localhost:8000
-WHISPER_STT_MODEL=Systran/faster-whisper-small
-
-PIPER_TTS_PORT=8002
-PIPER_TTS_BASE_URL=http://localhost:8002
-PIPER_TTS_VOICE_VI=vi_VN-vais1000-medium
-PIPER_TTS_VOICE_EN=en_US-lessac-medium
+GEMINI_LIVE_MODEL=gemini-2.5-flash-native-audio-latest
+GEMINI_LIVE_VOICE_FEMALE=Aoede
+GEMINI_LIVE_VOICE_MALE=Charon
 ```
 
-### Bước 2: Khởi chạy dịch vụ giọng nói cục bộ
-```powershell
-.\scripts\init-local-ai.ps1
-```
-*(Tương đương `docker compose --profile ai-local up -d --build`. Piper TTS tự tải giọng `vi_VN-vais1000-medium` & `en_US-lessac-medium` ở lần đọc đầu tiên vào volume `piper_voices`.)*
-
-### Bước 3: Kiểm tra trạng thái trên giao diện
+### Bước 2: Kiểm tra trạng thái trên giao diện
 Mở tab **Phỏng vấn AI**, dải trạng thái đầu trang sẽ hiển thị xanh cho:
-- `gemini-2.5-flash: Sẵn sàng`
-- `Faster-Whisper STT: Sẵn sàng`
-- `Piper TTS: Sẵn sàng`
+- `gemini-2.5-flash (Hội thoại & Chấm điểm): Sẵn sàng`
+- `Gemini Live Audio 2 chiều (Nam/Nữ): Sẵn sàng`
 
-*(Nếu chưa bật Docker hoặc chưa nạp key, hệ thống tự động chuyển sang bộ RAG nội bộ và giọng nói trình duyệt để bạn vẫn thao tác bình thường.)*
+*(Nếu chưa nạp `GEMINI_API_KEY`, hệ thống vẫn cho phép luyện phỏng vấn đánh máy bằng bộ RAG nội bộ.)*
 
