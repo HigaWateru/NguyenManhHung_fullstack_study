@@ -8,7 +8,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -17,7 +16,6 @@ import java.security.Principal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
 import java.util.UUID;
 
 @RestController
@@ -141,63 +139,6 @@ public class InterviewRestController {
     @GetMapping("/api/v1/interviews/voice/status")
     public ResponseEntity<LocalAiStatusDto> getLocalAiStatus() {
         return ResponseEntity.ok(orchestrationService.getLocalAiStatus());
-    }
-
-    @PostMapping(value = "/api/v1/interviews/voice/stt", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<?> transcribeVoice(
-            @RequestParam("audio") MultipartFile audio,
-            @RequestParam(value = "language", required = false, defaultValue = "vi") String language,
-            HttpServletRequest httpRequest
-    ) {
-        if (audio == null || audio.isEmpty()) {
-            ProblemDetail problem = ProblemDetail.forStatusAndDetail(
-                    HttpStatus.BAD_REQUEST,
-                    "Tệp âm thanh ghi âm trống hoặc không hợp lệ."
-            );
-            problem.setTitle("Bad Request");
-            problem.setInstance(URI.create(httpRequest.getRequestURI()));
-            problem.setProperty("timestamp", Instant.now().toString());
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .contentType(MediaType.APPLICATION_PROBLEM_JSON)
-                    .body(problem);
-        }
-        try {
-            Optional<VoiceSttResponseDto> result = orchestrationService.transcribeVoice(
-                    audio.getBytes(),
-                    audio.getOriginalFilename(),
-                    audio.getContentType(),
-                    language
-            );
-            if (result.isEmpty()) {
-                ProblemDetail problem = ProblemDetail.forStatusAndDetail(
-                        HttpStatus.SERVICE_UNAVAILABLE,
-                        "Faster-Whisper STT cục bộ chưa sẵn sàng. Hãy khởi chạy docker compose --profile ai-local up -d hoặc dùng chế độ nhận diện trình duyệt."
-                );
-                problem.setTitle("Service Unavailable");
-                problem.setInstance(URI.create(httpRequest.getRequestURI()));
-                problem.setProperty("errorCode", "whisper_stt_offline");
-                problem.setProperty("timestamp", Instant.now().toString());
-                return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                        .contentType(MediaType.APPLICATION_PROBLEM_JSON)
-                        .body(problem);
-            }
-            return ResponseEntity.ok(result.get());
-        } catch (Exception ex) {
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Không thể xử lý tệp âm thanh.");
-        }
-    }
-
-    @PostMapping("/api/v1/interviews/voice/tts")
-    public ResponseEntity<byte[]> synthesizeVoice(@RequestBody VoiceTtsRequest request) {
-        Optional<com.study.fullstack.interview.service.InterviewLlmGateway.VoiceAudioPayload> audio =
-                orchestrationService.synthesizeVoice(request);
-        if (audio.isEmpty()) {
-            return ResponseEntity.noContent().build();
-        }
-        return ResponseEntity.ok()
-                .contentType(MediaType.valueOf(audio.get().contentType()))
-                .header("X-TTS-Engine", audio.get().engine())
-                .body(audio.get().bytes());
     }
 
     @GetMapping("/api/v1/users/me/career-fit")

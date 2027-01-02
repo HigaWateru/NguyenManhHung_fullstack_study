@@ -70,27 +70,12 @@ public final class InterviewModels {
             String judge0StatusLabel
     ) {}
 
-    public record VoiceTtsRequest(
-            String text,
-            String persona,
-            String language
-    ) {}
-
-    public record VoiceSttResponseDto(
-            String text,
-            String engine,
-            String language,
-            long latencyMs
-    ) {}
-
     public record LocalAiStatusDto(
             String activeProvider,
             boolean geminiConfigured,
             String geminiChatModel,
-            String geminiEmbeddingModel,
-            boolean whisperReady,
-            String whisperModel,
-            boolean piperReady
+            String geminiLiveModel,
+            boolean geminiLiveReady
     ) {}
 
     public record InterviewMessageDto(

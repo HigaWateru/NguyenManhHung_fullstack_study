@@ -148,6 +148,7 @@ public class SecurityConfig {
                         .requestMatchers(
                                 "/api/v1/sandboxes/**",
                                 "/ws/sandboxes/**",
+                                "/ws/interviews/**",
                                 "/api/v1/media/**",
                                 "/api/v1/users/me/progress/**",
                                 "/api/v1/users/me/notes/**",

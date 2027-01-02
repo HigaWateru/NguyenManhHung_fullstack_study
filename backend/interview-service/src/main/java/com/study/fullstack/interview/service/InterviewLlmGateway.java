@@ -9,23 +9,19 @@ import com.study.fullstack.interview.model.InterviewModels.CompanyFitDto;
 import com.study.fullstack.interview.model.InterviewModels.LocalAiStatusDto;
 import com.study.fullstack.interview.model.InterviewModels.RagChunkResult;
 import com.study.fullstack.interview.model.InterviewModels.SandboxToolRunResult;
-import com.study.fullstack.interview.model.InterviewModels.VoiceSttResponseDto;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
-import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
-import java.util.UUID;
 
 @Service
 public class InterviewLlmGateway {
@@ -38,12 +34,6 @@ public class InterviewLlmGateway {
             int estimatedTokens,
             String citationSlug,
             String citationLabel
-    ) {}
-
-    public record VoiceAudioPayload(
-            byte[] bytes,
-            String contentType,
-            String engine
     ) {}
 
     public record GeminiTextGrade(
@@ -413,145 +403,15 @@ public class InterviewLlmGateway {
         }
     }
 
-    public Optional<VoiceSttResponseDto> transcribeAudioWithWhisper(byte[] audioBytes, String filename, String contentType, String language) {
-        if (audioBytes == null || audioBytes.length == 0) {
-            return Optional.empty();
-        }
-        long start = System.currentTimeMillis();
-        String boundary = "----WhisperBoundary" + UUID.randomUUID().toString().replace("-", "");
-        String safeFile = (filename == null || filename.isBlank()) ? "recording.webm" : filename;
-        String safeType = (contentType == null || contentType.isBlank()) ? "audio/webm" : contentType;
-        String lang = "en".equalsIgnoreCase(language) ? "en" : "vi";
-
-        try {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            writeFormField(out, boundary, "model", properties.getWhisperSttModel());
-            writeFormField(out, boundary, "language", lang);
-            writeFormField(out, boundary, "response_format", "json");
-            out.write(("--" + boundary + "\r\n").getBytes(StandardCharsets.UTF_8));
-            out.write(("Content-Disposition: form-data; name=\"file\"; filename=\"" + safeFile + "\"\r\n").getBytes(StandardCharsets.UTF_8));
-            out.write(("Content-Type: " + safeType + "\r\n\r\n").getBytes(StandardCharsets.UTF_8));
-            out.write(audioBytes);
-            out.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
-
-            String url = stripTrailingSlash(properties.getWhisperSttBaseUrl()) + "/v1/audio/transcriptions";
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(url))
-                    .timeout(Duration.ofSeconds(25))
-                    .header("Content-Type", "multipart/form-data; boundary=" + boundary)
-                    .POST(HttpRequest.BodyPublishers.ofByteArray(out.toByteArray()))
-                    .build();
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() == 200) {
-                String transcript = objectMapper.readTree(response.body()).path("text").asText("").trim();
-                long latencyMs = System.currentTimeMillis() - start;
-                return Optional.of(new VoiceSttResponseDto(transcript, "faster-whisper", lang, latencyMs));
-            }
-            log.warn("Faster-Whisper STT returned HTTP {}", response.statusCode());
-        } catch (Exception ex) {
-            log.debug("Faster-Whisper STT unreachable: {}", ex.getMessage());
-        }
-        return Optional.empty();
-    }
-
-    public Optional<VoiceAudioPayload> synthesizeVoiceAudio(String text, String persona, String language) {
-        if (text == null || text.isBlank()) {
-            return Optional.empty();
-        }
-        String cleanText = text.replaceAll("```[\\s\\S]*?```", " ").replaceAll("[`*_#]", "").trim();
-        if (cleanText.length() > 1500) {
-            cleanText = cleanText.substring(0, 1500);
-        }
-
-        // 1. Try Combo 2 Local Piper TTS (audio/wav, 100% free & offline)
-        try {
-            boolean isEn = "en".equalsIgnoreCase(language);
-            String voice = isEn ? properties.getPiperTtsVoiceEn() : properties.getPiperTtsVoiceVi();
-            Map<String, Object> piperBody = Map.of(
-                    "input", cleanText,
-                    "voice", voice,
-                    "language", isEn ? "en" : "vi",
-                    "speed", "TECH_LEAD_MALE".equalsIgnoreCase(persona) ? 0.98 : 1.02
-            );
-            HttpRequest piperReq = HttpRequest.newBuilder()
-                    .uri(URI.create(stripTrailingSlash(properties.getPiperTtsBaseUrl()) + "/v1/audio/speech"))
-                    .timeout(Duration.ofSeconds(15))
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(piperBody)))
-                    .build();
-            HttpResponse<byte[]> piperRes = httpClient.send(piperReq, HttpResponse.BodyHandlers.ofByteArray());
-            if (piperRes.statusCode() == 200 && piperRes.body().length > 0) {
-                return Optional.of(new VoiceAudioPayload(piperRes.body(), "audio/wav", "piper-tts"));
-            }
-        } catch (Exception ex) {
-            log.debug("Piper TTS unreachable, checking OpenAI/browser fallback: {}", ex.getMessage());
-        }
-
-        // 2. Optional OpenAI TTS fallback when key is configured
-        if (!properties.hasUsableOpenAiKey()) {
-            return Optional.empty();
-        }
-        try {
-            String voice = "TECH_LEAD_MALE".equalsIgnoreCase(persona) ? "onyx" : "nova";
-            Map<String, Object> body = Map.of(
-                    "model", properties.getOpenaiTtsModel(),
-                    "voice", voice,
-                    "input", cleanText
-            );
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create("https://api.openai.com/v1/audio/speech"))
-                    .timeout(Duration.ofSeconds(15))
-                    .header("Authorization", "Bearer " + properties.getOpenaiApiKey())
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
-                    .build();
-            HttpResponse<byte[]> response = httpClient.send(request, HttpResponse.BodyHandlers.ofByteArray());
-            if (response.statusCode() == 200 && response.body().length > 0) {
-                return Optional.of(new VoiceAudioPayload(response.body(), "audio/mpeg", "openai-tts"));
-            }
-        } catch (Exception ex) {
-            log.debug("OpenAI TTS fallback to browser SpeechSynthesis: {}", ex.getMessage());
-        }
-        return Optional.empty();
-    }
-
     public LocalAiStatusDto probeLocalAiStatus() {
-        boolean whisperReady = probeGetOk(stripTrailingSlash(properties.getWhisperSttBaseUrl()) + "/health");
-        boolean piperReady = probeGetOk(stripTrailingSlash(properties.getPiperTtsBaseUrl()) + "/health");
+        boolean geminiReady = properties.hasUsableGeminiKey();
         return new LocalAiStatusDto(
                 properties.getProvider(),
-                properties.hasUsableGeminiKey(),
+                geminiReady,
                 properties.getGeminiChatModel(),
-                properties.getGeminiEmbeddingModel(),
-                whisperReady,
-                properties.getWhisperSttModel(),
-                piperReady
+                properties.getGeminiLiveModel(),
+                geminiReady
         );
-    }
-
-    private boolean probeGetOk(String url) {
-        try {
-            HttpRequest req = HttpRequest.newBuilder()
-                    .uri(URI.create(url))
-                    .timeout(Duration.ofMillis(600))
-                    .GET()
-                    .build();
-            HttpResponse<Void> res = httpClient.send(req, HttpResponse.BodyHandlers.discarding());
-            return res.statusCode() >= 200 && res.statusCode() < 300;
-        } catch (Exception ignored) {
-            return false;
-        }
-    }
-
-    private void writeFormField(ByteArrayOutputStream out, String boundary, String name, String value) throws Exception {
-        out.write(("--" + boundary + "\r\n").getBytes(StandardCharsets.UTF_8));
-        out.write(("Content-Disposition: form-data; name=\"" + name + "\"\r\n\r\n").getBytes(StandardCharsets.UTF_8));
-        out.write((value + "\r\n").getBytes(StandardCharsets.UTF_8));
-    }
-
-    private String stripTrailingSlash(String url) {
-        if (url == null) return "";
-        return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
     }
 
     private Optional<String> callOpenAiChat(String systemPrompt, String userPrompt) {

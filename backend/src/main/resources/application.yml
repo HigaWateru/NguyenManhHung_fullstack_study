@@ -104,14 +104,11 @@ app:
     gemini-api-key: ${GEMINI_API_KEY:}
     gemini-chat-model: ${GEMINI_CHAT_MODEL:gemini-2.5-flash}
     gemini-embedding-model: ${GEMINI_EMBEDDING_MODEL:text-embedding-004}
-    whisper-stt-base-url: ${WHISPER_STT_BASE_URL:http://localhost:8000}
-    whisper-stt-model: ${WHISPER_STT_MODEL:Systran/faster-whisper-small}
-    piper-tts-base-url: ${PIPER_TTS_BASE_URL:http://localhost:8002}
-    piper-tts-voice-vi: ${PIPER_TTS_VOICE_VI:vi_VN-vais1000-medium}
-    piper-tts-voice-en: ${PIPER_TTS_VOICE_EN:en_US-lessac-medium}
+    gemini-live-model: ${GEMINI_LIVE_MODEL:gemini-2.5-flash-native-audio-latest}
+    gemini-live-voice-female: ${GEMINI_LIVE_VOICE_FEMALE:Aoede}
+    gemini-live-voice-male: ${GEMINI_LIVE_VOICE_MALE:Charon}
     openai-api-key: ${OPENAI_API_KEY:}
     openai-chat-model: ${OPENAI_CHAT_MODEL:gpt-4o-mini}
-    openai-tts-model: ${OPENAI_TTS_MODEL:tts-1}
     max-tokens-per-session: ${AI_MAX_TOKENS_PER_SESSION:30000}
     max-tool-steps: ${AI_MAX_TOOL_STEPS:5}
 

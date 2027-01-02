@@ -9,6 +9,7 @@ dependencies {
     implementation(libs.spring.cloud.starter.openfeign)
     implementation(libs.spring.cloud.starter.circuitbreaker.resilience4j)
     implementation(libs.spring.boot.starter.data.jpa)
+    implementation(libs.spring.boot.starter.websocket)
     implementation(libs.spring.boot.starter.actuator)
     implementation(libs.springdoc.openapi.starter.webmvc.ui)
     runtimeOnly(libs.postgresql)

@@ -10,15 +10,12 @@ public class InterviewAiProperties {
     private String provider = "gemini";
     private String geminiApiKey = "";
     private String geminiChatModel = "gemini-2.5-flash";
+    private String geminiLiveModel = "gemini-2.5-flash-native-audio-latest";
+    private String geminiLiveVoiceFemale = "Aoede";
+    private String geminiLiveVoiceMale = "Charon";
     private String geminiEmbeddingModel = "text-embedding-004";
-    private String whisperSttBaseUrl = "http://localhost:8000";
-    private String whisperSttModel = "Systran/faster-whisper-small";
-    private String piperTtsBaseUrl = "http://localhost:8002";
-    private String piperTtsVoiceVi = "vi_VN-vais1000-medium";
-    private String piperTtsVoiceEn = "en_US-lessac-medium";
     private String openaiApiKey = "";
     private String openaiChatModel = "gpt-4o-mini";
-    private String openaiTtsModel = "tts-1";
     private int maxTokensPerSession = 30_000;
     private int maxToolSteps = 5;
 
@@ -38,46 +35,6 @@ public class InterviewAiProperties {
         this.geminiEmbeddingModel = geminiEmbeddingModel;
     }
 
-    public String getWhisperSttBaseUrl() {
-        return whisperSttBaseUrl;
-    }
-
-    public void setWhisperSttBaseUrl(String whisperSttBaseUrl) {
-        this.whisperSttBaseUrl = whisperSttBaseUrl;
-    }
-
-    public String getWhisperSttModel() {
-        return whisperSttModel;
-    }
-
-    public void setWhisperSttModel(String whisperSttModel) {
-        this.whisperSttModel = whisperSttModel;
-    }
-
-    public String getPiperTtsBaseUrl() {
-        return piperTtsBaseUrl;
-    }
-
-    public void setPiperTtsBaseUrl(String piperTtsBaseUrl) {
-        this.piperTtsBaseUrl = piperTtsBaseUrl;
-    }
-
-    public String getPiperTtsVoiceVi() {
-        return piperTtsVoiceVi;
-    }
-
-    public void setPiperTtsVoiceVi(String piperTtsVoiceVi) {
-        this.piperTtsVoiceVi = piperTtsVoiceVi;
-    }
-
-    public String getPiperTtsVoiceEn() {
-        return piperTtsVoiceEn;
-    }
-
-    public void setPiperTtsVoiceEn(String piperTtsVoiceEn) {
-        this.piperTtsVoiceEn = piperTtsVoiceEn;
-    }
-
     public String getOpenaiApiKey() {
         return openaiApiKey;
     }
@@ -94,14 +51,6 @@ public class InterviewAiProperties {
         this.openaiChatModel = openaiChatModel;
     }
 
-    public String getOpenaiTtsModel() {
-        return openaiTtsModel;
-    }
-
-    public void setOpenaiTtsModel(String openaiTtsModel) {
-        this.openaiTtsModel = openaiTtsModel;
-    }
-
     public String getGeminiApiKey() {
         return geminiApiKey;
     }
@@ -116,6 +65,30 @@ public class InterviewAiProperties {
 
     public void setGeminiChatModel(String geminiChatModel) {
         this.geminiChatModel = geminiChatModel;
+    }
+
+    public String getGeminiLiveModel() {
+        return geminiLiveModel;
+    }
+
+    public void setGeminiLiveModel(String geminiLiveModel) {
+        this.geminiLiveModel = geminiLiveModel;
+    }
+
+    public String getGeminiLiveVoiceFemale() {
+        return geminiLiveVoiceFemale;
+    }
+
+    public void setGeminiLiveVoiceFemale(String geminiLiveVoiceFemale) {
+        this.geminiLiveVoiceFemale = geminiLiveVoiceFemale;
+    }
+
+    public String getGeminiLiveVoiceMale() {
+        return geminiLiveVoiceMale;
+    }
+
+    public void setGeminiLiveVoiceMale(String geminiLiveVoiceMale) {
+        this.geminiLiveVoiceMale = geminiLiveVoiceMale;
     }
 
     public int getMaxTokensPerSession() {

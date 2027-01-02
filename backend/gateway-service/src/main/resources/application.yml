@@ -54,6 +54,10 @@ spring:
           uri: lb://INTERVIEW-SERVICE
           predicates:
             - Path=/api/v1/interviews/**,/api/v1/question-banks/**,/api/v1/recruiter/**,/api/v1/admin/hiring-profiles/**,/api/v1/users/me/career-fit
+        - id: interview-service-ws-route
+          uri: lb:ws://INTERVIEW-SERVICE
+          predicates:
+            - Path=/ws/interviews/**
         - id: progress-service-route
           uri: lb://PROGRESS-SERVICE
           predicates:

@@ -7,7 +7,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -15,7 +14,6 @@ import java.util.Map;
 
 import static org.hamcrest.Matchers.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -31,6 +29,9 @@ class InterviewOrchestrationAndCareerFitTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private com.study.fullstack.interview.service.InterviewOrchestrationService orchestrationService;
 
     @Test
     void fullNaturalLifecycleWithVoiceModeCodeToolAndOwnerOnlyCareerFit() throws Exception {
@@ -211,20 +212,47 @@ class InterviewOrchestrationAndCareerFitTest {
     }
 
     @Test
-    void localAiVoiceStatusAndSttEndpointsRespondCleanly() throws Exception {
+    void geminiLiveVoiceStatusEndpointRespondsCleanly() throws Exception {
         mockMvc.perform(get("/api/v1/interviews/voice/status"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.activeProvider").value("gemini"))
                 .andExpect(jsonPath("$.geminiChatModel").value("gemini-2.5-flash"))
-                .andExpect(jsonPath("$.whisperModel").isNotEmpty());
+                .andExpect(jsonPath("$.geminiLiveModel").value("gemini-2.5-flash-native-audio-latest"))
+                .andExpect(jsonPath("$.geminiLiveReady").isBoolean());
+    }
 
-        MockMultipartFile emptyAudio = new MockMultipartFile("audio", "empty.webm", "audio/webm", new byte[0]);
-        mockMvc.perform(multipart("/api/v1/interviews/voice/stt").file(emptyAudio))
-                .andExpect(status().isBadRequest());
+    @Test
+    void liveTranscriptTurnPersistsAndProducesScorecardWithCareerFit() throws Exception {
+        MvcResult startRes = mockMvc.perform(post("/api/v1/interviews/sessions")
+                        .header("X-User-Id", USER_A)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "title", "Phỏng vấn Live Backend",
+                                "trackSlug", "2-backend",
+                                "targetRole", "Backend Engineer",
+                                "targetLevel", "Middle",
+                                "mode", "MIXED_FULL_LOOP",
+                                "communicationMode", "VOICE",
+                                "interviewLanguage", "vi",
+                                "interviewerPersona", "TECH_LEAD_MALE"
+                        ))))
+                .andExpect(status().isCreated())
+                .andReturn();
 
-        MockMultipartFile sampleAudio = new MockMultipartFile("audio", "sample.webm", "audio/webm", new byte[]{1, 2, 3, 4});
-        int sttStatus = mockMvc.perform(multipart("/api/v1/interviews/voice/stt").file(sampleAudio).param("language", "vi"))
-                .andReturn().getResponse().getStatus();
-        org.junit.jupiter.api.Assertions.assertTrue(sttStatus == 200 || sttStatus == 503);
+        String sessionId = objectMapper.readTree(startRes.getResponse().getContentAsString()).get("sessionId").asText();
+
+        orchestrationService.recordLiveTranscriptTurn(
+                sessionId,
+                "Em làm Backend Engineer Java 21 với Spring Boot và PostgreSQL khoảng 2 năm.",
+                "Rất tốt, vậy em xử lý lỗi N+1 trong JPA như thế nào?"
+        );
+
+        mockMvc.perform(post("/api/v1/interviews/sessions/" + sessionId + "/finish")
+                        .header("X-User-Id", USER_A)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.overallScore").isNumber())
+                .andExpect(jsonPath("$.careerFit.estimatedLevel").isNotEmpty());
     }
 }

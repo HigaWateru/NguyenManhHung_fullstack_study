@@ -491,16 +491,54 @@ public class InterviewOrchestrationService {
         return careerFitEngine.getCareerReadiness(userId);
     }
 
-    public Optional<InterviewLlmGateway.VoiceAudioPayload> synthesizeVoice(VoiceTtsRequest req) {
-        return llmGateway.synthesizeVoiceAudio(req.text(), req.persona(), req.language());
-    }
-
-    public Optional<VoiceSttResponseDto> transcribeVoice(byte[] audioBytes, String filename, String contentType, String language) {
-        return llmGateway.transcribeAudioWithWhisper(audioBytes, filename, contentType, language);
-    }
-
     public LocalAiStatusDto getLocalAiStatus() {
         return llmGateway.probeLocalAiStatus();
+    }
+
+    @Transactional
+    public void recordLiveTranscriptTurn(String sessionIdRaw, String userText, String assistantText) {
+        if (sessionIdRaw == null || sessionIdRaw.isBlank()) {
+            return;
+        }
+        UUID sessionId;
+        try {
+            sessionId = UUID.fromString(sessionIdRaw.trim());
+        } catch (IllegalArgumentException ignored) {
+            return;
+        }
+        Optional<InterviewSessionEntity> opt = sessionRepository.findById(sessionId);
+        if (opt.isEmpty()) {
+            return;
+        }
+        InterviewSessionEntity session = opt.get();
+        if (!"ACTIVE".equalsIgnoreCase(session.getStatus())) {
+            return;
+        }
+        List<InterviewMessageEntity> existing = messageRepository.findBySessionIdOrderByTurnOrderAsc(sessionId);
+        int nextTurn = existing.size() + 1;
+        String currentPhase = session.getCurrentPhase() != null ? session.getCurrentPhase() : "GREETING_INTRO";
+
+        String cleanedUser = userText != null ? userText.trim() : "";
+        String cleanedAssistant = assistantText != null ? assistantText.trim() : "";
+
+        if (!cleanedUser.isEmpty()) {
+            saveMessage(sessionId, nextTurn++, "USER", currentPhase, "VOICE", cleanedUser, null, null);
+        }
+        if (!cleanedAssistant.isEmpty()) {
+            long userTurnsInPhase = existing.stream()
+                    .filter(m -> "USER".equalsIgnoreCase(m.getRole()) && currentPhase.equalsIgnoreCase(m.getPhase()))
+                    .count() + (cleanedUser.isEmpty() ? 0 : 1);
+            String nextPhase = determineNextPhase(currentPhase, userTurnsInPhase);
+            saveMessage(sessionId, nextTurn, "ASSISTANT", nextPhase, "VOICE", cleanedAssistant, null, null);
+            session.setCurrentPhase(nextPhase);
+            int estimatedTokens = (cleanedUser.length() + cleanedAssistant.length()) / 3;
+            session.setTokensUsed(Math.min(aiProperties.getMaxTokensPerSession(), session.getTokensUsed() + estimatedTokens));
+            sessionRepository.save(session);
+        } else if (!cleanedUser.isEmpty()) {
+            int estimatedTokens = cleanedUser.length() / 3;
+            session.setTokensUsed(Math.min(aiProperties.getMaxTokensPerSession(), session.getTokensUsed() + estimatedTokens));
+            sessionRepository.save(session);
+        }
     }
 
     private String determineNextPhase(String currentPhase, long userTurnsInPhase) {
