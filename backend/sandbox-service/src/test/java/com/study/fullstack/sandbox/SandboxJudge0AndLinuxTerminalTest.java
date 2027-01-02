@@ -201,6 +201,34 @@ class SandboxJudge0AndLinuxTerminalTest {
     }
 
     @Test
+    void preservesVietnameseUtf8OutputInLocalJdk21Sandbox() {
+        SandboxSessionDto javaSession = workspaceService.createSession(new CreateSandboxRequest(
+                "java-core-deep-dive",
+                "java-gradle",
+                Map.of("Main.java", """
+                        public class Main {
+                            public static void main(String[] args) {
+                                System.out.println("In ra tạm thời");
+                                System.out.println("Xin chào Tiếng Việt: đ, ă, â, ê, ô, ơ, ư");
+                            }
+                        }
+                        """),
+                null,
+                "JUDGE0_EXECUTION"
+        ));
+
+        Judge0RunResponse javaRun = workspaceService.runJudge0(javaSession.sandboxId(), new Judge0RunRequest(
+                null, "Main.java", 91, "", javaSession.files(), List.of("In ra tiếng Việt"), List.of(), ""
+        ));
+        assertThat(javaRun.statusId()).isEqualTo(3);
+        assertThat(javaRun.engineMode()).isEqualTo("LOCAL_JDK21_SANDBOX");
+        assertThat(javaRun.stdout())
+                .contains("In ra tạm thời")
+                .contains("Xin chào Tiếng Việt: đ, ă, â, ê, ô, ơ, ư")
+                .doesNotContain("?");
+    }
+
+    @Test
     void executesMultiRowInsertAndTransactionsInIsolatedSqlSandbox() {
         SandboxSessionDto multiRowSession = workspaceService.createSession(new CreateSandboxRequest(
                 "transactions-isolation-locking",

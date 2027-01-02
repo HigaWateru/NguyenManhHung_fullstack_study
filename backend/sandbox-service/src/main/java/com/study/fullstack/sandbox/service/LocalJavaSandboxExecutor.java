@@ -252,6 +252,11 @@ public class LocalJavaSandboxExecutor {
                     "-Xmx128m",
                     "-XX:+UseSerialGC",
                     "-Dfile.encoding=UTF-8",
+                    "-Dstdout.encoding=UTF-8",
+                    "-Dstderr.encoding=UTF-8",
+                    "-Dsun.stdout.encoding=UTF-8",
+                    "-Dsun.stderr.encoding=UTF-8",
+                    "-Dstdin.encoding=UTF-8",
                     "-cp",
                     outDir.toString(),
                     mainClass
