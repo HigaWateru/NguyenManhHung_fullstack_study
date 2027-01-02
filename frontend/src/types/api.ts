@@ -475,20 +475,11 @@ export interface CareerReadinessDto {
   updatedAt: string;
 }
 
-export interface VoiceSttResponseDto {
-  text: string;
-  engine: string;
-  language: string;
-  latencyMs: number;
-}
-
 export interface LocalAiStatusDto {
   activeProvider: string;
   geminiConfigured: boolean;
   geminiChatModel: string;
-  geminiEmbeddingModel: string;
-  whisperReady: boolean;
-  whisperModel: string;
-  piperReady: boolean;
+  geminiLiveModel: string;
+  geminiLiveReady: boolean;
 }
 

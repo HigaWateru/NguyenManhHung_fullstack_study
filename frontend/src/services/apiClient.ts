@@ -27,7 +27,6 @@ import type {
   InterviewerPersonaId,
   LocalAiStatusDto,
   Judge0BatchRunResponseDto,
-  VoiceSttResponseDto,
   Judge0RunResponseDto,
   KnowledgeSearchMode,
   KnowledgeSearchResponseDto,
@@ -60,6 +59,11 @@ const INTERVIEW_BASE = import.meta.env.VITE_INTERVIEW_API_URL || 'http://localho
 export function getSandboxWebSocketUrl(sandboxId: string): string {
   const wsOrigin = GATEWAY_ORIGIN.replace(/^http/i, 'ws');
   return `${wsOrigin}/ws/sandboxes/${encodeURIComponent(sandboxId)}/terminal?protocol=json`;
+}
+
+export function getInterviewLiveWebSocketUrl(): string {
+  const wsOrigin = GATEWAY_ORIGIN.replace(/^http/i, 'ws');
+  return `${wsOrigin}/ws/interviews/live`;
 }
 
 interface LocalNoteEntity extends BaseEntity {
@@ -2021,53 +2025,6 @@ export const apiClient = {
         INTERVIEW_BASE
       );
       return data;
-    } catch {
-      return null;
-    }
-  },
-
-  async transcribeCandidateVoice(
-    audioBlob: Blob,
-    language: InterviewLanguageCode
-  ): Promise<VoiceSttResponseDto | null> {
-    try {
-      const form = new FormData();
-      form.append('audio', audioBlob, 'recording.webm');
-      form.append('language', language);
-      const res = await fetch(
-        `${GATEWAY_BASE}/interviews/voice/stt`,
-        buildAuthInit({
-          method: 'POST',
-          body: form,
-        })
-      );
-      if (!res.ok) {
-        return null;
-      }
-      return (await res.json()) as VoiceSttResponseDto;
-    } catch {
-      return null;
-    }
-  },
-
-  async synthesizeRecruiterVoice(
-    text: string,
-    persona: InterviewerPersonaId,
-    language: InterviewLanguageCode
-  ): Promise<Blob | null> {
-    try {
-      const res = await fetch(
-        `${GATEWAY_BASE}/interviews/voice/tts`,
-        buildAuthInit({
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text, persona, language }),
-        })
-      );
-      if (res.status === 200) {
-        return await res.blob();
-      }
-      return null;
     } catch {
       return null;
     }

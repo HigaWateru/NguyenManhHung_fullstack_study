@@ -8,7 +8,7 @@ import {
   type StructuredScorecard,
   type TargetLevelKind,
 } from '../data/demoData';
-import { useInterviewVoice } from '../hooks/useInterviewVoice';
+import { useGeminiLiveInterview } from '../hooks/useGeminiLiveInterview';
 import { apiClient } from '../services/apiClient';
 import type {
   CareerFitAssessmentDto,
@@ -292,7 +292,6 @@ export function InterviewPanel({
   const [interviewLanguage, setInterviewLanguage] = useState<InterviewLanguageCode>('vi');
   const [interviewerPersona, setInterviewerPersona] =
     useState<InterviewerPersonaId>('RECRUITER_FEMALE');
-  const [autoSendAfterStop, setAutoSendAfterStop] = useState<boolean>(false);
 
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [currentPhase, setCurrentPhase] = useState<InterviewPhaseId>('GREETING_INTRO');
@@ -328,13 +327,46 @@ export function InterviewPanel({
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const streamTimerRef = useRef<number | null>(null);
-  const pendingAutoSubmitRef = useRef<string | null>(null);
+  const spaceHeldRef = useRef<boolean>(false);
 
-  const voice = useInterviewVoice({
-    language: interviewLanguage,
-    persona: interviewerPersona,
-    initialAutoSpeak: true,
-  });
+  const liveVoice = useGeminiLiveInterview();
+  const isLiveActive = stage === 'active' && communicationMode === 'VOICE';
+
+  const handleLiveTurnComplete = (userText: string, aiText: string) => {
+    const newEntries: ChatMessageItem[] = [];
+    if (userText.trim()) {
+      newEntries.push({
+        id: `live-u-${Date.now()}`,
+        role: 'user',
+        phase: currentPhase,
+        content: userText.trim(),
+      });
+    }
+    if (aiText.trim()) {
+      newEntries.push({
+        id: `live-a-${Date.now() + 1}`,
+        role: 'assistant',
+        phase: currentPhase,
+        content: aiText.trim(),
+      });
+    }
+    if (newEntries.length > 0) {
+      setMessages((prev) => [...prev, ...newEntries]);
+    }
+  };
+
+  function connectLiveForSession(sid: string | null, initQuestion?: string) {
+    liveVoice.connect({
+      sessionId: sid,
+      language: interviewLanguage,
+      persona: interviewerPersona,
+      trackSlug: activePack?.trackSlug || selectedTrack,
+      targetLevel: activePack?.targetLevel || level,
+      mode: activePack?.mode || mode,
+      initialQuestion: initQuestion,
+      onTurnComplete: handleLiveTurnComplete,
+    });
+  }
 
   const personaMeta = useMemo(
     () => getPersonaMeta(interviewerPersona, interviewLanguage),
@@ -348,8 +380,7 @@ export function InterviewPanel({
       window.clearInterval(streamTimerRef.current);
       streamTimerRef.current = null;
     }
-    voice.stopSpeaking();
-    voice.stopListening();
+    liveVoice.disconnect();
     setSelectedTrack(activePack.trackSlug);
     setLevel(activePack.targetLevel);
     setMode(activePack.mode);
@@ -398,14 +429,16 @@ export function InterviewPanel({
         if (created) {
           setSessionId(created.sessionId);
           setDifficultyLevel(created.difficultyLevel);
+          if (communicationMode === 'VOICE') {
+            connectLiveForSession(created.sessionId, activePack.initialQuestion);
+          }
         } else {
           setSessionId(null);
+          if (communicationMode === 'VOICE') {
+            connectLiveForSession(null, activePack.initialQuestion);
+          }
         }
       });
-
-    if (communicationMode === 'VOICE' && voice.autoSpeak) {
-      void voice.speak(initMsg.content, initMsg.id);
-    }
   }, [activePack]);
 
   // Đồng hồ đếm ngược phiên phỏng vấn & đếm số lần chuyển tab ở Strict Mode
@@ -439,13 +472,6 @@ export function InterviewPanel({
     };
   }, []);
 
-  const lastAssistantMessage = useMemo(() => {
-    for (let i = messages.length - 1; i >= 0; i -= 1) {
-      if (messages[i].role === 'assistant') return messages[i];
-    }
-    return null;
-  }, [messages]);
-
   function finishAssistantMessage(
     content: string,
     phase: InterviewPhaseId,
@@ -462,9 +488,6 @@ export function InterviewPanel({
       citationLabel,
     };
     setMessages((prev) => [...prev, finalMsg]);
-    if (communicationMode === 'VOICE' && voice.autoSpeak) {
-      void voice.speak(content, finalMsg.id);
-    }
   }
 
   function simulateStreamReply(
@@ -499,8 +522,7 @@ export function InterviewPanel({
 
   async function handleStartFreeInterview() {
     onClearActivePack();
-    voice.stopSpeaking();
-    voice.stopListening();
+    liveVoice.disconnect();
 
     const trackMeta = tracks.find((t) => t.slug === selectedTrack);
     const trackTitle = trackMeta?.title || selectedTrack;
@@ -547,10 +569,10 @@ export function InterviewPanel({
         citationSlug: first.citationSlug,
         citationLabel: first.citationLabel,
       };
-      setMessages([msgItem]);
+      setMessages(communicationMode === 'VOICE' ? [] : [msgItem]);
       setStage('active');
-      if (communicationMode === 'VOICE' && voice.autoSpeak) {
-        void voice.speak(msgItem.content, msgItem.id);
+      if (communicationMode === 'VOICE') {
+        connectLiveForSession(created.sessionId);
       }
       return;
     }
@@ -569,18 +591,21 @@ export function InterviewPanel({
           ? '1-Frontend/React-Core.md'
           : '2-Backend/Spring-Boot-Microservices.md',
     };
-    setMessages([msgItem]);
+    setMessages(communicationMode === 'VOICE' ? [] : [msgItem]);
     setStage('active');
-    if (communicationMode === 'VOICE' && voice.autoSpeak) {
-      void voice.speak(msgItem.content, msgItem.id);
+    if (communicationMode === 'VOICE') {
+      connectLiveForSession(null);
     }
   }
 
   async function submitAnswerText(rawText: string, channel: InterviewCommunicationMode) {
     const text = rawText.trim();
     if (!text || isStreaming) return;
-    voice.stopListening();
-    voice.stopSpeaking();
+    if (isLiveActive && liveVoice.status === 'ready') {
+      setDraft('');
+      liveVoice.sendTextTurn(text);
+      return;
+    }
     setDraft('');
 
     const currentTurnInPhase =
@@ -681,7 +706,7 @@ export function InterviewPanel({
 
   async function handleAdvancePhase() {
     if (isStreaming) return;
-    voice.stopSpeaking();
+    liveVoice.clearPlayback();
     if (sessionId) {
       const turn = await apiClient.advanceInterviewPhase(sessionId);
       if (turn) {
@@ -790,8 +815,7 @@ export function InterviewPanel({
       window.clearInterval(streamTimerRef.current);
       streamTimerRef.current = null;
     }
-    voice.stopListening();
-    voice.stopSpeaking();
+    liveVoice.disconnect();
     setIsStreaming(false);
     setStreamingText('');
 
@@ -860,29 +884,54 @@ export function InterviewPanel({
     onInterviewCompleted?.();
   }
 
-  function handleToggleMic() {
-    if (voice.isListening) {
-      voice.stopListening();
+  // Push-to-Talk: giữ phím Space để nói trực tiếp với Gemini Live, thả ra để nghe phản hồi ngay
+  useEffect(() => {
+    if (stage !== 'active' || communicationMode !== 'VOICE') {
+      spaceHeldRef.current = false;
       return;
     }
-    pendingAutoSubmitRef.current = draft.trim();
-    voice.startListening(
-      (chunk) => {
-        setDraft((prev) => {
-          const next = `${prev} ${chunk}`.trim();
-          pendingAutoSubmitRef.current = next;
-          return next;
-        });
-      },
-      (accumulated) => {
-        if (autoSendAfterStop && accumulated.trim()) {
-          const combined = (pendingAutoSubmitRef.current || accumulated).trim();
-          pendingAutoSubmitRef.current = null;
-          void submitAnswerText(combined, 'VOICE');
-        }
+
+    function isEditableTarget(el: EventTarget | null): boolean {
+      if (!(el instanceof HTMLElement)) return false;
+      const tag = el.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+      if (el.isContentEditable) return true;
+      return Boolean(el.closest('.monaco-editor'));
+    }
+
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.code !== 'Space' || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (isEditableTarget(e.target) || isEditableTarget(document.activeElement)) return;
+      e.preventDefault();
+      if (spaceHeldRef.current) return;
+      spaceHeldRef.current = true;
+      void liveVoice.startMicStream();
+    }
+
+    function onKeyUp(e: KeyboardEvent) {
+      if (e.code !== 'Space') return;
+      if (!spaceHeldRef.current) return;
+      e.preventDefault();
+      spaceHeldRef.current = false;
+      liveVoice.stopMicStream(true);
+    }
+
+    function onWindowBlur() {
+      if (spaceHeldRef.current) {
+        spaceHeldRef.current = false;
+        liveVoice.stopMicStream(true);
       }
-    );
-  }
+    }
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onWindowBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onWindowBlur);
+    };
+  }, [stage, communicationMode, liveVoice.status]);
 
   const mins = String(Math.floor(remainingSeconds / 60)).padStart(2, '0');
   const secs = String(remainingSeconds % 60).padStart(2, '0');
@@ -892,38 +941,27 @@ export function InterviewPanel({
   );
 
   if (stage === 'setup') {
-    const langPrefix = interviewLanguage === 'en' ? 'en' : 'vi';
-    const filteredVoices = voice.voices.filter((v) =>
-      v.lang.toLowerCase().startsWith(langPrefix)
-    );
-    const voiceOptions = filteredVoices.length > 0 ? filteredVoices : voice.voices;
-
     return (
       <div className="panel-body-scroll">
         <div className="interview-setup">
           <h2 className="panel-heading">Phỏng vấn kỹ thuật với AI</h2>
           <p className="panel-lead">
-            AI hội thoại và chấm điểm chạy bằng Google Gemini 2.5 Flash; giọng nói hỗ trợ Faster-Whisper STT & Piper TTS cục bộ (tự fallback trình duyệt nếu chưa bật Docker).
+            Sử dụng duy nhất Gemini Live Native Audio (đàm thoại 2 chiều trực tiếp qua WebSocket) giúp tiếng Việt bản địa chuẩn dấu, phân biệt rõ giọng Nam/Nữ và phát âm mượt từ tiếng Anh chuyên ngành IT.
           </p>
 
           <div className="iv-status-strip" aria-label="Trạng thái dịch vụ AI và giọng nói">
             <span className={`iv-status-pill ${aiStatus?.geminiConfigured ? 'is-ready' : ''}`}>
               <span className="iv-status-dot" aria-hidden="true" />
               <span>
-                {aiStatus?.geminiChatModel || 'gemini-2.5-flash'}:{' '}
-                {aiStatus?.geminiConfigured ? 'Sẵn sàng' : 'Dự phòng RAG'}
+                {aiStatus?.geminiChatModel || 'gemini-2.5-flash'} (Hội thoại & Chấm điểm):{' '}
+                {aiStatus?.geminiConfigured ? 'Sẵn sàng' : 'Cần GEMINI_API_KEY'}
               </span>
             </span>
-            <span className={`iv-status-pill ${aiStatus?.whisperReady ? 'is-ready' : ''}`}>
+            <span className={`iv-status-pill ${aiStatus?.geminiLiveReady ? 'is-ready' : ''}`}>
               <span className="iv-status-dot" aria-hidden="true" />
               <span>
-                Faster-Whisper STT: {aiStatus?.whisperReady ? 'Sẵn sàng' : 'Dự phòng trình duyệt'}
-              </span>
-            </span>
-            <span className={`iv-status-pill ${aiStatus?.piperReady ? 'is-ready' : ''}`}>
-              <span className="iv-status-dot" aria-hidden="true" />
-              <span>
-                Piper TTS: {aiStatus?.piperReady ? 'Sẵn sàng' : 'Dự phòng trình duyệt'}
+                Gemini Live Audio 2 chiều (Nam/Nữ):{' '}
+                {aiStatus?.geminiLiveReady ? 'Sẵn sàng' : 'Cần GEMINI_API_KEY'}
               </span>
             </span>
           </div>
@@ -936,10 +974,7 @@ export function InterviewPanel({
                 role="radio"
                 aria-checked={communicationMode === 'TYPING'}
                 className={`iv-mode-card ${communicationMode === 'TYPING' ? 'is-active' : ''}`}
-                onClick={() => {
-                  setCommunicationMode('TYPING');
-                  voice.stopSpeaking();
-                }}
+                onClick={() => setCommunicationMode('TYPING')}
               >
                 <span className="iv-mode-card-head">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -976,7 +1011,7 @@ export function InterviewPanel({
           </div>
 
           <div className="iv-voice-config-box">
-            <span className="field-label">Người phỏng vấn & giọng nói</span>
+            <span className="field-label">Người phỏng vấn & giọng nói (Gemini Live)</span>
             <div className="segmented-row" role="radiogroup" aria-label="Chọn người phỏng vấn">
               <button
                 type="button"
@@ -985,7 +1020,7 @@ export function InterviewPanel({
                 className={`segmented-item ${interviewerPersona === 'RECRUITER_FEMALE' ? 'active' : ''}`}
                 onClick={() => setInterviewerPersona('RECRUITER_FEMALE')}
               >
-                Chị Minh Châu (HR Tech)
+                Chị Minh Châu (Nữ · Aoede)
               </button>
               <button
                 type="button"
@@ -994,73 +1029,29 @@ export function InterviewPanel({
                 className={`segmented-item ${interviewerPersona === 'TECH_LEAD_MALE' ? 'active' : ''}`}
                 onClick={() => setInterviewerPersona('TECH_LEAD_MALE')}
               >
-                Anh Hoàng Nam (Tech Lead)
+                Anh Hoàng Nam (Nam · Charon)
               </button>
             </div>
 
-            <div className="iv-voice-config-row">
-              <select
-                className="studio-select"
-                style={{ width: 'auto', minWidth: 140 }}
-                aria-label="Ngôn ngữ phỏng vấn"
-                value={interviewLanguage}
-                onChange={(e) => setInterviewLanguage(e.target.value as InterviewLanguageCode)}
+            <div className="segmented-row" role="radiogroup" aria-label="Ngôn ngữ phỏng vấn">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={interviewLanguage === 'vi'}
+                className={`segmented-item ${interviewLanguage === 'vi' ? 'active' : ''}`}
+                onClick={() => setInterviewLanguage('vi')}
               >
-                <option value="vi">Tiếng Việt</option>
-                <option value="en">English</option>
-              </select>
-
-              {communicationMode === 'VOICE' && voice.ttsSupported && (
-                <>
-                  <select
-                    className="studio-select"
-                    style={{ width: 'auto', minWidth: 150 }}
-                    aria-label="Tốc độ giọng nói"
-                    value={voice.speechRate}
-                    onChange={(e) => voice.setSpeechRate(Number(e.target.value))}
-                  >
-                    <option value={0.9}>Tốc độ 0.9x</option>
-                    <option value={1}>Tốc độ 1.0x</option>
-                    <option value={1.15}>Tốc độ 1.15x</option>
-                    <option value={1.25}>Tốc độ 1.25x</option>
-                  </select>
-
-                  {voiceOptions.length > 0 && (
-                    <select
-                      className="studio-select"
-                      style={{ flex: 1, minWidth: 180 }}
-                      aria-label="Chọn giọng đọc trình duyệt"
-                      value={voice.selectedVoiceUri}
-                      onChange={(e) => voice.setSelectedVoiceUri(e.target.value)}
-                    >
-                      <option value="">Giọng tự động phù hợp</option>
-                      {voiceOptions.slice(0, 12).map((v) => (
-                        <option key={v.voiceURI} value={v.voiceURI}>
-                          {v.name} ({v.lang})
-                        </option>
-                      ))}
-                    </select>
-                  )}
-
-                  <button
-                    type="button"
-                    className="iv-chip-btn"
-                    onClick={() => {
-                      if (voice.isSpeaking) {
-                        voice.stopSpeaking();
-                        return;
-                      }
-                      const sample =
-                        interviewLanguage === 'en'
-                          ? `Hello, I am ${personaMeta.name}. Welcome to our interview today.`
-                          : `Chào bạn, mình là ${personaMeta.name}. Rất vui được phỏng vấn bạn hôm nay.`;
-                      void voice.speak(sample);
-                    }}
-                  >
-                    {voice.isSpeaking ? 'Dừng nghe thử' : 'Nghe thử giọng'}
-                  </button>
-                </>
-              )}
+                Tiếng Việt
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={interviewLanguage === 'en'}
+                className={`segmented-item ${interviewLanguage === 'en' ? 'active' : ''}`}
+                onClick={() => setInterviewLanguage('en')}
+              >
+                English
+              </button>
             </div>
           </div>
 
@@ -1423,8 +1414,9 @@ export function InterviewPanel({
                 communicationMode === 'VOICE' ? 'TYPING' : 'VOICE';
               setCommunicationMode(next);
               if (next === 'TYPING') {
-                voice.stopSpeaking();
-                voice.stopListening();
+                liveVoice.disconnect();
+              } else {
+                connectLiveForSession(sessionId, activePack?.initialQuestion);
               }
             }}
           >
@@ -1457,7 +1449,7 @@ export function InterviewPanel({
           <div className="iv-recruiter-info">
             <span
               className={`iv-recruiter-avatar ${personaMeta.isMale ? 'is-male' : ''} ${
-                voice.isSpeaking ? 'is-speaking' : ''
+                liveVoice.isAiSpeaking ? 'is-speaking' : ''
               }`}
               aria-hidden="true"
             >
@@ -1466,13 +1458,25 @@ export function InterviewPanel({
             <div>
               <div className="iv-recruiter-name">
                 {personaMeta.name} ({personaMeta.title})
+                <span className={`iv-live-badge ${liveVoice.status === 'ready' ? 'is-connected' : ''}`}>
+                  <span className="iv-live-dot" aria-hidden="true" />
+                  {liveVoice.status === 'ready'
+                    ? `Gemini Live · ${liveVoice.activeVoiceName || (personaMeta.isMale ? 'Charon' : 'Aoede')}`
+                    : liveVoice.status === 'connecting'
+                      ? 'Đang kết nối...'
+                      : 'Chưa kết nối'}
+                </span>
               </div>
               <div
                 className={`iv-recruiter-status ${
-                  voice.isSpeaking ? 'is-speaking' : voice.isListening ? 'is-listening' : ''
+                  liveVoice.isAiSpeaking
+                    ? 'is-speaking'
+                    : liveVoice.isMicStreaming
+                      ? 'is-listening'
+                      : ''
                 }`}
               >
-                {(voice.isSpeaking || voice.isListening) && (
+                {(liveVoice.isAiSpeaking || liveVoice.isMicStreaming) && (
                   <span className="iv-wave-bars" aria-hidden="true">
                     <span className="iv-wave-bar" />
                     <span className="iv-wave-bar" />
@@ -1480,11 +1484,15 @@ export function InterviewPanel({
                   </span>
                 )}
                 <span>
-                  {voice.isSpeaking
-                    ? 'Nhà tuyển dụng đang nói...'
-                    : voice.isListening
-                      ? 'Đang lắng nghe bạn trả lời...'
-                      : 'Sẵn sàng đối thoại bằng giọng nói'}
+                  {liveVoice.isAiSpeaking
+                    ? 'Nhà tuyển dụng đang nói trực tiếp...'
+                    : liveVoice.isMicStreaming
+                      ? 'Đang truyền giọng nói trực tiếp tới Gemini Live...'
+                      : liveVoice.status === 'ready'
+                        ? 'Sẵn sàng đàm thoại tiếng Việt tự nhiên'
+                        : liveVoice.status === 'connecting'
+                          ? 'Đang thiết lập kênh âm thanh 2 chiều...'
+                          : 'Bấm Kết nối lại để mở lại kênh Gemini Live'}
                 </span>
               </div>
             </div>
@@ -1494,36 +1502,10 @@ export function InterviewPanel({
             <button
               type="button"
               className="iv-chip-btn"
-              disabled={!lastAssistantMessage}
-              onClick={() => {
-                if (voice.isSpeaking) {
-                  voice.stopSpeaking();
-                } else if (lastAssistantMessage) {
-                  void voice.speak(lastAssistantMessage.content, lastAssistantMessage.id);
-                }
-              }}
+              onClick={() => connectLiveForSession(sessionId, activePack?.initialQuestion)}
             >
-              {voice.isSpeaking ? 'Dừng đọc' : 'Nghe lại câu hỏi'}
+              {liveVoice.status === 'ready' ? 'Kết nối lại' : 'Mở Gemini Live'}
             </button>
-            <button
-              type="button"
-              className={`iv-chip-btn ${voice.autoSpeak ? 'is-active' : ''}`}
-              onClick={() => voice.setAutoSpeak((v) => !v)}
-            >
-              {voice.autoSpeak ? 'Tự đọc: Bật' : 'Tự đọc: Tắt'}
-            </button>
-            <select
-              className="studio-select"
-              style={{ width: 'auto', padding: '4px 8px', fontSize: '0.8125rem' }}
-              aria-label="Tốc độ giọng nhà tuyển dụng"
-              value={voice.speechRate}
-              onChange={(e) => voice.setSpeechRate(Number(e.target.value))}
-            >
-              <option value={0.9}>0.9x</option>
-              <option value={1}>1.0x</option>
-              <option value={1.15}>1.15x</option>
-              <option value={1.25}>1.25x</option>
-            </select>
           </div>
         </div>
       )}
@@ -1552,24 +1534,23 @@ export function InterviewPanel({
                   Nguồn KB: {msg.citationLabel}
                 </button>
               )}
-              {msg.role === 'assistant' && voice.ttsSupported && (
-                <button
-                  type="button"
-                  className="btn-text-action"
-                  onClick={() => {
-                    if (voice.speakingMessageId === msg.id && voice.isSpeaking) {
-                      voice.stopSpeaking();
-                    } else {
-                      void voice.speak(msg.content, msg.id);
-                    }
-                  }}
-                >
-                  {voice.speakingMessageId === msg.id && voice.isSpeaking ? 'Dừng đọc' : 'Nghe lại'}
-                </button>
-              )}
             </div>
           </div>
         ))}
+
+        {isLiveActive && liveVoice.liveUserCaption && (
+          <div className="chat-turn chat-user">
+            <div className="chat-role-label">Bạn (đang nói...)</div>
+            <div className="chat-content">{liveVoice.liveUserCaption}</div>
+          </div>
+        )}
+
+        {isLiveActive && liveVoice.liveAiCaption && (
+          <div className="chat-turn chat-assistant">
+            <div className="chat-role-label">{personaMeta.name} (đang trả lời...)</div>
+            <div className="chat-content">{liveVoice.liveAiCaption}</div>
+          </div>
+        )}
 
         {isStreaming && (
           <div className="chat-turn chat-assistant">
@@ -1611,16 +1592,31 @@ export function InterviewPanel({
           </button>
         </div>
 
-        {voice.voiceError && <div className="iv-voice-error">{voice.voiceError}</div>}
+        {isLiveActive && liveVoice.liveError && (
+          <div className="iv-voice-error">{liveVoice.liveError}</div>
+        )}
 
         {communicationMode === 'VOICE' && (
           <>
+            <div className="iv-ptt-note" role="note">
+              <kbd className="iv-kbd">Space</kbd>
+              <span>
+                Giữ phím <strong>Space</strong> để nói trực tiếp với AI, thả ra để nghe phản hồi ngay (hoặc bật chế độ <strong>Rảnh tay</strong> để đàm thoại liên tục như gọi điện).
+              </span>
+            </div>
+
             <div className="iv-mic-row">
               <button
                 type="button"
-                className={`iv-mic-btn ${voice.isListening ? 'is-recording' : ''}`}
-                disabled={isStreaming || voice.isTranscribing}
-                onClick={handleToggleMic}
+                className={`iv-mic-btn ${liveVoice.isMicStreaming ? 'is-recording' : ''}`}
+                disabled={liveVoice.status !== 'ready'}
+                onClick={() => {
+                  if (liveVoice.isMicStreaming) {
+                    liveVoice.stopMicStream(true);
+                  } else {
+                    void liveVoice.startMicStream();
+                  }
+                }}
               >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z" />
@@ -1628,73 +1624,42 @@ export function InterviewPanel({
                   <line x1="12" y1="19" x2="12" y2="22" />
                 </svg>
                 <span>
-                  {voice.isTranscribing
-                    ? 'Đang chuyển thành chữ...'
-                    : voice.isListening
-                      ? 'Dừng & Chuyển chữ'
-                      : 'Bấm để nói'}
+                  {liveVoice.isMicStreaming
+                    ? 'Đang nói (Thả Space / Bấm để gửi)'
+                    : liveVoice.status === 'ready'
+                      ? 'Giữ Space hoặc bấm để nói'
+                      : 'Đang chờ kết nối Gemini Live...'}
                 </span>
               </button>
 
               <button
                 type="button"
-                className={`iv-chip-btn ${voice.sttEngine === 'WHISPER_VAD' ? 'is-active' : ''}`}
-                onClick={() =>
-                  voice.setSttEngine((curr) =>
-                    curr === 'WHISPER_VAD' ? 'BROWSER_FALLBACK' : 'WHISPER_VAD'
-                  )
-                }
+                className={`iv-chip-btn ${liveVoice.handsFreeMode ? 'is-active' : ''}`}
+                disabled={liveVoice.status !== 'ready'}
+                onClick={() => void liveVoice.toggleHandsFree()}
               >
-                {voice.sttEngine === 'WHISPER_VAD' ? 'STT: Faster-Whisper' : 'STT: Trình duyệt'}
+                {liveVoice.handsFreeMode ? 'Rảnh tay (Hands-free): Bật' : 'Rảnh tay (Hands-free): Tắt'}
               </button>
 
-              {voice.sttEngine === 'WHISPER_VAD' && (
+              {liveVoice.isAiSpeaking && (
                 <button
                   type="button"
-                  className={`iv-chip-btn ${voice.vadAutoStop ? 'is-active' : ''}`}
-                  onClick={() => voice.setVadAutoStop((v) => !v)}
+                  className="iv-chip-btn"
+                  onClick={() => liveVoice.clearPlayback()}
                 >
-                  {voice.vadAutoStop ? 'Tự dừng VAD: Bật' : 'Tự dừng VAD: Tắt'}
+                  Ngắt lời AI
                 </button>
-              )}
-
-              <button
-                type="button"
-                className={`iv-chip-btn ${autoSendAfterStop ? 'is-active' : ''}`}
-                onClick={() => setAutoSendAfterStop((v) => !v)}
-              >
-                {autoSendAfterStop ? 'Tự gửi: Bật' : 'Tự gửi: Tắt'}
-              </button>
-
-              {voice.lastSttLatencyMs !== null && voice.lastSttEngine && (
-                <span className="iv-msg-phase-tag">
-                  {voice.lastSttEngine} · {voice.lastSttLatencyMs}ms
-                </span>
-              )}
-
-              {!voice.sttSupported && (
-                <span className="iv-msg-phase-tag">
-                  Trình duyệt chưa hỗ trợ micro tự động; bạn vẫn nghe được giọng nhà tuyển dụng và gõ câu trả lời bên dưới.
-                </span>
               )}
             </div>
 
-            {voice.isListening && (
+            {liveVoice.isMicStreaming && (
               <div className="iv-interim-box">
                 <div className="iv-mic-meter-row">
-                  <span>{voice.interimTranscript || 'Đang thu âm... Hãy nói câu trả lời của bạn.'}</span>
-                  {voice.sttEngine === 'WHISPER_VAD' && (
-                    <div className="iv-mic-meter-track" aria-hidden="true">
-                      <div className="iv-mic-meter-fill" style={{ width: `${voice.micLevel}%` }} />
-                    </div>
-                  )}
+                  <span>{liveVoice.liveUserCaption || 'Đang truyền giọng nói trực tiếp tới Gemini Live...'}</span>
+                  <div className="iv-mic-meter-track" aria-hidden="true">
+                    <div className="iv-mic-meter-fill" style={{ width: `${liveVoice.micLevel}%` }} />
+                  </div>
                 </div>
-              </div>
-            )}
-
-            {voice.isTranscribing && (
-              <div className="iv-interim-box">
-                Đang chuyển giọng nói sang văn bản bằng Faster-Whisper cục bộ...
               </div>
             )}
           </>

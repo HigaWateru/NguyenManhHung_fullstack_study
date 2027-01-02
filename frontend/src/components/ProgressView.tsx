@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import type { InterviewHistoryItem, SkillTrackStat } from '../data/demoData';
-import { cleanTextForSpeech } from '../hooks/useInterviewVoice';
 import { apiClient } from '../services/apiClient';
 import type {
   CareerReadinessDto,
@@ -54,14 +53,6 @@ export function ProgressView({
       return;
     }
     setReplayDetail(detail);
-  }
-
-  function handleSpeakReplay(text: string) {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(cleanTextForSpeech(text));
-    u.lang = replayDetail?.interviewLanguage === 'en' ? 'en-US' : 'vi-VN';
-    window.speechSynthesis.speak(u);
   }
 
   const completedLessons = skillStats.reduce((sum, s) => sum + s.completedLessons, 0);
@@ -416,12 +407,7 @@ export function ProgressView({
                   <button
                     type="button"
                     className="btn-text-action"
-                    onClick={() => {
-                      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-                        window.speechSynthesis.cancel();
-                      }
-                      setReplayDetail(null);
-                    }}
+                    onClick={() => setReplayDetail(null)}
                   >
                     Đóng chi tiết
                   </button>
@@ -470,15 +456,6 @@ export function ProgressView({
                               ? 'Sandbox & Judge0 Tool'
                               : 'Bạn'}
                         </span>
-                        {msg.role === 'assistant' && (
-                          <button
-                            type="button"
-                            className="btn-text-action"
-                            onClick={() => handleSpeakReplay(msg.content)}
-                          >
-                            Nghe lại
-                          </button>
-                        )}
                       </div>
                       <div className="iv-replay-msg-body">{msg.content}</div>
                       {msg.citationSlug && msg.citationLabel && (
